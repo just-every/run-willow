@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.2 — 2026-11-30
+
+- Release carries the site bundle.
+
 ## 0.1.1 — 2026-11-26
 
 Willow keeps one employer's people register, employment history, leave ledger and joiner, mover and leaver work, and hands accurate changes to the payroll provider you already use. This release follows the 0.1.0 source release and runs on `@runeditrun/rer` 0.2.134.
