@@ -3,13 +3,14 @@ import { PDFDocument, PDFRawStream, decodePDFRawStream } from 'pdf-lib'
 import { publishTemplate } from './publish-template.mjs'
 
 export async function federalW4(h, { owner, payroll, manager, other, managerPerson, today, nextDay }) {
-  const template = await publishTemplate(h, owner, {
+  const recipe = {
     kind: 'joiner', name: 'US employee onboarding',
     taskTitle: ['Confirm start', 'Complete federal W-4'],
     taskAssignee: ['employee', 'employee'],
     taskDueDays: ['0', '0'], taskAction: ['', 'federal_w4'],
     taskRules: [{}, { dependencies: [1] }],
-  })
+  }
+  const template = await publishTemplate(h, owner, recipe)
   const address = '42 Invented Avenue'
   const ssn = '900-12-3456' // Deliberately outside the SSN range assigned by SSA.
   const joiner = await h.api('joiner.start', owner, {
@@ -45,6 +46,9 @@ export async function federalW4(h, { owner, payroll, manager, other, managerPers
   assert.equal(first.receivedAt, null)
   assert.equal((await h.api('cases/' + joiner.case, employee)).tasks.find(entry => entry.id === task.id).status, 'done')
   assert.ok((await h.api('tax-forms', payroll)).some(row => row.id === joiner.case))
+  const pending = (await h.api('work', payroll)).items.find(row => row.path === path)
+  assert.equal(pending.kind, 'w4-receipt')
+  assert.ok(!(await h.api('work', manager)).items.some(row => row.path === path))
   const firstPdf = await download(h, first.pdf, employee)
   assert.deepEqual(await download(h, first.pdf, payroll), firstPdf)
   const pdf = await PDFDocument.load(firstPdf)
@@ -57,6 +61,13 @@ export async function federalW4(h, { owner, payroll, manager, other, managerPers
   await h.api('w4.receive', manager, { version: first.id, effectiveOn: today }, 403)
   assert.equal((await h.submit('w4.receive', payroll, { version: first.id, effectiveOn: today }, path)).searchParams.get('notice'), 'Saved.')
   assert.ok((await metadata(employee)).versions[0].receivedAt)
+  assert.ok(!(await h.api('work', payroll)).items.some(row => row.path === path))
+  const upgrade = await publishTemplate(h, owner, { ...recipe, family: template.family })
+  assert.equal((await h.api('cases/' + joiner.case, employee)).template.id, template.id)
+  const review = await h.api('case.upgrade.preview', owner, { case: joiner.case, template: upgrade.id })
+  await h.api('case.upgrade', owner, { review: review.id })
+  assert.equal((await h.api('cases/' + joiner.case, employee)).tasks.find(entry => entry.id === task.id).status, 'done')
+  assert.deepEqual(await download(h, first.pdf, employee), firstPdf)
   await h.api('case.complete', owner, { case: joiner.case })
 
   const replacement = await h.api('w4.sign', employee, { ...values, previous: first.id, extraWithholding: '60' })
@@ -85,10 +96,10 @@ export async function federalW4(h, { owner, payroll, manager, other, managerPers
   for (const response of [await metadata(employee), await h.api('audit', owner), await h.api('cases/' + joiner.case, manager)]) {
     assert.doesNotMatch(JSON.stringify(response), /900-12-3456|42 Invented Avenue/)
   }
-  return { case: joiner.case, versions: [first.id, current.id], privateValues: [ssn, address] }
+  return { case: joiner.case, employee, versions: [first.id, current.id], privateValues: [ssn, address] }
 }
 
-async function download(h, path, cookie) {
+export async function download(h, path, cookie) {
   const response = await h.raw(path, { cookie })
   assert.equal(response.status, 200)
   assert.equal(response.headers.get('content-type'), 'application/pdf')

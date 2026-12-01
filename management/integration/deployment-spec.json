@@ -670,6 +670,12 @@
       "name": "core-0109_federal_w4.sql",
       "sha256": "dab96ef8dc6b36e40d544cb8bb20944b1fd6b4d7fade9d0519d1213b144f1ee3",
       "sql": "-- Federal W-4 custody is separate from personnel documents and payroll exports.\n-- The assembled PDF is the sole copy of the employee's tax answers.\nCREATE TABLE wl_w4_versions (\n  id TEXT PRIMARY KEY,\n  case_id TEXT NOT NULL REFERENCES wl_cases(id),\n  version INTEGER NOT NULL CHECK (version > 0),\n  form_year INTEGER NOT NULL,\n  signed_by TEXT NOT NULL,\n  signed_at INTEGER NOT NULL,\n  signed_on TEXT NOT NULL,\n  pdf BLOB NOT NULL,\n  sha256 TEXT NOT NULL,\n  UNIQUE (case_id, version)\n);\n\nCREATE TABLE wl_w4_receipts (\n  version_id TEXT PRIMARY KEY REFERENCES wl_w4_versions(id),\n  recorded_by TEXT NOT NULL,\n  recorded_at INTEGER NOT NULL,\n  effective_on TEXT NOT NULL\n);\n\nCREATE TRIGGER wl_w4_version_immutable BEFORE UPDATE ON wl_w4_versions\nBEGIN SELECT RAISE(ABORT, 'willow_immutable'); END;\nCREATE TRIGGER wl_w4_receipt_immutable BEFORE UPDATE ON wl_w4_receipts\nBEGIN SELECT RAISE(ABORT, 'willow_immutable'); END;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "core-0110_w4_receipt_erasure.sql",
+      "sha256": "29269cdc7cb0bb9442636dc7c7902b35fe4d45724bc9c9cb977839b47b60f549",
+      "sql": "-- Keep receipt fields immutable while allowing the erasure journal to anonymize\n-- a former payroll member's attribution on another employee's receipt.\nDROP TRIGGER wl_w4_receipt_immutable;\nCREATE TRIGGER wl_w4_receipt_immutable BEFORE UPDATE ON wl_w4_receipts\nWHEN NOT EXISTS (SELECT 1 FROM wl_erasure_window)\n  OR NEW.version_id IS NOT OLD.version_id\n  OR NEW.recorded_at IS NOT OLD.recorded_at\n  OR NEW.effective_on IS NOT OLD.effective_on\nBEGIN SELECT RAISE(ABORT, 'willow_immutable'); END;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

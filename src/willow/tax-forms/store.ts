@@ -1,5 +1,5 @@
 import type { Bindings } from '../../auth.server'
-import { can, type Actor } from '../actor'
+import { can, requireOwner, type Actor } from '../actor'
 import { all, auditRead, commit, guard, insist, newId, now, one, sha256Hex, stmt } from '../core'
 import { requireDate } from '../dates'
 import type { Input } from '../input'
@@ -7,6 +7,7 @@ import { blockedBy } from '../workflow-plan'
 import { signedW4, W4_ACTION, W4_YEAR } from './form'
 
 export const w4Path = (caseId: string) => `/app/tax-forms/${caseId}`
+export const retainedW4Path = (id: number) => `/app/retention/retained/w4/${id}.pdf`
 export const handlesW4 = (actor: Actor) => can(actor, 'payroll.handoff') && can(actor, 'pay.read')
 const receivesFor = (actor: Actor, person: string) => handlesW4(actor) && actor.personId !== person
 
@@ -112,6 +113,7 @@ export async function signW4(env: Bindings, actor: Actor, input: Input) {
     stmt(env, `INSERT INTO wl_w4_versions(id,case_id,version,form_year,signed_by,signed_at,signed_on,pdf,sha256)
       VALUES(?,?,?,?,?,?,?,?,?)`, id, caseId, version, W4_YEAR, actor.id, at, actor.today, pdf.buffer, sha256),
     stmt(env, `UPDATE wl_case_tasks SET status='done',failure=NULL,completed_by=?,completed_at=? WHERE id=? AND status='open'`, actor.id, at, item.task_id),
+    ...(item.task_status === 'open' ? [stmt(env, 'UPDATE wl_cases SET revision=? WHERE id=?', newId(), caseId)] : []),
   ], { actor: actor.id, action: 'w4.sign', subject: item.person_id, detail: { case: caseId, versionId: id, version, formYear: W4_YEAR } })
   return { id, version, pdf: `/app/tax-forms/${id}.pdf` }
 }
@@ -143,12 +145,35 @@ export async function w4File(env: Bindings, actor: Actor, id: string) {
     SELECT c.person_id,v.form_year,v.version,v.pdf,v.sha256 FROM wl_w4_versions v
     JOIN wl_cases c ON c.id=v.case_id WHERE v.id=? AND (c.person_id IS ? OR ?=1)`, id, actor.personId, Number(handlesW4(actor)))
   insist(record, 'not_found', 404)
-  const bytes = new Uint8Array(record.pdf)
-  insist(await sha256Hex(bytes) === record.sha256, 'w4_file_unavailable', 503)
+  const bytes = await checkedBytes(new Uint8Array(record.pdf), record.sha256)
   await auditRead(env, actor.id, 'w4.pdf.read', record.person_id, { versionId: id })
+  return pdfAttachment(bytes, record.form_year, record.version)
+}
+
+export async function retainedW4File(env: Bindings, actor: Actor, id: string) {
+  requireOwner(actor)
+  const record = await one<{ pdf: string; sha256: string; form_year: number; version: number }>(env, `
+    SELECT json_extract(row_json,'$.pdf') AS pdf, json_extract(row_json,'$.sha256') AS sha256,
+      json_extract(row_json,'$.form_year') AS form_year, json_extract(row_json,'$.version') AS version
+    FROM wl_retained_records WHERE id=? AND store='w4_versions'`, id)
+  insist(record, 'not_found', 404)
+  insist(record.pdf && record.pdf.length % 2 === 0 && !/[^0-9A-F]/.test(record.pdf), 'w4_file_unavailable', 503)
+  const bytes = new Uint8Array(record.pdf.length / 2)
+  for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(record.pdf.slice(i * 2, i * 2 + 2), 16)
+  await checkedBytes(bytes, record.sha256)
+  await auditRead(env, actor.id, 'w4.retained.pdf.read', 'employer', { retainedId: id })
+  return pdfAttachment(bytes, record.form_year, record.version)
+}
+
+async function checkedBytes(bytes: Uint8Array<ArrayBuffer>, sha256: string) {
+  insist(await sha256Hex(bytes) === sha256, 'w4_file_unavailable', 503)
+  return bytes
+}
+
+function pdfAttachment(bytes: Uint8Array<ArrayBuffer>, formYear: number, version: number) {
   return new Response(bytes, { headers: {
     'content-type': 'application/pdf',
-    'content-disposition': `attachment; filename="W-4-${record.form_year}-v${record.version}.pdf"`,
+    'content-disposition': `attachment; filename="W-4-${formYear}-v${version}.pdf"`,
     'cache-control': 'private, no-store',
     'x-content-type-options': 'nosniff',
   } })

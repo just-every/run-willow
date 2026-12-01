@@ -1,6 +1,7 @@
 // Human-facing recovery guidance. API responses keep their original error codes.
 const ERRORS: Record<string, string> = {
   w4_signature_required: 'Open the federal W-4 task and sign the form to complete it.',
+  w4_workflow_requires_manual_review: 'Edit and review workflows with a federal W-4 in Settings.',
   w4_signing_closed: 'This onboarding step is closed to new signatures.',
   w4_one_step_per_joiner: 'Add at most one federal W-4 step to a joiner template.',
   w4_joiner_employee_required: 'Assign the federal W-4 step to the employee on a joiner template and leave the external system blank.',

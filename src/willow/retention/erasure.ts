@@ -72,11 +72,12 @@ const bindFor = (sql: string, subject: Subject) => {
   return [subject.personId, subject.memberId, subject.workEmail, subject.employeeNumber, subject.memberEmail].slice(0, max)
 }
 
-async function measure(env: Bindings, store: Pick<Store, 'from' | 'ms' | 'date' | 'blob'>, subject: Subject, zone: string) {
-  const sql = `SELECT COUNT(*) AS n, ${store.ms ? `MAX(${store.ms})` : 'NULL'} AS ms, ${store.date ? `MAX(${store.date})` : 'NULL'} AS dt, ${store.blob ? `COALESCE(SUM(${store.blob}), 0)` : '0'} AS bytes FROM ${store.from}`
+async function measure(env: Bindings, store: Pick<Store, 'from' | 'ms' | 'date' | 'blob' | 'inlineBytes'>, subject: Subject, zone: string) {
+  const size = store.blob ?? store.inlineBytes
+  const sql = `SELECT COUNT(*) AS n, ${store.ms ? `MAX(${store.ms})` : 'NULL'} AS ms, ${store.date ? `MAX(${store.date})` : 'NULL'} AS dt, ${size ? `COALESCE(SUM(${size}), 0)` : '0'} AS bytes FROM ${store.from}`
   const row = (await env.DB.prepare(sql).bind(...bindFor(sql, subject)).first<{ n: number; ms: number | null; dt: string | null; bytes: number }>())!
   const day = row.ms ? dayOf(zone, row.ms) : row.dt
-  return { rows: row.n, bytes: row.bytes, blobs: store.blob ? row.n : 0, record: day }
+  return { rows: row.n, bytes: row.bytes, blobs: size ? row.n : 0, record: day }
 }
 
 export interface Context { today: string; hire: string; end: string; contractor: Contractor; holds: Hold[]; periods: { start: string; end: string | null }[]; personId: string; extra: (cls: ClassKey) => number }
@@ -115,6 +116,9 @@ const OPEN_WORK: [string, string, string, string][] = [
   ['pending_self_change', 'wl_self_changes', 'person_id = ?1 AND id NOT IN (SELECT change_id FROM wl_self_decisions)', 'An undecided personal-detail change'],
   ['open_alert_task', 'wl_date_alert_tasks', "person_id = ?1 AND status = 'open'", 'An open date-alert review task'],
   ['payroll_exception', 'wl_payroll_batches', "status IN ('draft', 'exported') AND instr(exceptions, ?1) > 0", 'An unresolved payroll exception'],
+  ['pending_w4_receipt', 'wl_w4_versions v', `v.case_id IN (SELECT id FROM wl_cases WHERE person_id = ?1)
+    AND NOT EXISTS(SELECT 1 FROM wl_w4_versions n WHERE n.case_id=v.case_id AND n.version>v.version)
+    AND NOT EXISTS(SELECT 1 FROM wl_w4_receipts r WHERE r.version_id=v.id)`, 'Federal W-4 awaiting payroll receipt'],
 ]
 
 export const BUSINESS_SEQUENCE = "COALESCE((SELECT MAX(seq) FROM wl_audit WHERE action NOT LIKE '%.read' AND action <> 'erasure.preview'), 0)"

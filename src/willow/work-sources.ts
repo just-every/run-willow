@@ -108,7 +108,7 @@ export async function workSources(env: Bindings, defaultDays: number): Promise<W
   const receives = (actor: Actor) => handlesW4(actor) && actor.personId !== row.person_id
   result.push({ key: `w4-receipt:${row.id}`, kind: 'w4-receipt', title: 'Record federal W-4 receipt',
    path: w4Path(row.case_id), due: deadline(row.signed_at), next: 'Review the current signed PDF and record the effective date',
-   progress: 'Awaiting payroll receipt', personId: row.person_id, visible: receives, responsible: receives, notificationAllowed: false })
+   progress: 'Awaiting payroll receipt', personId: row.person_id, visible: receives, responsible: receives, approval: true })
  }
  const claims = new Set((await all(env,'SELECT source_kind,source_id FROM wl_payroll_items')).map(r=>`${r.source_kind}:${r.source_id}`))
  for (const r of await all(env,"SELECT id,period_end,status,exceptions FROM wl_payroll_batches WHERE status IN ('draft','exported')")) {

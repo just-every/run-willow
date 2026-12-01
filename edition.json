@@ -118,7 +118,8 @@
           "agent-surface.json",
           "migrations/core/0106_agent_custody.sql",
           "migrations/core/0107_agent_owner_binding.sql",
-          "migrations/core/0109_federal_w4.sql"
+          "migrations/core/0109_federal_w4.sql",
+          "migrations/core/0110_w4_receipt_erasure.sql"
         ]
       }
     },

@@ -63,6 +63,7 @@ export const PAGE_DOORS: [string, string][] = [
   ['^/app/reports/custom$', 'customReports'], ['^/app/reports/custom/([\\w-]+)\\.csv$', 'customReportCsv'], ['^/app/reports/custom/([\\w-]+)\\.xlsx$', 'customReportXlsx'], ['^/app/reports/custom/([\\w-]+)$', 'customReport'], ['^/app/eeo/self$', 'eeoSelf'], ['^/app/eeo/report$', 'eeoReport'],
   ['^/app/eeo/person/([\\w-]+)$', 'eeoPerson'], ['^/app/eeo/person$', 'eeoPeople'], ['^/app/eeo/mappings$', 'eeoMappings'], ['^/app/eeo/runs$', 'eeoRuns'], ['^/app/eeo/runs/([\\w-]+)$', 'eeoRun'], ['^/app/eeo/runs/([\\w-]+)/people$', 'eeoRunPeople'], ['^/app/eeo/runs/([\\w-]+)/aggregate$', 'eeoRunAggregate'],
   ['^/app/retention$', 'retention'], ['^/app/retention/erasure$', 'erasure'], ['^/app/retention/receipts/([\\w-]+)$', 'erasureReceipt'], ['^/app/retention/retained$', 'retained'], ['^/app/retention/review$', 'retentionReview'],
+  ['^/app/retention/retained/w4/([\\w-]+)\\.pdf$', 'retainedW4File'],
   ['^/app/self-changes$', 'selfChanges'], ['^/app/self-changes/([\\w-]+)$', 'selfChange'],
   ['^/app/custom-fields$', 'customFields'], ['^/app/reports/tables/([a-z][a-z0-9_]*)\\.csv$', 'recordReportFile'],
   ['^/app/exports/employees\\.zip$', 'employeeBundle'],

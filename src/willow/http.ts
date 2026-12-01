@@ -64,7 +64,7 @@ import { employeeExport } from './employee-export'
 import { employeeBundle } from './employee-bundle'
 import { employer } from './employer'
 import { Input } from './input'
-import { w4File } from './tax-forms/store'
+import { retainedW4File, w4File } from './tax-forms/store'
 import { w4DetailPage, w4FormsPage } from './ui/tax-forms'
 import { batchFile } from './payroll'
 import { summary, summaryCsv } from './reports'
@@ -279,6 +279,7 @@ const pages: Record<string, Page> = {
   erasure: (env,actor,_request,url) => erasurePage(env,actor,url),
   erasureReceipt: async (env,actor,_request,url,id) => receiptPage(actor,await erasureReceipt(env,actor,id),url),
   retained: async (env,actor,_request,url) => retainedPage(actor,await retainedRecords(env,actor),url),
+  retainedW4File: (env, actor, _request, _url, id) => retainedW4File(env, actor, id),
   retentionReview: async (env,actor,_request,url) => retentionReviewPage(actor,await reviewList(env,actor),url),
   selfChanges: (env,actor,_request,url) => selfChangesPage(env,actor,url),
   selfChange: (env,actor,_request,url,id) => selfChangePage(env,actor,id,url),
