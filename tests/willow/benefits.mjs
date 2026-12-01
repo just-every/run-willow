@@ -83,7 +83,7 @@ try {
   await h.api('benefits.respond', otherCookie, { offer: waiver.id, choice: 'waive' })
   await h.api('benefits.respond', employee.cookie, { offer: election.id, choice: 'waive' }, 409)
   await h.api('benefits.confirm', employee.cookie, confirm, 403)
-  await h.api('benefits.confirm', hr.cookie, { ...confirm, offer: waiver.id }, 409)
+  await h.api('benefits.confirm', hr.cookie, { ...confirm, offer: waiver.id, coverageStart: day(5) }, 409)
   assert.equal((await benefits(employee.cookie)).offers[0].status, 'pending_confirmation')
   assert.equal((await benefits(employee.cookie)).offers[0].confirmation, null)
   assert.match(await html(pagePath, employee.cookie), /Pending carrier confirmation/)
