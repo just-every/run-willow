@@ -5967,7 +5967,7 @@
       "executable": false
     },
     "src/willow/retention/erase.ts": {
-      "sha256": "f52f0088f65f2ea86d5a5fbb4d3876954b276700ea4f9657faddb503720bef7b",
+      "sha256": "2e611b77a60a074cdbd20613229ffb7abc3af9ec9c960a2f80d1ad4984d680c7",
       "executable": false
     },
     "src/willow/retention/erasure.ts": {
@@ -7059,7 +7059,7 @@
       "executable": false
     },
     "tests/willow/retention.mjs": {
-      "sha256": "cb948117e554a551319434bfc75e1e820b1f399edf1c8769b23deeb723d9b17e",
+      "sha256": "d598252bf79b2275e145ee818a7ff55a64cf154703516b60e4c2048500b9207c",
       "executable": false
     },
     "tests/willow/rippling-import.mjs": {

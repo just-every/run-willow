@@ -148,6 +148,12 @@ export async function confirmErasure(env: Bindings, actor: Actor, input: Input) 
     stmt(env, "INSERT INTO wl_members (id, email, name, person_id, status, created_at) VALUES (?, ?, ?, ?, 'ended', ?)", stubMember, `erased-${hex(8)}@erased.invalid`, label, stubPerson, at),
   ]
   for (const [store, table] of recipientStores) if (subject.memberId) statements.push(stmt(env, `UPDATE ${table} SET recipients_json = (SELECT COALESCE(json_group_array(value), '[]') FROM json_each(recipients_json) WHERE value NOT IN (?1, 'member:' || ?1, ?2, ?3)) WHERE ?1 <> '' AND instr(recipients_json, ?1) > 0`, subject.memberId, subject.workEmail, subject.memberEmail))
+  // Reminder events use their work source as the audit subject. Replace
+  // references to work about this person before deleting its schedules.
+  const privateWorkSources = rowTargets.filter(target => target.table === 'wl_work_schedule')
+    .map(target => `SELECT t.source FROM ${target.from}`).join(' UNION ALL ')
+  if (privateWorkSources) statements.push(stmt(env,
+    `UPDATE wl_audit SET subject = ?2 WHERE subject IN (${privateWorkSources})`, subject.personId, stubPerson))
   statements.push(...await moveRows(env, rowTargets, ids, erasureId, at), ...redactSigningReviews(env, subject.personId, subject.memberId, stubMember, at), ...await redactPayroll(env, subject, view.items.find(item => item.id === 'payroll_batches'), erasureId, at))
   for (const { tbl, col, parent } of fk) {
     if (tbl === 'wl_members' && col === 'person_id') continue
