@@ -19,9 +19,9 @@ export function serviceMonths(start: string, date: string): number {
   return Math.max(0, nominal - (monthAnniversary(start, nominal) > date ? 1 : 0))
 }
 
-export interface PolicyContext { period: Row; terms: Row[]; schedules: Map<string, Row>; termsSignature: string }
+export interface PolicyContext { period: Row; terms: Row[]; schedules: Map<string, Row> }
 
-export async function policyContext(env: Bindings, account: Row): Promise<PolicyContext> {
+export async function policyContext(env: Bindings, account: Row): Promise<PolicyContext & { termsSignature: string }> {
   const [period, terms, schedules] = await Promise.all([
     one(env, 'SELECT id, start_date, end_date, employment_type, revision FROM wl_periods WHERE id = ?', account.period_id),
     all(env, "SELECT id, effective_from, location_id, schedule_id FROM wl_terms WHERE period_id = ? AND status = 'active' ORDER BY effective_from, id", account.period_id),
@@ -31,15 +31,20 @@ export async function policyContext(env: Bindings, account: Row): Promise<Policy
   return { period, terms, schedules: new Map(schedules.map(s => [s.id, s])), termsSignature: terms.map(t => t.id).sort().join('|') }
 }
 
+export function workingTerms(context: PolicyContext, date: string) {
+  const terms = context.terms.findLast(t => t.effective_from <= date) ?? null
+  const schedule = terms?.schedule_id ? context.schedules.get(terms.schedule_id) : undefined
+  const weeklyMinutes = schedule ? WEEKDAYS.reduce((n, d) => n + Number(schedule[d]), 0) : 0
+  return { terms, schedule, weeklyMinutes }
+}
+
 export function datedRule(rules: LeaveRules, context: PolicyContext, date: string) {
   const { period } = context
-  const terms = context.terms.findLast(t => t.effective_from <= date) ?? null
+  const { terms, schedule, weeklyMinutes } = workingTerms(context, date)
   const location = rules.locations.find(l => l.locationId === terms?.location_id)
   const variant: Variant = location ?? rules
   const months = serviceMonths(period.start_date, date)
   const tier = variant.tiers.findLast(t => t.afterMonths <= months) as Tier
-  const schedule = terms?.schedule_id ? context.schedules.get(terms.schedule_id) : null
-  const weeklyMinutes = schedule ? WEEKDAYS.reduce((n, d) => n + Number(schedule[d]), 0) : 0
   const reason = date < period.start_date ? 'before_employment'
     : period.end_date && date > period.end_date ? 'employment_ended'
     : !rules.eligibility.employmentTypes.includes(period.employment_type) ? 'employment_type'

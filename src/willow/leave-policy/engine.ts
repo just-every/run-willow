@@ -5,15 +5,53 @@ import type { Bindings } from '../../auth.server'
 import { requirePermission, type Actor } from '../actor'
 import { all, commit, guard, insist, newId, now, one, stmt, type Row } from '../core'
 import { addDays, daysBetween, requireDate } from '../dates'
-import { datedRule, policyContext } from './calendar'
+import { datedRule, policyContext, type PolicyContext } from './calendar'
 import { readRules, type LeaveRules } from './rules'
 import { spentFromCarryover, vested, type LedgerRow } from './balances'
-import { applyCarryover, type CarryoverPool } from './carryover'
+import { applyCarryover, type CarryoverPool, type Post } from './carryover'
 
 interface AccrualState {
   pending_minutes: number
 }
 export interface AccrualResult { id: string; from: string; through: string; minutes: number; days: number }
+
+/** Calculates one day against working state. The caller decides where entries are posted. */
+export function calculateAccrualDay(date: string, versionId: string, rules: LeaveRules, context: PolicyContext,
+  state: AccrualState, ledger: LedgerRow[], pools: CarryoverPool[], post: Post) {
+  const selected = datedRule(rules, context, date), variant = selected.variant
+  const carryover = applyCarryover(date, versionId, variant, selected.terms?.location_id ?? null, ledger, pools, post)
+  const ledgerIds = carryover.ledgerIds
+
+  const pendingBefore = state.pending_minutes
+  const earned = selected.eligible && rules.kind !== 'unpaid' ? selected.annualMinutes / selected.yearDays : 0
+  state.pending_minutes += earned
+  const monthEnd = addDays(date, 1).slice(0, 7) !== date.slice(0, 7)
+  const due = rules.cadence === 'daily' || rules.cadence === 'monthly' && monthEnd || rules.cadence === 'annual' && date.endsWith('-12-31') || date === context.period.end_date
+  const before = vested(ledger, date)
+  const requested = due ? Math.max(0, Math.round(state.pending_minutes + 1e-9)) : 0
+  const credit = variant.capMinutes === null ? requested : Math.min(requested, Math.max(0, variant.capMinutes - before))
+  if (due) state.pending_minutes -= requested
+  const id = post(date, 'accrual', credit, `${rules.cadence} earned credit ${credit} minutes (${requested} before cap); terms ${selected.terms?.id ?? 'none'}; tier ${selected.tier.afterMonths} months; location ${selected.terms?.location_id ?? 'none'}; cap ${variant.capMinutes ?? 'none'}; policy version ${versionId}. Daily calculation ${date}.`)
+  if (id) ledgerIds.push(id)
+  const pool = carryover.pool
+  const poolThrough = pool?.expires_on && pool.expires_on < date ? pool.expires_on : date
+  const poolUsed = pool ? Math.min(pool.initial_minutes, spentFromCarryover(ledger, pool.year, poolThrough)) : 0
+  return {
+    employmentPeriod: context.period.id, employmentStart: context.period.start_date, employmentEnd: context.period.end_date,
+    employmentType: context.period.employment_type, termsId: selected.terms?.id ?? null, scheduleId: selected.terms?.schedule_id ?? null,
+    locationId: selected.terms?.location_id ?? null, locationReview: selected.location?.reviewNote ?? null,
+    serviceMonths: selected.serviceMonths, tierMonths: selected.tier.afterMonths, allowance: selected.tier.allowance,
+    kind: rules.kind, eligible: selected.eligible, reason: selected.reason, yearDays: selected.yearDays,
+    weeklyMinutes: selected.weeklyMinutes, annualMinutes: selected.annualMinutes, earnedMinutes: earned,
+    proration: rules.proration, cadence: rules.cadence, pendingBeforeMinutes: pendingBefore, pendingAfterMinutes: state.pending_minutes,
+    creditBeforeCapMinutes: requested, creditMinutes: credit, capMinutes: variant.capMinutes, vestedBalanceBeforeMinutes: before,
+    carryoverEvents: carryover.events, carryoverPoolMinutes: pool?.initial_minutes ?? 0,
+    carryoverUsedMinutes: poolUsed, carryoverRemainingMinutes: pool ? Math.max(0, pool.initial_minutes - poolUsed - pool.expired_minutes) : 0,
+    ledgerIds,
+  }
+}
+
+export const legacyEarnedMinutes = (weeksHundredths: number, weeklyMinutes: number) => weeksHundredths / 100 * weeklyMinutes / 365
 
 async function accrueChunk(env: Bindings, actor: Actor, account: Row, rules: LeaveRules, last: string) {
   const context = await policyContext(env, account)
@@ -42,37 +80,7 @@ async function accrueChunk(env: Bindings, actor: Actor, account: Row, rules: Lea
   }
 
   for (let date = from; date <= last; date = addDays(date, 1)) {
-    const selected = datedRule(rules, context, date), variant = selected.variant
-    const carryover = applyCarryover(date, account.policy_version_id, variant, selected.terms?.location_id ?? null, ledger, pools, post)
-    const ledgerIds = carryover.ledgerIds
-
-    const pendingBefore = state.pending_minutes
-    const earned = selected.eligible && rules.kind !== 'unpaid' ? selected.annualMinutes / selected.yearDays : 0
-    state.pending_minutes += earned
-    const monthEnd = addDays(date, 1).slice(0, 7) !== date.slice(0, 7)
-    const due = rules.cadence === 'daily' || rules.cadence === 'monthly' && monthEnd || rules.cadence === 'annual' && date.endsWith('-12-31') || date === context.period.end_date
-    const before = vested(ledger, date)
-    const requested = due ? Math.max(0, Math.round(state.pending_minutes + 1e-9)) : 0
-    const credit = variant.capMinutes === null ? requested : Math.min(requested, Math.max(0, variant.capMinutes - before))
-    if (due) state.pending_minutes -= requested
-    const id = post(date, 'accrual', credit, `${rules.cadence} earned credit ${credit} minutes (${requested} before cap); terms ${selected.terms?.id ?? 'none'}; tier ${selected.tier.afterMonths} months; location ${selected.terms?.location_id ?? 'none'}; cap ${variant.capMinutes ?? 'none'}; policy version ${account.policy_version_id}. Daily calculation ${date}.`)
-    if (id) ledgerIds.push(id)
-    const pool = carryover.pool
-    const poolThrough = pool?.expires_on && pool.expires_on < date ? pool.expires_on : date
-    const poolUsed = pool ? Math.min(pool.initial_minutes, spentFromCarryover(ledger, pool.year, poolThrough)) : 0
-    const calculation = {
-      employmentPeriod: context.period.id, employmentStart: context.period.start_date, employmentEnd: context.period.end_date,
-      employmentType: context.period.employment_type, termsId: selected.terms?.id ?? null, scheduleId: selected.terms?.schedule_id ?? null,
-      locationId: selected.terms?.location_id ?? null, locationReview: selected.location?.reviewNote ?? null,
-      serviceMonths: selected.serviceMonths, tierMonths: selected.tier.afterMonths, allowance: selected.tier.allowance,
-      kind: rules.kind, eligible: selected.eligible, reason: selected.reason, yearDays: selected.yearDays,
-      weeklyMinutes: selected.weeklyMinutes, annualMinutes: selected.annualMinutes, earnedMinutes: earned,
-      proration: rules.proration, cadence: rules.cadence, pendingBeforeMinutes: pendingBefore, pendingAfterMinutes: state.pending_minutes,
-      creditBeforeCapMinutes: requested, creditMinutes: credit, capMinutes: variant.capMinutes, vestedBalanceBeforeMinutes: before,
-      carryoverEvents: carryover.events, carryoverPoolMinutes: pool?.initial_minutes ?? 0,
-      carryoverUsedMinutes: poolUsed, carryoverRemainingMinutes: pool ? Math.max(0, pool.initial_minutes - poolUsed - pool.expired_minutes) : 0,
-      ledgerIds,
-    }
+    const calculation = calculateAccrualDay(date, account.policy_version_id, rules, context, state, ledger, pools, post)
     statements.push(stmt(env, 'INSERT INTO wl_leave_calculations (account_id, date, policy_version_id, calculation, recorded_at) VALUES (?, ?, ?, ?, ?)', account.id, date, account.policy_version_id, JSON.stringify(calculation), at))
     days++
   }

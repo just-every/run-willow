@@ -1,3 +1,4 @@
+import { leaveImpactPage } from './ui/leave-impact'
 import { proposalInstructionsPage } from './ui/proposal-instructions'
 import { confirmation, consumeConfirmation } from './flash'
 import { signatureTemplateSettings } from './ui/signature-templates'
@@ -148,6 +149,7 @@ async function apiResponse(env: Bindings, actor: Actor, request: Request, url: U
     const action = Object.hasOwn(actions, path) ? actions[path] : undefined
     if (!action) throw new WillowError('not_found', 404)
     const result = await action(env, actor, await Input.from(request), request)
+    if (path === 'policy.preview') return json(result)
     if (path === 'apiKey.issue' || path === 'apiKey.rotate' || path === 'oauth.authorize') return json(result)
     await reconcileRecipients(env,actor.today)
     const notices = await notifyAction(env, path, result)
@@ -176,6 +178,7 @@ async function pageResponse(env: Bindings, actor: Actor, request: Request, url: 
     if (name === 'policy.answer') policyUrl.searchParams.set('person',input.text('person',{optional:true}) || 'me')
     try {
       const result = await action(env, actor, input, request) as { id?: string; notice?: string } | null
+      if (name === 'policy.preview') return redirect(env, returnTo.replace('{id}', encodeURIComponent(result?.id ?? '')), 'notice', 'PTO impact reviewed.')
       if (name === 'signature.prepare') return signatureConsentPage(actor,result,url)
       if (name === 'signature.preview' || name === 'task.signature.preview') return signaturePreviewPage(actor,result,url)
       if (name === 'policy.answer') return policyAssistantPage(env,actor,policyUrl,result as unknown as Awaited<ReturnType<typeof policyAnswer>>)
@@ -188,6 +191,7 @@ async function pageResponse(env: Bindings, actor: Actor, request: Request, url: 
       const { code, status, detail } = failure(error)
       if (name === 'policy.answer' && error instanceof WillowError) return policyAssistantPage(env,actor,policyUrl,{status:'unavailable',claims:[],withheld:[],needsHr:true,escalation:POLICY_ESCALATION_PATH,message:'No supported policy answer is available. HR must resolve the source or provider limitation before you rely on an entitlement or take action.'})
       if (status >= 500) throw error
+      if (name === 'policy.preview') return redirect(env, '/app/settings', 'error', code)
       if (['joiner.start', 'mover.schedule', 'compensation.pay', 'payroll.layout'].includes(name!)) {
         const person = name === 'joiner.start' || name === 'compensation.pay'
           ? input.text('person', { optional: true })
@@ -299,6 +303,7 @@ const pages: Record<string, Page> = {
   case: (env, actor, _request, url, id) => casePage(env, actor, id, url),
   leave: (env, actor, _request, url) => leavePage(env, actor, url),
   request: (env, actor, _request, url, id) => requestPage(env, actor, id, url),
+  leaveImpact: (env, actor, _request, url, id) => leaveImpactPage(env, actor, url, id),
   settings: (env, actor, _request, url) => settingsPage(env, actor, url),
   access: (env, actor, request, url) => accessPage(env, actor, request, url),
   payroll: (env, actor, _request, url) => payrollPage(env, actor, url),

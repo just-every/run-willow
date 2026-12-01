@@ -1,3 +1,4 @@
+import { approvePolicy } from './approve-policy.mjs'
 // Extend the registered WIL-03 crawl with compensation and leave field sources.
 import assert from 'node:assert/strict'
 
@@ -6,7 +7,7 @@ export async function sectionDoorProof(h, owner, reader, { ids, urls, today, add
  const apply = async plan => api('level.apply', { review: (await api('level.preview', plan)).id })
  const target = await api('joiner.start', { template: ids.joinerTemplate, legalName: 'synthetic-willow-9901', startDate: addDays(today, -180), employmentType: 'full_time', jobTitle: 'synthetic-willow-9902', scheduleId: ids.week, locationId: ids.sydney, departmentId: ids.ops, payBasis: 'salary', payAmount: '92871.63', phone: 'synthetic-willow-9903' })
  const policy = await api('policy.write', { name: 'synthetic-willow-9904', summary: 'synthetic-willow-9905', accrualWeeks: '0', negativeLimitHours: '0' })
- await api('policy.approve', { version: policy.id })
+ await approvePolicy(api, policy.id)
  const account = await api('account.open', { period: target.period, policy: policy.policy, cutoverDate: addDays(today, -150), openingHours: '123', note: 'synthetic-willow-9906' })
  await api('account.approve', { account: account.id })
  await api('leave.adjust', { account: account.id, hours: '1', effectiveDate: today, note: 'synthetic-willow-9907' })

@@ -8,6 +8,7 @@ const ACTIONS: Record<string, string> = {
   'leaver.start': 'Scheduled an employment end', 'case.complete': 'Completed a lifecycle case',
   'case.upgrade': 'Applied a workflow revision', 'case.upgrade.preview': 'Reviewed a workflow revision',
   'task.complete': 'Completed a task', 'task.fail': 'Recorded an unsuccessful task attempt',
+  'policy.impact.read': 'Reviewed PTO policy impact',
   'template.create': 'Created a workflow draft', 'template.preview': 'Reviewed a workflow draft',
   'template.publish': 'Published a workflow template', 'terms.schedule': 'Scheduled employment terms',
   'terms.cancel': 'Canceled scheduled employment terms', 'period.payroll': 'Updated a payroll identifier',

@@ -1,3 +1,4 @@
+import { readPolicyReview } from './leave-policy/review'
 import { audit } from './audit'
 import { webhookList } from './webhooks'
 import { trainingHome } from './training'
@@ -144,6 +145,7 @@ export const views: Record<string, View> = {
   templates: async (env, actor) => { requirePermission(actor, 'people.manage'); return await templates(env) },
   case: (env, actor, _request, id) => caseDetail(env, actor, id),
   tasks: (env, actor) => myTasks(env, actor),
+  policyReview: (env,actor,_request,id) => readPolicyReview(env,actor,id),
   policies: (env,actor) => readablePolicies(env,actor),
   leave: (env, actor, _request, id) => leaveDetail(env, actor, id),
   leaveCalendar: (env, actor, _request, _id, url) => leaveCalendar(env, actor, ...calendarRange(url.searchParams, actor.today)),

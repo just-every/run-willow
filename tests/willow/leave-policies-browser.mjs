@@ -10,7 +10,7 @@ export async function browserEvidence(h,owner,staff,caseId,ca,tx) {
  const {chromium}=await import(process.env.WILLOW_PLAYWRIGHT_PATH?pathToFileURL(process.env.WILLOW_PLAYWRIGHT_PATH).href:'@playwright/test')
  const browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic']})
  try{
-  let browserOverride
+  let browserOverride, browserPolicy, browserReview
  for(const [who,cookie] of [['hr',staff.hr.cookie],['owner',owner],['manager',staff.managera.cookie],['employee',staff.employee.cookie]]) {
    const context=await browser.newContext({ignoreHTTPSErrors:true})
    await context.addCookies(cookie.split('; ').map(c=>({name:c.slice(0,c.indexOf('=')),value:c.slice(c.indexOf('=')+1),url:h.origin})))
@@ -75,8 +75,19 @@ export async function browserEvidence(h,owner,staff,caseId,ca,tx) {
      assert.ok(!new URL(page.url()).searchParams.has('error'),'LEAVE-001 policy form saved successfully')
      const p=(await h.api('policies',cookie)).find(p=>p.name===policyName)
      assert.equal(p.versions[0].status,'draft');assert.equal(p.versions[0].rules.locations[0].tiers[0].allowance.amount,144)
+     browserPolicy=p.versions[0].id
+     const preview=page.locator('form[action="/app/do/policy.preview"]').filter({has:page.locator(`input[name="version"][value="${browserPolicy}"]`)})
+     await preview.getByRole('button',{name:'Preview PTO impact',exact:true}).click()
+     await page.waitForURL(url=>url.pathname.startsWith('/app/settings/leave-reviews/'))
+     browserReview=new URL(page.url()).pathname
+     await page.getByRole('heading',{name:`PTO impact preview for ${policyName}`,exact:true}).waitFor()
+     assert.equal(await page.getByRole('button',{name:'Approve reviewed version',exact:true}).count(),0)
+     for(const width of [1440,390])await capture(browserReview,'pto-impact',width)
     }
     if(who==='owner'&&browserOverride){
+     assert.equal((await page.goto(h.origin+browserReview)).status(),200)
+     await page.getByRole('button',{name:'Approve reviewed version',exact:true}).click();await page.waitForURL(/notice=Saved/)
+     assert.equal((await h.api('policies',cookie)).flatMap(p=>p.versions).find(v=>v.id===browserPolicy).status,'approved')
      for(const width of [1440,390])await capture('/app/leave','override-pending',width)
      const decision=page.locator('form[action="/app/do/leave.override.decide"]').filter({has:page.locator(`input[name="override"][value="${browserOverride}"]`)}).filter({has:page.locator('input[name="decision"][value="approve"]')})
      await decision.getByRole('button',{name:'Approve override',exact:true}).click();await page.waitForURL(/notice=/)

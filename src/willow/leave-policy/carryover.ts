@@ -14,9 +14,9 @@ export interface CarryoverPool {
   settled: number
   dirty?: boolean
 }
-type Post = (date: string, event: string, minutes: number, note: string) => string | null
+export type Post = (date: string, event: string, minutes: number, note: string) => string | null
 
-export function applyCarryover(date: string, versionId: string, variant: Variant, locationId: string | null, ledger: LedgerRow[], pools: CarryoverPool[], post: Post) {
+export function settleCarryoverPools(date: string, versionId: string, ledger: LedgerRow[], pools: CarryoverPool[], post: Post) {
   const events: Row[] = [], ledgerIds: string[] = []
   let settlementToday = 0
   for (const pool of pools) {
@@ -35,6 +35,11 @@ export function applyCarryover(date: string, versionId: string, variant: Variant
       pool.dirty = true
     }
   }
+  return { events, ledgerIds, settlementToday }
+}
+
+export function applyCarryover(date: string, versionId: string, variant: Variant, locationId: string | null, ledger: LedgerRow[], pools: CarryoverPool[], post: Post) {
+  const { events, ledgerIds, settlementToday } = settleCarryoverPools(date, versionId, ledger, pools, post)
   const year = date.slice(0, 4)
   if (date.endsWith('-01-01') && !pools.some(pool => pool.year === year)) {
     const before = Math.max(0, vested(ledger, addDays(date, -1)) + settlementToday)

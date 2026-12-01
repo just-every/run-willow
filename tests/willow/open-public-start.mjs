@@ -1,3 +1,4 @@
+import { approvePolicy } from './approve-policy.mjs'
 // OPEN-001: the exact public command, against public main, with no author account.
 // This is remote-source evidence; local connection billing is proved separately.
 import assert from 'node:assert/strict'
@@ -134,7 +135,7 @@ async function run() {
     await api('case.complete', { case: employee.case })
     assert.equal((await api(`cases/${employee.case}`)).status, 'completed', 'Onboarding remains useful at 48')
     const policy = await api('policy.write', { name: 'Paid time off', summary: 'Four weeks of scheduled hours annually.', accrualWeeks: '4', negativeLimitHours: '0' })
-    await api('policy.approve', { version: policy.id })
+    await approvePolicy(api, policy.id)
     const account = await api('account.open', { period: employee.period, policy: policy.policy, cutoverDate: day(-1), openingHours: '80', note: 'Reconciled opening entitlement' })
     await api('account.approve', { account: account.id })
     let leaveDay = day(7)

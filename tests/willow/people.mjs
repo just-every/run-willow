@@ -1,3 +1,4 @@
+import { approvePolicy } from './approve-policy.mjs'
 import { imports } from './import-transport.mjs'
 // Date-selected people and organization flows, through real Worker HTTP doors.
 import assert from 'node:assert/strict'
@@ -49,7 +50,7 @@ try {
   await api('terms.cancel', { terms: cancelled.terms, reason: 'Withdrawn' })
   const future = await api('mover.schedule', { period: employee.period, effectiveFrom: day(30), managerPersonId: s.managerb.person, jobTitle: 'Customer Success Manager', reason: 'Scheduled transfer' })
   const policy = await api('policy.write', { name: 'Historical PTO', summary: 'Versioned hours', accrualWeeks: '4', negativeLimitHours: '0' })
-  await api('policy.approve', { version: policy.id })
+  await approvePolicy(api, policy.id)
   const account = await api('account.open', { period: employee.period, policy: policy.policy, cutoverDate: day(-700), openingHours: '80', note: 'Reconciled cutover' })
   await api('account.approve', { account: account.id })
   await api('leave.adjust', { account: account.id, hours: '-8', effectiveDate: day(-300), note: 'Historical leave used' })
