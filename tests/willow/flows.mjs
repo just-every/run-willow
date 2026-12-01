@@ -437,7 +437,7 @@ try {
     const otherEntity = await h.api('entity.create', cookie.hana, { name: 'Willow Services LLC' })
     const startDate = '2024-02-19', dueDate = '2024-03-10'
     const hire = await h.api('joiner.start', cookie.hana, {
-      template: ids.joinerTemplate, legalName: 'Devon Brooks', startDate, employmentType: 'full_time',
+      template: ids.joinerTemplate, legalName: 'Devon Brooks', startDate: '2024-02-18', employmentType: 'full_time',
       jobTitle: 'Account Executive', locationId: texas, managerPersonId: ids.mia,
     })
     ids.texasPeriod = hire.period
@@ -452,6 +452,12 @@ try {
     assert.equal((await h.raw(print, { cookie: cookie.hana })).status, 409)
     const assignment = await h.submit('period.entity', cookie.hana, { period: hire.period, entity: entity.id }, `/app/${list}`)
     assert.equal(assignment.searchParams.get('notice'), 'Saved.')
+    assert.equal((await work('hana')).dueDate, '2024-03-09')
+    const employment = (await h.api(`people/${hire.person}`, cookie.owner)).employment.find(period => period.id === hire.period)
+    await h.api('job.field', cookie.owner, {
+      person: hire.person, period: hire.period, revision: employment.revision,
+      field: 'startDate', value: startDate, effectiveFrom: startDate, reason: 'Corrected first day of paid work',
+    })
     const pending = await h.api(api, cookie.hana)
     assert.deepEqual(pending.legalEntity, entity)
     assert.deepEqual([pending.startDate, pending.dueDate, pending.status, pending.receipt], [startDate, dueDate, 'pending', null])

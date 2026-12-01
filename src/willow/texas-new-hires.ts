@@ -1,6 +1,6 @@
 import type { Bindings } from '../auth.server'
 import { can, type Actor } from './actor'
-import { all, auditRead, commit, guard, insist, now, one, stmt } from './core'
+import { all, auditRead, commit, guard, insist, newId, now, one, stmt } from './core'
 import type { Input } from './input'
 
 export const TEXAS_NEW_HIRES_PATH = '/app/texas-new-hires'
@@ -12,7 +12,11 @@ export const managesTexasNewHires = (actor: Actor) => can(actor, 'people.manage'
 // The Texas work state belongs to the terms in force on the period's first day.
 const PENDING = `FROM wl_periods p
   JOIN wl_people person ON person.id = p.person_id
-  JOIN wl_terms t ON t.period_id = p.id AND t.effective_from = p.start_date AND t.status = 'active'
+  JOIN wl_terms t ON t.id = (
+    SELECT initial.id FROM wl_terms initial
+    WHERE initial.period_id = p.id AND initial.status = 'active' AND initial.effective_from <= p.start_date
+    ORDER BY initial.effective_from DESC LIMIT 1
+  )
   JOIN wl_locations location ON location.id = t.location_id AND location.work_state = 'TX'
   LEFT JOIN wl_period_entities assigned ON assigned.period_id = p.id
   LEFT JOIN wl_legal_entities entity ON entity.id = assigned.entity_id
@@ -49,6 +53,15 @@ export async function pendingTexasHires(env: Bindings, personId?: string) {
   const subject = personId === undefined ? '' : ' AND p.person_id = ?'
   return all<PendingHire & { dueDate: string }>(env, `SELECT ${PENDING_FIELDS}, ${DUE_DATE} AS dueDate ${PENDING}${subject}`,
     ...(personId === undefined ? [] : [personId]))
+}
+
+export async function refreshTexasFilingDeadline(env: Bindings, source: string, due: string) {
+  const period = source.slice(TEXAS_NEW_HIRE_WORK_KIND.length + 1)
+  // Keep a deliberate follow-up schedule and refuse a date read before a concurrent correction.
+  await stmt(env, `UPDATE wl_work_schedule SET due_date = ?, revision = ?, updated_at = ?
+    WHERE source = ? AND updated_by = 'system' AND due_date <> ?
+      AND EXISTS (SELECT 1 ${PENDING} AND p.id = ? AND ${DUE_DATE} = ?)`,
+  due, newId(), now(), source, due, period, due).run()
 }
 
 function reportSummary(report: Omit<Report, 'receipt' | 'recordedAt' | 'revision'>) {
