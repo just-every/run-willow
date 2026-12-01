@@ -46,7 +46,7 @@ export async function browserEvidence(h, owner, staff, person, payrollBatch) {
             await form.getByLabel('Custom field', { exact: true }).selectOption('office_code')
             await form.getByLabel('Custom field value', { exact: true }).fill('OPS-15')
             await form.getByRole('button', { name: 'Search', exact: true }).click()
-            await page.getByRole('cell', { name: 'OPS-15', exact: true }).waitFor()
+            await page.locator('td[data-label="Office code"]').getByText('OPS-15', { exact: true }).waitFor()
             const fields = page.locator('#employee-export input[name="fields"][value="custom.office_code"]')
             assert.equal(await fields.isChecked(), true)
           }],

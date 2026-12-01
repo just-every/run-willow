@@ -6450,7 +6450,7 @@
       "executable": false
     },
     "tests/willow/custom-fields-browser.mjs": {
-      "sha256": "b637e1ef3a361414b769912bb0a6abefce9e12165d23ecf7119cb13404d87069",
+      "sha256": "e95ebb1a9e3e2cdc7a3dd0566621b206be3768cb2350e643e8c8207d6e078639",
       "executable": false
     },
     "tests/willow/custom-fields.mjs": {
