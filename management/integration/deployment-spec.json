@@ -670,6 +670,12 @@
       "name": "core-0109_payroll_roster.sql",
       "sha256": "e74bdaefbb18d017e0f0bed239dd9977d49835ff69b5a38daece8c71b0f43b58",
       "sql": "ALTER TABLE wl_periods ADD COLUMN payroll_roster_changed_at INTEGER;\nCREATE TRIGGER wl_periods_payroll_roster_changed\nAFTER UPDATE OF payroll_id, start_date, end_date ON wl_periods\nWHEN OLD.payroll_id IS NOT NEW.payroll_id OR OLD.start_date IS NOT NEW.start_date OR OLD.end_date IS NOT NEW.end_date\nBEGIN\n  UPDATE wl_periods SET payroll_roster_changed_at = unixepoch() * 1000 WHERE id = NEW.id;\nEND;\n\n-- The latest manual observation for each employment period in a pay period.\nCREATE TABLE wl_payroll_roster_evidence (\n  id TEXT PRIMARY KEY,\n  period_id TEXT NOT NULL REFERENCES wl_periods(id),\n  period_start TEXT NOT NULL,\n  period_end TEXT NOT NULL CHECK (period_end >= period_start),\n  source_revision TEXT NOT NULL,\n  observed_on TEXT NOT NULL,\n  employment_status TEXT NOT NULL CHECK (employment_status IN ('active', 'former')),\n  pay_basis TEXT NOT NULL CHECK (pay_basis IN ('salary', 'hourly')),\n  amount_cents INTEGER NOT NULL CHECK (amount_cents >= 0),\n  currency TEXT NOT NULL,\n  recorded_at INTEGER NOT NULL,\n  UNIQUE (period_id, period_start, period_end)\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "core-0110_payroll_roster_revision.sql",
+      "sha256": "fcefe945ab3030f4fceb684ebf35ac15197f8943c99e5607940e2e658ee418f2",
+      "sql": "DROP TRIGGER wl_periods_payroll_roster_changed;\nCREATE TRIGGER wl_periods_payroll_roster_changed\nAFTER UPDATE OF person_id, payroll_id, start_date, end_date ON wl_periods\nWHEN OLD.person_id IS NOT NEW.person_id OR OLD.payroll_id IS NOT NEW.payroll_id\n  OR OLD.start_date IS NOT NEW.start_date OR OLD.end_date IS NOT NEW.end_date\nBEGIN\n  UPDATE wl_periods SET payroll_roster_changed_at = MAX(\n    COALESCE(OLD.payroll_roster_changed_at, OLD.created_at) + 1,\n    unixepoch() * 1000 + CAST(substr(strftime('%f', 'now'), 4, 3) AS INTEGER)\n  ) WHERE id = NEW.id;\nEND;\n\nCREATE INDEX wl_periods_payroll_id ON wl_periods(payroll_id) WHERE payroll_id IS NOT NULL;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

@@ -15,16 +15,17 @@ import { personRecordTables } from './record-tables/rows'
 import type { RecordTable } from './record-tables/schema'
 import type { EffectiveField } from './custom-fields/store'
 import type { Bindings } from '../auth.server'
-import { employerZone, type Actor } from './actor'
+import { employerZone, requirePermission, type Actor } from './actor'
 import { requireDate } from './dates'
 import { facets as facetsOf, readsCategory, seesEveryone, seesFormer, type Facet } from './access'
-import { all, auditRead, insist, one, type Row } from './core'
+import { all, auditRead, insist, one, sha256Hex, type Row } from './core'
 import { selectedPeriods } from './employment'
 import { documentsFor } from './documents'
 import { leaveFor } from './leave'
 import { leaveEmploymentConflict } from './leave-employment'
 import { casesFor } from './lifecycle'
 import { PRIVATE_FIELDS, currentTerms, displayName, personNames, statusOf } from './people'
+import { payrollRosterSources, type RosterPay } from './payroll-sources'
 
 export interface ViewOptions {
   leaveFields?:(field:LeaveField)=>boolean
@@ -152,6 +153,26 @@ export async function personView(env: Bindings, actor: Actor, personId: string, 
     await auditRead(env, actor.id, 'person.private.read', personId, { private: personalFields, pay: visible.has('pay'),compensation:COMPENSATION_FIELDS.filter(field=>compensationFields[field]), asOf: date })
   }
   return view
+}
+
+/** Project only the employment and pay facets needed by the employer-wide payroll roster. */
+export async function payrollRosterPeople(env: Bindings, actor: Actor, start: string, end: string, period?: string) {
+  requirePermission(actor, 'payroll.handoff', 'pay.read')
+  const rows = await payrollRosterSources(env, start, end, period)
+  return Promise.all(rows.map(async row => {
+    const visible = facetsOf(actor, row.person)
+    insist(visible.has('payroll') && visible.has('pay'), 'forbidden', 403)
+    const { period, person, startDate, endDate, payrollId, periodRevision, termId, payBasis, amountCents, currency, periodChangedAt, changedAt } = row
+    const pay: RosterPay | null = (payBasis === 'salary' || payBasis === 'hourly') && amountCents !== null && currency
+      ? { basis: payBasis, amountCents, currency } : null
+    // The period's general revision can change for a terms version outside the selected dates.
+    const sourceRevision = await sha256Hex(JSON.stringify([person, startDate, endDate, payrollId, termId, pay, periodChangedAt, changedAt]))
+    const employmentStatus = endDate && endDate < end ? 'former' : 'active'
+    return {
+      period, person, name: displayName(row), startDate, endDate, payrollId, periodRevision, sourceRevision, changedAt,
+      duplicatePayrollId: !!row.duplicatePayrollId, evidence: row.evidence, willow: { employmentStatus, pay },
+    } as const
+  }))
 }
 
 /** The directory: current and upcoming people for every member; former people too for members who see everyone. */

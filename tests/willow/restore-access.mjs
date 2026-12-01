@@ -189,7 +189,21 @@ try {
   await api('webhook.run',owner,{})
   const webhookLog=await fetch(origin+'/api/willow/v1/webhooks/'+webhook.data.id+'/deliveries',{headers:{authorization:'Bearer '+webhookKey.token}})
   assert.ok((await webhookLog.json()).deliveries.length>0,'Archive source holds an active hook and delivery custody')
-  const payroll = await api('payroll.draft', owner, { periodStart: day(-120), periodEnd: day(20) })
+  const rosterDates = { periodStart: day(-120), periodEnd: day(20) }
+  const rosterPath = `payroll/roster?${new URLSearchParams(rosterDates)}`
+  const employee = s.employee.person
+  const employeeRow = report => report.rows.find(row => row.person === employee)
+  const initialRoster = employeeRow(await api(rosterPath, s.payroll.cookie))
+  await api('period.payroll', s.payroll.cookie, { period: initialRoster.period, payrollId: 'PAY-RESTORED' })
+  const rosterSource = employeeRow(await api(rosterPath, s.payroll.cookie))
+  const { basis, amountCents, currency } = rosterSource.willow.pay
+  await api('payroll.roster.record', s.payroll.cookie, {
+    ...rosterDates, period: rosterSource.period, sourceRevision: rosterSource.sourceRevision, observedOn: day(0),
+    employmentStatus: rosterSource.willow.employmentStatus, payBasis: basis, payAmount: (amountCents / 100).toFixed(2), currency,
+  })
+  const rosterBefore = await api(rosterPath, s.payroll.cookie)
+  assert.equal(employeeRow(rosterBefore).status, 'matched')
+  const payroll = await api('payroll.draft', owner, rosterDates)
   const noticeHistory = (await api('connections', owner)).history
   assert.ok(sourceNotices > 0)
   const members = await api('members', owner)
@@ -209,6 +223,8 @@ try {
   for(const table of ['wl_sign_templates','wl_sign_template_approvals']) assert.ok(header.tables.some(t=>t.name===table),'Native signature definitions and approval history enter the owner archive')
   assert.ok(!header.tables.some(t => /^oa_/.test(t.name)), 'auth credentials, sessions and tokens excluded')
   const items = records.filter(r => r.kind === 'part').flatMap(r => r.items)
+  const rosterRows = entries => entries.filter(item => item.table === 'wl_payroll_roster_evidence' || (item.table === 'wl_periods' && item.row.id === rosterSource.period)).map(item => item.row)
+  assert.ok(rosterRows(items).some(row => row.id === employeeRow(rosterBefore).evidence.id), 'The recorded observation enters the owner archive')
   assert.ok(!items.some(item => ['wl_api_credentials', 'wl_api_credential_limits','wl_oauth_tokens','wl_oauth_codes','wl_oauth_refresh','wl_webhooks','wl_webhook_deliveries'].includes(item.table)), 'Credential custody and limits have no archived rows')
   for (const table of ['wl_eeo_answers', 'wl_eeo_recorded', 'wl_contractor_status']) assert.ok(items.some(item => item.table === table), `EEO-001: ${table} is in the owner archive`)
   // ROLE-001: portable authority is the exact union of direct and assigned grants.
@@ -253,6 +269,13 @@ try {
   const events = imported.split('\n').flatMap(line => { try { return [JSON.parse(line)] } catch { return [] } })
   const report = events.find(event => event.event === 'result' && event.ok)
   assert.ok(report, 'DATA-001: public import returns a successful receipt')
+  await command(target, ['export', '--output', 'exports/roster-restored.rer'])
+  const restoredArchive = await readFile(join(target, 'exports/roster-restored.rer'))
+  const restoredRows = []
+  for await (const record of readArchive(new ReadableStream({ start(c) { c.enqueue(restoredArchive); c.close() } }))) {
+    if (record.kind === 'part') restoredRows.push(...rosterRows(record.items))
+  }
+  assert.deepEqual(restoredRows, rosterRows(items), 'Owner export and import preserve every observation and employment row field')
   assert.deepEqual(report.safetyChanges?.toSorted((a, b) => a.table.localeCompare(b.table) || a.column.localeCompare(b.column)), [
     { table: 'ik_door_settings', column: 'enabled', value: 0, rows: 1 },
     { table: 'wl_ai_settings', column: 'consent_version', value: '', rows: 1 },
@@ -359,6 +382,7 @@ try {
   assert.equal(modelCalls,2,'Restored calls are refused before the provider edge')
   assert.deepEqual((await after(`cases/${pending.case}`, newOwner)).tasks, pendingCase.tasks)
   assert.equal((await after(`payroll/${payroll.id}`, newOwner)).status, 'draft')
+  assert.deepEqual(await after(rosterPath, cookies.payroll), rosterBefore, 'The restored payroll member sees the same manual roster result')
   for (const notice of noticeHistory) assert.deepEqual(paused.history.find(row => row.id === notice.id), notice)
   if (process.env.WILLOW_RESTORE_BROWSER === '1') {
     const { chromium } = await import(process.env.WILLOW_PLAYWRIGHT_PATH ? pathToFileURL(process.env.WILLOW_PLAYWRIGHT_PATH).href : '@playwright/test')

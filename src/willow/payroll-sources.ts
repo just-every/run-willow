@@ -88,23 +88,33 @@ export interface RosterEvidence extends RosterPay {
 interface RosterSource {
   period: string
   person: string
-  name: string
+  legal_name: string
+  preferred_name: string | null
   startDate: string
   endDate: string | null
-  sourceRevision: string
+  periodRevision: string
   payrollId: string | null
+  duplicatePayrollId: number
+  termId: string | null
   payBasis: RosterPay['basis'] | 'unknown' | null
   amountCents: number | null
   currency: string | null
+  periodChangedAt: number | null
   changedAt: number
   evidence: string | null
 }
 
+const duplicateRosterId = (start: string, end: string) => `EXISTS(SELECT 1 FROM wl_periods other
+  WHERE other.payroll_id = p.payroll_id AND other.person_id <> p.person_id
+  AND other.start_date <= ${end} AND (other.end_date IS NULL OR other.end_date >= ${start}))`
+
 /** One database read of the overlapping roster, its pay and its dated evidence. */
 export async function payrollRosterSources(env: Bindings, start: string, end: string, period: string | null = null) {
   return all<RosterSource>(env, `
-    SELECT p.id AS period, p.person_id AS person, n.legal_name AS name, p.start_date AS startDate, p.end_date AS endDate,
-      p.revision AS sourceRevision, p.payroll_id AS payrollId, pay.pay_basis AS payBasis, pay.amount_cents AS amountCents, pay.currency,
+    SELECT p.id AS period, p.person_id AS person, n.legal_name, n.preferred_name, p.start_date AS startDate, p.end_date AS endDate,
+      p.revision AS periodRevision, p.payroll_id AS payrollId, ${duplicateRosterId('?1', '?2')} AS duplicatePayrollId,
+      pay.term_id AS termId, pay.pay_basis AS payBasis, pay.amount_cents AS amountCents, pay.currency,
+      p.payroll_roster_changed_at AS periodChangedAt,
       MAX(p.created_at, COALESCE(p.payroll_roster_changed_at, 0),
         COALESCE((SELECT MAX(MAX(t.recorded_at, COALESCE(t.cancelled_at, 0))) FROM wl_terms t
         WHERE t.period_id = p.id AND t.effective_from <= MIN(?2, COALESCE(p.end_date, ?2))), 0)) AS changedAt,
@@ -117,4 +127,11 @@ export async function payrollRosterSources(env: Bindings, start: string, end: st
     LEFT JOIN wl_payroll_roster_evidence e ON e.period_id = p.id AND e.period_start = ?1 AND e.period_end = ?2
     WHERE p.start_date <= ?2 AND (p.end_date IS NULL OR p.end_date >= ?1) AND (?3 IS NULL OR p.id = ?3)
     ORDER BY n.legal_name, p.start_date, p.id`, start, end, period)
+}
+
+export function guardRosterSource(env: Bindings, start: string, end: string, period: string, periodRevision: string, evidenceId: string | null) {
+  return guard(env, 'stale', `EXISTS(SELECT 1 FROM wl_periods p LEFT JOIN wl_payroll_roster_evidence e
+    ON e.period_id = p.id AND e.period_start = ? AND e.period_end = ?
+    WHERE p.id = ? AND p.revision = ? AND e.id IS ? AND NOT ${duplicateRosterId('?', '?')})`,
+  start, end, period, periodRevision, evidenceId, end, start)
 }

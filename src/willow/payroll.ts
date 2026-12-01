@@ -6,21 +6,21 @@
 // source change exactly once; the provider's acknowledgement is recorded.
 // Payroll calculation, tax and payment stay with the payroll provider.
 import type { Bindings } from '../auth.server'
-import { facets } from './access'
 import { employerZone, requirePermission, type Actor } from './actor'
 import { all, auditRead, commit, guard, insist, json, newId, now, one, sha256Hex, stmt } from './core'
 import { requireDate, today } from './dates'
 import type { Input } from './input'
-import { payrollSources, guardPayrollSources, decodePayrollSources, payrollRosterSources, type RosterEvidence, type RosterPay } from './payroll-sources'
+import { payrollSources, guardPayrollSources, decodePayrollSources, guardRosterSource, type RosterEvidence } from './payroll-sources'
 import { payrollPreviewStatus } from './payroll-layout'
 import { calculatePayroll, payrollCalculationMatches, type Line } from './payroll-calculation'
 import { requirePayrollCustomAccess, type PayrollColumn } from './payroll-custom-fields'
 import { readPay } from './people'
+import { payrollRosterPeople } from './profile'
 export type { Line } from './payroll-calculation'
 
 const requirePayroll = (actor: Actor) => requirePermission(actor, 'payroll.handoff', 'pay.read')
 
-export type PayrollRosterIssue = 'missing_payroll_id' | 'missing_willow_pay' | 'missing_evidence' | 'stale_evidence'
+export type PayrollRosterIssue = 'missing_payroll_id' | 'duplicate_payroll_id' | 'missing_willow_pay' | 'missing_evidence' | 'stale_evidence'
 
 function payPeriod(input: Input) {
   const start = requireDate(input.text('periodStart', { max: 10 }), 'invalid_periodStart'), end = requireDate(input.text('periodEnd', { max: 10 }), 'invalid_periodEnd')
@@ -32,27 +32,25 @@ export async function payrollRoster(env: Bindings, actor: Actor, input: Input) {
   requirePayroll(actor)
   const { start, end } = payPeriod(input)
   const zone = await employerZone(env)
-  const sources = await payrollRosterSources(env, start, end)
+  const sources = await payrollRosterPeople(env, actor, start, end)
   const rows = sources.map(source => {
-    const { period, person, name, payrollId, startDate, endDate, sourceRevision } = source
-    const visible = facets(actor, person)
-    insist(visible.has('payroll') && visible.has('pay'), 'forbidden', 403)
-    const employmentStatus = endDate && endDate < end ? 'former' : 'active'
-    const pay: RosterPay | null = (source.payBasis === 'salary' || source.payBasis === 'hourly') && source.amountCents !== null && source.currency
-      ? { basis: source.payBasis, amountCents: source.amountCents, currency: source.currency } : null
+    const { period, person, name, payrollId, startDate, endDate, sourceRevision, willow } = source
+    const { employmentStatus, pay } = willow
     const evidence = json<RosterEvidence | null>(source.evidence, null)
     const issues: PayrollRosterIssue[] = [], differences: Array<'employmentStatus' | 'pay'> = []
     if (!payrollId) issues.push('missing_payroll_id')
+    if (source.duplicatePayrollId) issues.push('duplicate_payroll_id')
     if (!pay) issues.push('missing_willow_pay')
     if (!evidence) issues.push('missing_evidence')
     if (evidence) {
-      if (evidence.sourceRevision !== sourceRevision || evidence.observedOn < start || evidence.observedOn < today(zone, source.changedAt) || evidence.observedOn > actor.today) issues.push('stale_evidence')
+      const currentRevision = evidence.sourceRevision === sourceRevision || evidence.sourceRevision === source.periodRevision
+      if (!currentRevision || evidence.observedOn < start || evidence.observedOn < today(zone, source.changedAt) || evidence.observedOn > actor.today) issues.push('stale_evidence')
       if (evidence.employmentStatus !== employmentStatus) differences.push('employmentStatus')
       if (pay && (evidence.basis !== pay.basis || evidence.amountCents !== pay.amountCents || evidence.currency !== pay.currency)) differences.push('pay')
     }
     return {
       period, person, name, payrollId, startDate, endDate, sourceRevision,
-      willow: { employmentStatus, pay },
+      willow,
       evidence: evidence && { id: evidence.id, observedOn: evidence.observedOn, employmentStatus: evidence.employmentStatus,
         pay: { basis: evidence.basis, amountCents: evidence.amountCents, currency: evidence.currency } },
       issues, differences, status: issues.length ? 'unchecked' : differences.length ? 'differs' : 'matched',
@@ -79,17 +77,16 @@ export async function recordPayrollRoster(env: Bindings, actor: Actor, input: In
   insist(pay && pay.basis !== 'unknown' && pay.amountCents !== null, 'missing_payAmount')
   const currency = input.text('currency', { max: 3 }).toUpperCase()
   insist(/^[A-Z]{3}$/.test(currency), 'invalid_currency')
-  const [source] = await payrollRosterSources(env, start, end, period)
+  const [source] = await payrollRosterPeople(env, actor, start, end, period)
   insist(source, 'period_not_found', 404)
   insist(source.payrollId, 'missing_payroll_id', 409)
+  insist(!source.duplicatePayrollId, 'duplicate_payroll_id', 409)
   const evidence = json<RosterEvidence | null>(source.evidence, null)
   insist(source.sourceRevision === revision && (evidence?.id ?? null) === previous, 'stale', 409)
   insist(!evidence || observedOn >= evidence.observedOn, 'older_payroll_observation', 409)
   const id = newId()
   await commit(env, [
-    guard(env, 'stale', `EXISTS(SELECT 1 FROM wl_periods p LEFT JOIN wl_payroll_roster_evidence e
-      ON e.period_id = p.id AND e.period_start = ? AND e.period_end = ?
-      WHERE p.id = ? AND p.revision = ? AND e.id IS ?)`, start, end, period, revision, previous),
+    guardRosterSource(env, start, end, period, source.periodRevision, previous),
     stmt(env, `INSERT INTO wl_payroll_roster_evidence
       (id, period_id, period_start, period_end, source_revision, observed_on, employment_status, pay_basis, amount_cents, currency, recorded_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

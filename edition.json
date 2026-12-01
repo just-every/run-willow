@@ -118,7 +118,8 @@
           "agent-surface.json",
           "migrations/core/0106_agent_custody.sql",
           "migrations/core/0107_agent_owner_binding.sql",
-          "migrations/core/0109_payroll_roster.sql"
+          "migrations/core/0109_payroll_roster.sql",
+          "migrations/core/0110_payroll_roster_revision.sql"
         ]
       }
     },

@@ -12,6 +12,7 @@ const employment = [{ value: 'active', label: 'Active' }, { value: 'former', lab
 const bases = [{ value: 'salary', label: 'Salary' }, { value: 'hourly', label: 'Hourly' }]
 const issueLabels: Record<PayrollRosterIssue, string> = {
   missing_payroll_id: 'Missing payroll ID',
+  duplicate_payroll_id: 'Payroll ID is shared by multiple people in this period',
   missing_willow_pay: 'Willow pay is missing',
   missing_evidence: 'Missing payroll observation',
   stale_evidence: 'Stale payroll observation',
@@ -44,7 +45,7 @@ export async function payrollRosterPage(env: Bindings, actor: Actor, url: URL) {
         h`${tag(row.willow.employmentStatus)}<br>${payText(row.willow.pay)}`,
         row.evidence ? h`${tag(row.evidence.employmentStatus)}<br>${payText(row.evidence.pay)}<br>Observed ${formatDate(row.evidence.observedOn)}` : '—',
         h`${tag(row.status)}${row.differences.includes('pay') ? h`<br>Pay differs` : ''}${row.differences.includes('employmentStatus') ? h`<br>Employment status differs` : ''}${row.issues.map(issue => h`<br>${issueLabels[issue]}`)}`,
-        row.payrollId ? h`<details><summary>Record observation</summary>
+        row.payrollId && !row.issues.includes('duplicate_payroll_id') ? h`<details><summary>Record observation</summary>
           ${form('payroll.roster.record', payrollRosterUrl(start, end), [
             hidden('periodStart', start), hidden('periodEnd', end), hidden('period', row.period),
             hidden('sourceRevision', row.sourceRevision), hidden('evidenceRevision', row.evidence?.id ?? ''),
@@ -52,7 +53,7 @@ export async function payrollRosterPage(env: Bindings, actor: Actor, url: URL) {
             select('Payroll employment status', 'employmentStatus', employment, '', { blank: 'Choose status' }),
             select('Payroll pay basis', 'payBasis', bases, '', { blank: 'Choose basis' }),
             field('Payroll amount', 'payAmount'), field('Payroll currency', 'currency', { hint: 'Three-letter currency code, such as USD.' }),
-          ], 'Save observation', { secondary: true })}</details>` : h`<a href="/app/people/${row.person}">Add payroll ID</a>`,
+          ], 'Save observation', { secondary: true })}</details>` : h`<a href="/app/people/${row.person}">${row.payrollId ? 'Review payroll ID' : 'Add payroll ID'}</a>`,
       ])) : h`<p>No employment records overlap this pay period.</p>`}
     </section>` : ''}
   `, { current: '/app/payroll', url })
