@@ -6807,7 +6807,7 @@
       "executable": false
     },
     "tests/willow/retention.mjs": {
-      "sha256": "47752b65c519094b78f1218349c7c46b25eeadef079d33576dc7186a1ced57cf",
+      "sha256": "63beac92eddc9af6ac28fd322b9fe4f357c97e3539029da5184c6a52418357de",
       "executable": false
     },
     "tests/willow/self-service-browser.mjs": {

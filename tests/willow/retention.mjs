@@ -255,7 +255,7 @@ try {
   await assert.rejects(h.signIn('quinn@example.com'), /no sign-in message/)
   const afterCounts = await rowCounts(directory)
   assert.ok(afterCounts.tables.rer_portability_journal > sourceBefore.tables.rer_portability_journal, 'portability fence advanced in the same batch')
-  await as('hr', texasReport, undefined, 404)
+  await api(texasReport, undefined, 404)
   const strings = [q, quinnMember, 'quinn@example.com', 'synthetic-willow-3', 'synthetic-willow-6', 'synthetic-willow-7', filingReference, texasWork]
   const found = await findText(directory, strings)
   assert.deepEqual(Object.keys(found), ['wl_retained_records'], `only restricted custody holds the person: ${JSON.stringify(found)}`)
