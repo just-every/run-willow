@@ -20,7 +20,6 @@ export async function createAiWorkflowDraft(env: Bindings, actor: Actor, input: 
   const settings = await aiSettings(env)
   insist(settings.enabled && settings.workflows, 'ai_disabled', 409)
   const source = await workflowSource(env, input.text('template', { max: 100 }))
-  insist(!source.tasks.some(task => JSON.parse(task.rule).federalW4), 'w4_workflow_requires_manual_review', 409)
   const edits = workflowRequest(input.text('request', { max: 12000 }), source)
   const expected = expectedWorkflow(source, edits), date = requireDate(input.text('asOf', { optional: true }) || actor.today, 'invalid_asOf')
   const id = newId()

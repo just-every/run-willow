@@ -253,8 +253,10 @@ try {
   await api('okta.configure',owner,{enabled:true,consent:true,reason:'Explicit source consent before archive'})
   const aiConfig={enabled:true,policies:true,workflows:true,model:'gpt-4.1-mini',capUsd:'0.01',dataScope:'policy-and-leave-numbers',retention:'no-content',providerRetention:'standard',policyConsent:true,workflowConsent:true}
   await api('ai.configure',owner,aiConfig)
+  const callsBeforeW4Draft = modelCalls
   const w4Workflow = await api('workflow.draft', owner, { template: w4.template, request: 'For everyone, assign task 2 to payroll due 0 days after start.' }, 409)
   assert.equal(w4Workflow.error, 'w4_workflow_requires_manual_review')
+  assert.equal(modelCalls, callsBeforeW4Draft, 'A W-4 workflow is refused before requesting a model draft')
   const included=(await api('policies',owner))[0].versions.find(version=>version.status==='approved')
   await api('ai.policy.include',owner,{version:included.id,included:true})
   await api('policy.answer',s.employee.cookie,{question:`What is my PTO balance? ${questionCanary}`})

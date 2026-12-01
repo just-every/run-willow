@@ -5083,7 +5083,7 @@
       "executable": false
     },
     "src/willow/ai-workflows-source.ts": {
-      "sha256": "c1769ef622f8b13dd6a4567e5ab316b48bd2044fbecb92e059445d34844e9ac9",
+      "sha256": "e5efcba851a5a476a1ab03bf8d5cf257b9465fbb5c8fc862085bf9ca1083d790",
       "executable": false
     },
     "src/willow/ai-workflows-store.ts": {
@@ -5099,7 +5099,7 @@
       "executable": false
     },
     "src/willow/ai-workflows.ts": {
-      "sha256": "0449f1312239d6ff0512db4e26fe860ebfe1a0e5f6fd25cd024fc7527a4a1e7b",
+      "sha256": "58e21e68b685f2b66718153b105a79d4614ab19e638aa34de4ed1a0211e4a7a6",
       "executable": false
     },
     "src/willow/api-credentials/authenticate.ts": {
@@ -7023,7 +7023,7 @@
       "executable": false
     },
     "tests/willow/restore-access.mjs": {
-      "sha256": "c325855ddf6f0f0424ffa96f99228b1fd51acbe384bd56d07a3662687c9e394f",
+      "sha256": "9440fcdcb388bd3aaafcb93857a5d155e28c8da6ce1a100829412f843c20d2ff",
       "executable": false
     },
     "tests/willow/restore-archive-fixture.mjs": {
