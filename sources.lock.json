@@ -711,7 +711,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "1a1dc0f176dc22a5cfbcbd6fff9a73c4337f68f402050c68bea7ab91cf9219ce",
+      "sha256": "ea39488ae9a08c575b725810939e0173f76c4f60ff73ac572df90d19858a2064",
       "executable": false
     },
     "agent-surface.json": {
@@ -747,7 +747,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "b1e7cc9a23c154217944223b38f8e7b5cd44d10ef66d870e42bafbf75ec42fd6",
+      "sha256": "7c405ae5b90b9fa39fea5fa4b8483207d24b03b3f75ebdedb383d7cf0f94b78c",
       "executable": false
     },
     "DEMO.md": {
@@ -6775,7 +6775,7 @@
       "executable": false
     },
     "tests/willow/restore-access.mjs": {
-      "sha256": "08a0b87ceba04caa621f800fe58293768a3accf35cf7591bad230c84da73ef71",
+      "sha256": "885408e44230f41a3af22e39beb5a3063f9b9b12035fa1ae666a53cd09c48968",
       "executable": false
     },
     "tests/willow/restore-archive-fixture.mjs": {

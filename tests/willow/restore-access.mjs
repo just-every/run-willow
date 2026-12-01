@@ -36,6 +36,24 @@ const provider = side => async request => {
 }
 const request = (base, path, cookie, body) => fetch(base + path, { method: body === undefined ? 'GET' : 'POST', redirect: 'manual', headers: { ...(cookie ? { cookie } : {}), ...(body === undefined ? {} : { origin: base, 'content-type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) })
 const apiAt = base => async (path, cookie, body, status = 200) => { const r = await request(base, `/api/willow/${path}`, cookie, body); const text = await r.text(); assert.equal(r.status, status, `${path}: ${r.status} ${text.slice(0, 200)}`); return JSON.parse(text) }
+async function archiveTimesheet(api, worker, manager) {
+  await api('time.punch', worker, { kind: 'clock-in' })
+  const { sheet } = (await api('time', worker)).clock
+  const path = `time/sheets/${sheet}`
+  for (const kind of ['start-break', 'end-break', 'clock-out']) {
+    const { revision } = await api(path, worker)
+    await api('time.punch', worker, { kind, sheet, revision })
+  }
+  const draft = await api(path, worker)
+  const submitted = await api('time.submit', worker, { sheet, revision: draft.revision, finalShift: true })
+  assert.equal(submitted.workedMs, draft.workedMs)
+  const { revision } = await api(path, manager)
+  await api('time.approve', manager, { sheet, revision })
+  return await api(path, worker)
+}
+
+const timesheetRow = (items, sheet) => items.find(item => item.table === 'wl_timesheets' && item.row.id === sheet.id)?.row
+
 async function clone(path) {
   execFileSync('git', ['clone', '--quiet', process.cwd(), path])
   execFileSync('git', ['config','user.name','Run Edit Run fleet'],{cwd:path})
@@ -124,6 +142,10 @@ try {
   const api = apiAt(origin)
   const f = await fixture({ api, signIn: (email,options) => server.signIn(email,options) }, owner)
   const { staff: s } = f
+  const hourly = await f.join('archive-hourly', { payBasis: 'hourly', payAmount: '28.30', managerPersonId: s.managera.person })
+  await api('access.give', owner, { person: hourly.person })
+  const sourceHourly = await server.signIn('archive-hourly@example.com', { requested: true })
+  const approvedSheet = await archiveTimesheet(api, sourceHourly, s.managera.cookie)
   await signatureTemplateProof(server,owner,s)
   const signingState=await signingRestoreSource(server,owner,s)
   const signatureDefinitions=await api('signature-templates',owner)
@@ -209,6 +231,9 @@ try {
   for(const table of ['wl_sign_templates','wl_sign_template_approvals']) assert.ok(header.tables.some(t=>t.name===table),'Native signature definitions and approval history enter the owner archive')
   assert.ok(!header.tables.some(t => /^oa_/.test(t.name)), 'auth credentials, sessions and tokens excluded')
   const items = records.filter(r => r.kind === 'part').flatMap(r => r.items)
+  const exportedSheet = timesheetRow(items, approvedSheet)
+  assert.equal(exportedSheet.person_id, hourly.person)
+  assert.equal(exportedSheet.approved_by, s.managera.member)
   assert.ok(!items.some(item => ['wl_api_credentials', 'wl_api_credential_limits','wl_oauth_tokens','wl_oauth_codes','wl_oauth_refresh','wl_webhooks','wl_webhook_deliveries'].includes(item.table)), 'Credential custody and limits have no archived rows')
   for (const table of ['wl_eeo_answers', 'wl_eeo_recorded', 'wl_contractor_status']) assert.ok(items.some(item => item.table === table), `EEO-001: ${table} is in the owner archive`)
   // ROLE-001: portable authority is the exact union of direct and assigned grants.
@@ -279,6 +304,10 @@ try {
   const newOwner = await destination.signIn('owner@example.com')
   await confirm(restored, newOwner)
   const after = apiAt(restored)
+  const sheetPath = `time/sheets/${approvedSheet.id}`
+  await after(sheetPath, sourceHourly, undefined, 401)
+  const restoredHourly = await destination.signIn('archive-hourly@example.com')
+  assert.deepEqual(await after(sheetPath, restoredHourly), approvedSheet, 'Approved punches, breaks and total survive the CLI restore')
   await signingRestoreProof(destination,newOwner,htmlEmployee,signingState)
   assert.deepEqual(await after('signature-templates',newOwner),signatureDefinitions,'Native template versions, exact digests, placements and historical approvals survive the actual CLI restore')
   await after('signature-templates',owner,undefined,401)
@@ -393,6 +422,13 @@ try {
   assert.equal(resumed.model.selected, 'restore-proof-model')
   for (const notice of noticeHistory) assert.deepEqual(resumed.history.find(row => row.id === notice.id), notice, 'old deliveries never replay')
   await destination.close(); destination = null
+  await command(target, ['export', '--output', 'exports/restored-timesheet.rer'])
+  const restoredBytes = await readFile(join(target, 'exports/restored-timesheet.rer'))
+  let restoredSheet
+  for await (const record of readArchive(new ReadableStream({ start(c) { c.enqueue(restoredBytes); c.close() } }))) {
+    if (record.kind === 'part') restoredSheet ??= timesheetRow(record.items, approvedSheet)
+  }
+  assert.deepEqual(restoredSheet, exportedSheet, 'Re-export preserves every stored timesheet field')
   server = await harness({persistTo:join(source,'.wrangler/state'),port:sourcePort,bindings:modelBindings,provider:provider('source')})
   const unchangedOwner = await server.signIn('owner@example.com')
   assert.equal((await api('policy-escalations',unchangedOwner)).find(row=>row.id===policyFollowup.id).status,'open','Restored HR contact completion leaves the source request unchanged')
