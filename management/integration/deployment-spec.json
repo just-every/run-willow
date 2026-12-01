@@ -736,6 +736,12 @@
       "name": "core-0120_texas_new_hires.sql",
       "sha256": "29ed941d08c6d7e465a9081d12039fb1a433b02ef33821c52dd2283d44102a5b",
       "sql": "CREATE TABLE wl_texas_new_hire_receipts (\n  period_id TEXT PRIMARY KEY REFERENCES wl_periods(id),\n  entity_id TEXT NOT NULL REFERENCES wl_legal_entities(id),\n  entity_name TEXT NOT NULL,\n  employee_name TEXT NOT NULL,\n  start_date TEXT NOT NULL,\n  due_date TEXT NOT NULL,\n  receipt TEXT NOT NULL CHECK (length(trim(receipt)) BETWEEN 1 AND 120),\n  recorded_by TEXT NOT NULL,\n  recorded_at INTEGER NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "core-0121_benefits_enrollment.sql",
+      "sha256": "5107ca728c53f53078ff8ac2b9f4c3e8f52fe405bd0b12efeeaef05dfd993e68",
+      "sql": "CREATE TABLE wl_benefit_offers (\n  id TEXT PRIMARY KEY,\n  period_id TEXT NOT NULL UNIQUE REFERENCES wl_periods(id),\n  plan TEXT NOT NULL CHECK (length(trim(plan)) > 0),\n  deadline TEXT NOT NULL,\n  offered_by TEXT NOT NULL REFERENCES wl_members(id),\n  offered_at INTEGER NOT NULL,\n  choice TEXT CHECK (choice IN ('elect', 'waive')),\n  responded_at INTEGER,\n  carrier_reference TEXT,\n  coverage_start TEXT,\n  confirmed_by TEXT REFERENCES wl_members(id),\n  confirmed_at INTEGER,\n  CHECK ((choice IS NULL) = (responded_at IS NULL)),\n  CHECK (\n    (confirmed_at IS NULL AND carrier_reference IS NULL AND coverage_start IS NULL AND confirmed_by IS NULL)\n    OR (confirmed_at IS NOT NULL AND choice IS 'elect' AND carrier_reference IS NOT NULL\n        AND length(trim(carrier_reference)) > 0 AND coverage_start IS NOT NULL AND confirmed_by IS NOT NULL)\n  )\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

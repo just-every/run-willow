@@ -32,9 +32,9 @@ export async function runWorkScheduler(env: Bindings, instant=now()) {
   if(source.ready===false||source.notificationAllowed===false)continue
   const schedule = state.schedules.get(source.key)!
   const owner = state.members.find(a=>a.id===schedule.owner)
-  const unavailable = !owner || !source.visible(owner) || await memberUnavailable(env,owner,date)
+  const unavailable = !owner || !source.visible(owner) || await memberUnavailable(env,owner,date,source.recipientPeriod)
   const substitute = state.members.find(a=>a.id===schedule.substitute)
-  const covered = unavailable && schedule.due_date<date && substitute && source.visible(substitute) && !await memberUnavailable(env,substitute,date)
+  const covered = unavailable && schedule.due_date<date && substitute && source.visible(substitute) && !await memberUnavailable(env,substitute,date,source.recipientPeriod)
   const recipient = covered ? substitute : unavailable ? null : owner
   if (!recipient) continue
   for (const [step,offset] of policy.offsets.entries()) {
@@ -47,7 +47,7 @@ export async function runWorkScheduler(env: Bindings, instant=now()) {
    let status='refused', failure:string|null='recipient_or_source_changed'
    const fresh = await freshWork(env,source.key,recipient.id,schedule)
    const currentPolicy = await workPolicy(env)
-   if (fresh && fresh.source.ready!==false && fresh.source.notificationAllowed!==false && currentPolicy?.revision===policy.revision && !await memberUnavailable(env,fresh.member,date)) {
+   if (fresh && fresh.source.ready!==false && fresh.source.notificationAllowed!==false && currentPolicy?.revision===policy.revision && !await memberUnavailable(env,fresh.member,date,fresh.source.recipientPeriod)) {
     const enabled = (await connectionSettings(env))?.notices
     if (!enabled) {status='disabled';failure='notices_disabled'}
     else {

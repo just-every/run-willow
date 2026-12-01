@@ -3,6 +3,7 @@ import { audit } from './audit'
 import { texasNewHire, texasNewHires } from './texas-new-hires'
 import { webhookList } from './webhooks'
 import { trainingHome } from './training'
+import { benefitEnrollments } from './benefits/enrollment'
 import { signatureRequests,signatureRequest } from './sign/requests'
 import { signatureTemplates } from './sign/templates'
 import { policyEscalations } from './ai-policy-escalations'
@@ -95,6 +96,7 @@ export const views: Record<string, View> = {
   hiring: hiringOpenings, hiringOpening: (env,actor,_request,id)=>hiringOpening(env,actor,id),
   hiringApplication: (env,actor,_request,id,url)=>hiringApplication(env,actor,id,url.searchParams.get('email')), hiringEmailTemplates,
   training: trainingHome,
+  benefits: benefitEnrollments,
   performance: performanceHome, performanceCycle: (env,actor,_request,id)=>performanceDetail(env,actor,id), goals: goalHome,
   surveyPlan: (env,actor,_request,id)=>ownSurveyPlan(env,actor,id),
   surveys: surveyList, survey: (env,actor,_request,id)=>surveyDetail(env,actor,id),

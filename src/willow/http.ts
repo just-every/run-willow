@@ -32,6 +32,7 @@ import { invitationRecordPage } from './ui/eeo-invitations'
 import { hiringPage, hiringOpeningPage, hiringApplicationPage } from './ui/hiring'
 import { timePage, timesheetPage } from './ui/time'
 import { trainingPage } from './ui/training'
+import { benefitsPage } from './ui/benefits'
 import { reconcileRecipients } from './performance/store'
 import { performancePage, reviewPage, goalsPage } from './ui/performance'
 import { performanceFile } from './performance/views'
@@ -302,6 +303,7 @@ const pages: Record<string, Page> = {
   hiringOpening: (env,actor,request,url,id)=>hiringOpeningPage(env,actor,request,url,id),
   hiringApplication: (env,actor,_request,url,id)=>hiringApplicationPage(env,actor,url,id),
   training: (env,actor,_request,url)=>trainingPage(env,actor,url),
+  benefits: (env,actor,_request,url)=>benefitsPage(env,actor,url),
   performance: (env,actor,_request,url)=>performancePage(env,actor,url),
   performanceCycle: (env,actor,_request,url,id)=>reviewPage(env,actor,id,url),
   performanceFile: (env,actor,_request,_url,id)=>performanceFile(env,actor,id),

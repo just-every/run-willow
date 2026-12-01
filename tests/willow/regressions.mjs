@@ -5,7 +5,7 @@ const groups = {
     'custom-fields', 'record-tables',
   ],
   'records-work': [
-    'work-followup', 'change-requests', 'date-alerts', 'self-service', 'preboarding',
+    'work-followup', 'change-requests', 'date-alerts', 'self-service', 'preboarding', 'benefits',
   ],
   'records-policy': [
     'open-billing', 'custom-reports', 'leave-policies', 'compensation', 'surveys',

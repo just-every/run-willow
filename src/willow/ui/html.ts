@@ -37,6 +37,7 @@ const NAV: NavItem[][] = [[
   { href: '/app/signatures', label: 'Signatures', icon: 'checklist', show: () => true },
   { href: '/app/time', label: 'Time clock', icon: 'clock', show: actor => !!actor.personId },
   { href: '/app/leave', label: 'Leave', icon: 'calendar', show: () => true },
+  { href: '/app/benefits', label: 'Benefits', icon: 'shield', show: actor => !!actor.personId || can(actor, 'people.manage') },
   { href: '/app/people?view=organization', label: 'Organization chart', icon: 'org', show: () => true },
   { href: '/app/payroll', label: 'Payroll', icon: 'wallet', show: actor => can(actor, 'payroll.handoff') && can(actor, 'pay.read') },
   { href:'/app/reports/custom',label:'Saved reports',icon:'chart',show:actor=>actor.reportGrants.some(grant=>grant.reports.some(id=>!id.startsWith('builtin-')))&&!can(actor,'reports.read')&&!hasScopedGrant(actor,'reports.read')&&actor.reports.size===0 },
