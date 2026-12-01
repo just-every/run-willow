@@ -93,7 +93,8 @@ try {
         h.raw('/api/willow/leave.cancel', { cookie: owner, body: { request: r.id, note: 'Concurrent cancellation' } }),
         h.raw('/api/willow/payroll.export', { cookie: owner, body: { batch: racing.id, previewRevision: racing.previewRevision } }),
       ])
-      assert.equal(cancel.status, 200, 'Approved leave cancels even when payroll exports concurrently')
+      const cancellation = await cancel.json()
+      assert.equal(cancel.status, 200, `Approved leave cancels during payroll export (${cancellation.error ?? 'no error'})`)
       assert.ok([200, 409].includes(send.status))
       const cancelled = await api(`leave/${r.id}`)
       assert.equal(cancelled.status, 'cancelled')

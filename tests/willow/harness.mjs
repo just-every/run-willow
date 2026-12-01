@@ -18,6 +18,17 @@ export async function freePort() {
   return port
 }
 
+// Access changes stay ordered. Finish each batch of independent reads before
+// applying the next grant, revoking access or closing the test Worker.
+export async function crawlDoors(urls, visit) {
+  const batchSize = 6
+  for (let start = 0; start < urls.length; start += batchSize) {
+    const results = await Promise.allSettled(urls.slice(start, start + batchSize).map(visit))
+    const failure = results.find(result => result.status === 'rejected')
+    if (failure) throw failure.reason
+  }
+}
+
 // Wrangler redraws the complete migration table after every file. Drain it
 // without a synchronous buffer ceiling; keep only bounded failure diagnostics.
 async function wranglerCommand(args, env) {

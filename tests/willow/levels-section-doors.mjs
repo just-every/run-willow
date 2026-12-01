@@ -1,6 +1,7 @@
 import { approvePolicy } from './approve-policy.mjs'
 // Extend the registered WIL-03 crawl with compensation and leave field sources.
 import assert from 'node:assert/strict'
+import { crawlDoors } from './harness.mjs'
 
 export async function sectionDoorProof(h, owner, reader, { ids, urls, today, addDays }) {
  const api = (path, body, status) => h.api(path, owner, body, status)
@@ -23,24 +24,24 @@ export async function sectionDoorProof(h, owner, reader, { ids, urls, today, add
  const doors = [...new Set([...urls, ...extras])]
  const hidden = ['synthetic-willow-9903', 'synthetic-willow-9905', 'synthetic-willow-9906', 'synthetic-willow-9907', 'synthetic-willow-9908', 'synthetic-willow-9909', 'synthetic-willow-9910', 'synthetic-willow-9911', ':43217,', '432.17', '983.125']
  let sawPay = false
- for (const path of doors) {
+ await crawlDoors(doors, async path => {
   const response = await h.raw(path, { cookie: reader })
   assert.ok(response.status < 500, `${path} returns a controlled response`)
   const body = await response.text()
   for (const value of hidden) assert.ok(!body.includes(value), `Compensation/leave View leaks unrelated data through ${path}`)
   if (body.replaceAll(',', '').includes('92871.63') || body.includes('9287163')) sawPay = true
- }
+ })
  assert.ok(sawPay, 'An explicit scoped pay View reads native pay through real registered doors')
  const record = await h.api(`people/${target.person}`, reader)
  assert.equal(record.leave.accounts[0].balanceMinutes, 124 * 60 - request.minutes)
  assert.equal(record.leave.accounts[0].ledger, undefined)
  await h.api('leave.adjust', reader, { account: account.id, hours: '1', effectiveDate: today, note: 'synthetic-willow-9913' }, 403)
  await apply({ ...plan, level: level.id, compensationFields: { self: {}, others: {} }, leaveFields: { self: {}, others: {} } })
- for (const path of doors) {
+ await crawlDoors(doors, async path => {
   const response = await h.raw(path, { cookie: reader })
   assert.ok(response.status < 500, `${path} remains controlled after revocation`)
   const body = await response.text()
   for (const value of [...hidden, '9287163', '92871.63']) assert.ok(!body.replaceAll(',', '').includes(value), `Same-session compensation/leave revocation through ${path}`)
- }
+ })
  console.log(`ROLE-005/006 every-door fields: PASS — ${doors.length} registered and native target doors, scoped View, withheld unrelated sections and same-session revocation`)
 }

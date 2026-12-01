@@ -20,22 +20,11 @@ import { createHash } from 'node:crypto'
 import { API_DOORS, CAREERS_DOORS, PAGE_DOORS } from '../../src/willow/doors.ts'
 import { balancesCsv, contractPdf, documentsZip, employeesCsv, pdf } from './fixtures.mjs'
 import { genericColumns } from './phase2-fixtures.mjs'
-import { file, harness } from './harness.mjs'
+import { crawlDoors, file, harness } from './harness.mjs'
 
 const h = await harness()
 const sha = value => createHash('sha256').update(value).digest('hex')
 const check = async (id, run) => { await run(); console.log(`${id} passed`) }
-
-// Access grants and revocations stay ordered. Within one grant, wait for
-// every GET in a bounded batch before changing access or closing the Worker.
-async function crawlDoors(urls, visit) {
-  const batchSize = 6
-  for (let start = 0; start < urls.length; start += batchSize) {
-    const results = await Promise.allSettled(urls.slice(start, start + batchSize).map(visit))
-    const failure = results.find(result => result.status === 'rejected')
-    if (failure) throw failure.reason
-  }
-}
 
 const zone = 'Australia/Sydney'
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(Date.now())

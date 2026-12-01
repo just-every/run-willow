@@ -5567,7 +5567,7 @@
       "executable": false
     },
     "src/willow/leave.ts": {
-      "sha256": "e5e5e33c7c2a4f7675d66bd6b035945bb547533cc80e4f9e855d4b839ac07d4b",
+      "sha256": "2e58b2f0d4151dcc4bdf6c45852e15b6cb6f36f76bf730a5ac3eae0812765959",
       "executable": false
     },
     "src/willow/levels/actions.ts": {
@@ -6747,11 +6747,11 @@
       "executable": false
     },
     "tests/willow/flows.mjs": {
-      "sha256": "0bf37782968f4ee5a44cafdaa2ba25ba2930f020f8d79dd2c75feb359bab34bd",
+      "sha256": "49780be3979df4f960ddab068e05441e5a814c9fe0b48fab8f4fb561daee41b6",
       "executable": false
     },
     "tests/willow/harness.mjs": {
-      "sha256": "d355ebdf2cf656221923bad45eed224d12992aa783c966dba12b2268af59bdd5",
+      "sha256": "52a51d946de989db2f48b09dea54c18be234ad912d57b4088d9f54d83f38ea15",
       "executable": false
     },
     "tests/willow/hibob-import.mjs": {
@@ -6867,7 +6867,7 @@
       "executable": false
     },
     "tests/willow/levels-job-doors.mjs": {
-      "sha256": "0dbe159463d87dc872fd227d675a501467100f8d5b1e37a03dc34d74fc1214b0",
+      "sha256": "578210ac967209abccd31e47a621baa3d9e2ec5c944713d52df73f90faeabd7b",
       "executable": false
     },
     "tests/willow/levels-job-read.mjs": {
@@ -6915,7 +6915,7 @@
       "executable": false
     },
     "tests/willow/levels-section-doors.mjs": {
-      "sha256": "5721f782ea576d1daf69112301cc7db8e58c5f2d7f5bf28741e23554a904a0fe",
+      "sha256": "6cde177efb3e4b200fa4451a631d75bec846630f6a9d4e10845a7a8686ba033f",
       "executable": false
     },
     "tests/willow/levels-sections-browser.mjs": {
@@ -6967,7 +6967,7 @@
       "executable": false
     },
     "tests/willow/open-public-start.mjs": {
-      "sha256": "b66e380cc70ab4c7e9ddedfc2739fd38a69d1447f02a8cb9118945b6e446c53b",
+      "sha256": "927208938b499a2157adf1f7665743ce02d8f466298202746eba5219bd9cf5ed",
       "executable": false
     },
     "tests/willow/people.mjs": {
@@ -7015,7 +7015,7 @@
       "executable": false
     },
     "tests/willow/regression-transactions.mjs": {
-      "sha256": "6545a78e72385ab1b3e1efe197f04574622492ca4fbeee9587014c070d70da4e",
+      "sha256": "68118b6766bc338cf395edaa4b26cf9ceca780fd96ca58e2552adb3f9c25808b",
       "executable": false
     },
     "tests/willow/regressions.mjs": {

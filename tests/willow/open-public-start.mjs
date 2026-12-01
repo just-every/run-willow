@@ -1,4 +1,3 @@
-import { approvePolicy } from './approve-policy.mjs'
 // OPEN-001: the exact public command, against public main, with no author account.
 // This is remote-source evidence; local connection billing is proved separately.
 import assert from 'node:assert/strict'
@@ -79,10 +78,14 @@ async function run() {
       await page.getByRole('button', { name: 'Finish setup' }).click()
       await page.waitForURL(u => u.pathname.startsWith('/app'))
     }
-    const h = { api: async (path, _cookie, data) => {
+    const h = { api: async (path, _cookie, data, { allowUnregistered = false } = {}) => {
       const response = await context.request.fetch(`${origin}/api/willow/${path}`, {
         method: data === undefined ? 'GET' : 'POST', headers: { Origin: origin }, data, timeout: 30_000, maxRedirects: 0,
       })
+      if (allowUnregistered && response.status() === 404) {
+        assert.deepEqual(await response.json(), { error: 'not_found' }, 'The public release has no impact-preview action')
+        return null
+      }
       assert.ok(response.status() === 200, `Public API ${path.split('?')[0]} failed (${response.status()})`)
       const result = await response.json()
       assert.ok(!result?.error, `Public API ${path.split('?')[0]} refused its business operation`)
@@ -142,7 +145,9 @@ async function run() {
     await api('case.complete', { case: employee.case })
     assert.equal((await api(`cases/${employee.case}`)).status, 'completed', 'Onboarding remains useful at 48')
     const policy = await api('policy.write', { name: 'Paid time off', summary: 'Four weeks of scheduled hours annually.', accrualWeeks: '4', negativeLimitHours: '0' })
-    await approvePolicy(api, policy.id)
+    // This proof exercises published main, which may predate impact reviews.
+    const review = await h.api('policy.preview', undefined, { version: policy.id }, { allowUnregistered: true })
+    await api('policy.approve', { version: policy.id, ...(review && { review: review.id }) })
     const account = await api('account.open', { period: employee.period, policy: policy.policy, cutoverDate: day(-1), openingHours: '80', note: 'Reconciled opening entitlement' })
     await api('account.approve', { account: account.id })
     let leaveDay = day(7)

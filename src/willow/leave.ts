@@ -337,9 +337,10 @@ export async function cancelLeave(env: Bindings, actor: Actor, input: Input) {
   try {
     return await cancelApprovedLeave(env, actor, input)
   } catch (error) {
-    if (!(error instanceof WillowError) || error.code !== 'access_changed') throw error
-    // A concurrent payroll export can advance the audit fence. The failed
-    // batch made no writes, so recompute authority and the reversal once.
+    if (!(error instanceof WillowError) || error.code !== 'precondition_failed') throw error
+    // The D1 guard reports authority-fence failures as precondition_failed.
+    // An overlapping payroll export can advance the audit fence. Recompute
+    // current authority and the reversal once after the batch rolls back.
     return cancelApprovedLeave(env, actor, input)
   }
 }
