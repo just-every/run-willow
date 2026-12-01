@@ -143,20 +143,11 @@ try {
     assert.equal((await api('members')).find(m => m.id === s.ended.member).status, 'ended')
   })
 
-  await check('ended-member-preview', async () => {
+  await check('visibility-preview respects ended access and former records', async () => {
     const ended = (await api('members')).find(m => m.id === s.ended.member)
     if (ended.status === 'active') await api('access.end', { person: s.ended.person })
     await h.api('me', s.ended.cookie, undefined, 401)
-    const response = await h.raw(`/api/willow/preview?member=${s.ended.member}&person=${s.ended.person}`, { cookie: owner })
-    assert.equal(response.status, 403)
-    assert.ok(!(await response.text()).includes('PRIVATE-ended'))
-    await api('access.give', { person: s.ended.person })
-    await h.api('me', s.ended.cookie, undefined, 401)
-    const fresh = await h.signIn('ended@example.com')
-    assert.equal((await h.api(`people/${s.ended.person}`, fresh)).private.phone, 'PRIVATE-ended')
-  })
 
-  await check('former-record-preview', async () => {
     const former = await join('former')
     const access = await api('access.give', { person: former.person })
     const self = await h.signIn('former@example.com', { requested: true })
@@ -168,7 +159,18 @@ try {
     await api('level.apply',{review:assignment.id})
     await api('leaver.start', { period: former.period, template: templates.leaver, endDate: day(-1), reason: 'Former' })
     await h.api(`people/${former.person}`, s.employee.cookie, undefined, 404)
-    await preview(s.employee.member, former.person, owner, 404)
+    for (const [member, record, status, phone] of [
+      [s.ended.member, s.ended.person, 403, 'PRIVATE-ended'],
+      [s.employee.member, former.person, 404, 'PRIVATE-former'],
+    ]) {
+      const denied = await preview(member, record, owner, status)
+      assert.ok(!JSON.stringify(denied).includes(phone))
+    }
+    await api('access.give', { person: s.ended.person })
+    await h.api('me', s.ended.cookie, undefined, 401)
+    const fresh = await h.signIn('ended@example.com')
+    assert.equal((await h.api(`people/${s.ended.person}`, fresh)).private.phone, 'PRIVATE-ended')
+
     assert.equal((await h.api(`people/${former.person}`, self)).status, 'former')
     assert.equal((await preview(access.id, former.person)).view.status, 'former')
     const hr = await preview(access.id, former.person, s.hr.cookie)

@@ -6,5 +6,4 @@ mkdir -p "$WILLOW_EVIDENCE_DIR"
 # Verify's signing-journeys job runs this; retention, webhooks and restore keep their own Verify jobs.
 export WILLOW_SIGN_BROWSER=1
 pnpm exec vite build
-node tests/willow/company-home.mjs
-node tests/willow/workflows.mjs
+node tests/willow/regressions.mjs signing

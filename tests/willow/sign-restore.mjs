@@ -8,9 +8,19 @@ export async function signingRestoreSource(h,owner,s) {
  const pdf=await PDFDocument.create();pdf.addPage([612,792])
  const source=await api('company.file',{folder:folder.id,title:'synthetic-willow-15501',file:file('agreement.pdf',await pdf.save())})
  const category=await api('category.create',{name:'synthetic-willow-15502',subjectReads:true})
- const template=await api('signature.template',{source:source.versionId,title:'Restore employment agreement',category:category.id,signers:['employee','hr'],fields:[0,1].map(signer=>({signer,kind:'signature',page:1,x:.1,y:.4+signer*.2,width:.5,height:.1}))})
- const definition=(await api('signature-templates')).find(t=>t.id===template.id)
- await api('signature.template.approve',{template:template.id,digest:definition.digest,reviewed:true})
+ const input={source:source.versionId,title:'Restore employment agreement',category:category.id,signers:['employee','hr'],fields:[0,1].map(signer=>({signer,kind:'signature',page:1,x:.1,y:.4+signer*.2,width:.5,height:.1}))}
+ const approve=async id=>{
+  const definition=(await api('signature-templates')).find(t=>t.id===id)
+  await api('signature.template.approve',{template:id,digest:definition.digest,reviewed:true})
+ }
+ const previous=await api('signature.template',input)
+ await approve(previous.id)
+ pdf.setTitle('Revised employment agreement')
+ const revisedSource=await api('company.file',{id:source.id,folder:folder.id,title:'Revised employment agreement',file:file('agreement.pdf',await pdf.save())})
+ const template=await api('signature.template',{...input,source:revisedSource.versionId,template:previous.id,title:'Revised employment agreement'})
+ await approve(template.id)
+ const history=await api('signature-templates')
+ assert.ok(history.some(row=>row.id===previous.id&&!row.current&&row.approvedAt),'The source has an approved historical template version to restore')
  const hr=(await api('me')).id
  const review=await api('signature.preview',{template:template.id,cohortKind:'everyone',hr,expiryDays:7,futureJoiners:true,notify:true})
  const issued=await api('signature.send',{review:review.id,digest:review.digest,approved:true})

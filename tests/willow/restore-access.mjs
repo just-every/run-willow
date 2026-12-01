@@ -1,5 +1,4 @@
 import { signingRestoreSource,signingRestoreProof } from './sign-restore.mjs'
-import { signatureTemplateProof } from './sign-templates.mjs'
 // Actual CLI export/import and ordinary email links; no SQL or dev identities.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -124,7 +123,6 @@ try {
   const api = apiAt(origin)
   const f = await fixture({ api, signIn: (email,options) => server.signIn(email,options) }, owner)
   const { staff: s } = f
-  await signatureTemplateProof(server,owner,s)
   const signingState=await signingRestoreSource(server,owner,s)
   const signatureDefinitions=await api('signature-templates',owner)
   const policyFollowup=await api('policy.escalate',s.employee.cookie,{})

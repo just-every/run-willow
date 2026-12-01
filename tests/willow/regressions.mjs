@@ -5,12 +5,12 @@ const groups = {
     'custom-fields', 'record-tables',
   ],
   'records-work': [
-    'work-followup', 'workflows', 'change-requests', 'date-alerts', 'self-service',
+    'work-followup', 'change-requests', 'date-alerts', 'self-service',
   ],
   'records-policy': [
-    'open-billing', 'custom-reports', 'leave-policies', 'company-home',
-    'compensation', 'surveys',
+    'open-billing', 'custom-reports', 'leave-policies', 'compensation', 'surveys',
   ],
+  signing: ['company-home', 'workflows'],
 }
 const selected = process.argv[2]
 if (process.argv.length > 3 || (selected && !Object.hasOwn(groups, selected))) {
