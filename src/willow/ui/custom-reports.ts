@@ -40,8 +40,8 @@ function definitionFields(definition: ReportDefinition, custom: EffectiveField[]
 }
 
 function hiringDefinitionFields(definition: HiringReportDefinition) {
-  return [hidden('kind', definition.kind), field('Report name', 'name', { value: definition.name }),
-    field('Record as of', 'asOf', { value: definition.asOf, hint: 'Use YYYY-MM-DD for a fixed date, or today to use the date the report runs.' })]
+  return [hidden('kind', definition.kind), field('Hiring report name', 'name', { value: definition.name }),
+    field('Pipeline as of', 'asOf', { value: definition.asOf, hint: 'Enter today or a past date in YYYY-MM-DD format.' })]
 }
 
 export async function customReportsPage(env: Bindings, actor: Actor, url: URL) {
@@ -107,8 +107,10 @@ function hiringResults(result: HiringReportResult, zone: string) {
   return h`<section class="card" id="calculations"><h2>Hiring pipeline</h2><dl class="facts">
 <dt>Total applications</dt><dd>${number(result.totalApplications)}</dd><dt>Unknown stage</dt><dd>${number(result.unknownApplications)}</dd>
 <dt>Generated</dt><dd>${when(result.generatedAt, zone)}</dd><dt>Latest recorded stage</dt><dd>${result.sourceFreshness.recordedThrough === null ? 'Unknown / not recorded' : when(result.sourceFreshness.recordedThrough, zone)}</dd></dl><p>${result.notes}</p>
+${result.excludesErased ? h`<p role="status">${excludesText(result.excludesErased)}</p>` : ''}
 ${result.openings.length ? '' : h`<p class="muted">No permitted openings on this date.</p>`}</section>
 ${result.openings.map(opening => h`<section class="card"><h2><a href="/app/hiring/openings/${opening.id}">${opening.name}</a></h2>
+<p>${number(opening.totalApplications)} ${opening.totalApplications === 1 ? 'application' : 'applications'}</p>
 ${table(['Stage', 'Applications', 'Sources'], opening.stages.map(stage => [stage.stage ?? 'Unknown / not recorded', number(stage.count),
   stage.count ? h`<details><summary>View applications</summary><ul>${stage.applications.map(application => h`<li><a href="${application.source}">${application.name}</a></li>`)}</ul></details>` : '—',
 ]))}</section>`)}`

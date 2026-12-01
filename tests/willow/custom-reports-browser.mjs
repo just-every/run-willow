@@ -40,6 +40,19 @@ export async function browserEvidence(h, owner, staff, reportId) {
           assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${who} ${name} fits ${width}`)
         }
         let target = reportId
+        if (who === 'owner') {
+          await page.goto(h.origin + '/app/hiring')
+          await page.getByRole('link', { name: 'Build a hiring pipeline report' }).click()
+          const name = 'Hiring pipeline at the start of the month'
+          const asOf = me.today.slice(0, 7) + '-01'
+          await page.getByLabel('Hiring report name', { exact: true }).fill(name)
+          await page.getByLabel('Pipeline as of', { exact: true }).fill(asOf)
+          await page.getByRole('button', { name: 'Save hiring pipeline report' }).click()
+          await page.waitForURL(/\/app\/reports\/custom\/[\w-]+$/)
+          assert.equal(await page.getByRole('heading', { level: 1 }).textContent(), name)
+          const saved = await h.api('custom-reports/' + new URL(page.url()).pathname.split('/').pop(), cookie)
+          assert.deepEqual(saved.report.definition, { kind: 'hiring', name, asOf })
+        }
         if (who === 'manager') {
           await page.goto(h.origin + '/app/reports/custom')
           const form = page.locator('form[action="/app/do/report.save"]')

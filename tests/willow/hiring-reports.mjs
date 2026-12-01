@@ -76,15 +76,17 @@ try {
   ])
   await h.api('hiring.move', reader, { application: 'alex', revision: 3, stage: 'New' })
   await h.api('hiring.move', reader, { application: 'jordan', revision: 1, stage: 'Trial' })
+  await api('hiring.close', { application: 'jordan', revision: 2, openingRevision: 2, outcome: 'withdrawn' })
   const later = await h.api('hiring.candidate', reader, { opening: 'rails', name: 'Sam Park', contactEmail: 'sam-private@example.test', source: 'Private referral' })
   const updated = await read(currentDetail)
+  assert.deepEqual(updated.openings.map(opening => [opening.name, opening.totalApplications]), [['Rail engineering', 3], ['Yard operations', 1]])
   assert.deepEqual(summary(updated), [
     ['Rail engineering', [['New', 2, ['alex', later.id]], ['Screen', 0, []], ['Interview', 0, []], [null, 1, ['casey']]]],
     ['Yard operations', [['New', 0, []], ['Trial', 1, ['jordan']]]],
   ])
   assert.deepEqual(summary(await read()), summary(past), 'Later applications and moves do not rewrite the saved historical result')
 
-  const files = async (path, expectedCounts, expectedSources, withheld = []) => {
+  const files = async (path, expectedCounts, expectedSources, withheld = [], exclusions = []) => {
     const decoded = []
     for (const format of ['csv', 'xlsx']) {
       const response = await h.raw(`${path}.${format}`, { cookie: reader })
@@ -95,6 +97,11 @@ try {
       for (const value of ['-private@example.test', 'Private referral', ...withheld]) assert.ok(!text.includes(value), `${format} withholds ${value}`)
       const counts = rows.filter(row => row.length === 4 && row[0] !== 'Opening ID')
       const sources = rows.filter(row => row.length === 6 && row[0] !== 'Opening ID')
+      const openingTotals = rows.filter(row => row.length === 3 && row[0] !== 'Opening ID')
+      const totals = new Map()
+      for (const [name, , count] of expectedCounts) totals.set(name, (totals.get(name) ?? 0) + Number(count))
+      assert.deepEqual(openingTotals.map(([, name, count]) => [name, Number(count)]), [...totals])
+      assert.deepEqual(rows.filter(([value]) => value.startsWith('Excludes ')).flat(), exclusions)
       assert.deepEqual(counts.map(row => [row[1], row[2], row[3]]), expectedCounts)
       assert.deepEqual(sources.map(row => [row[1], row[2], row[3], row[4], row[5]]), expectedSources)
       decoded.push(rows)
@@ -140,6 +147,29 @@ try {
     assert.ok(value.includes(`${h.origin}${currentPath}`))
     for (const text of [name, 'Yard operations', 'Rail engineering', 'Jordan Lane', 'Alex Reed']) assert.ok(!value.includes(text))
   }
+
+  // The same person applied to both openings on different dates. Only an
+  // anonymous exclusion survives in reports covering one of those applications.
+  const repeat = await api('hiring.candidate', { opening: 'rails', name: 'Jordan Lane', contactEmail: 'jordan-private@example.test', source: 'Second application' })
+  await api('hiring.close', { application: repeat.id, revision: 1, openingRevision: 2, outcome: 'withdrawn' })
+  await api('retention.adopt', { version: '2026-10-21' })
+  await api('erasure.request', { application: repeat.id, source: 'own_request', receivedOn: updated.asOf })
+  const preview = await api(`erasure/preview?application=${repeat.id}`)
+  await api('erasure.confirm', { application: repeat.id, digest: preview.digest })
+  const ownerCurrent = await read(currentDetail, owner)
+  assert.equal(ownerCurrent.excludesErased, 1, 'Two linked applications count as one erased person')
+  assert.equal(ownerCurrent.totalApplications, 3)
+  assert.equal((await read(detail, owner)).excludesErased, 1)
+  assert.equal((await read()).excludesErased, 0, 'Only the now-inaccessible opening had this applicant on the historical date')
+  const remaining = await read(currentDetail)
+  assert.equal(remaining.excludesErased, 1)
+  assert.deepEqual(summary(remaining), summary(revoked))
+  const label = 'Excludes 1 erased person.'
+  const erasedHtml = await (await h.raw(currentPath, { cookie: reader })).text()
+  assert.ok(erasedHtml.includes(label))
+  const hidden = ['Yard operations', 'Jordan Lane', jordan[4], repeat.id]
+  for (const value of hidden) assert.ok(!erasedHtml.includes(value) && !JSON.stringify(remaining).includes(value))
+  await files(currentPath, railCounts, [alex, sam, casey], hidden, [label])
   console.log('PASS REPORT-001 hiring pipeline dates, drill-down, export parity and current hiring-team access')
 } finally {
   await h.close()
