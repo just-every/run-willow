@@ -29,6 +29,7 @@ import { createReviewCycle, assignReview, respondReview, closeReviewCycle } from
 import { calibrateReview, releaseReview, withholdReview, acknowledgeReview, appealReview } from './performance/releases'
 import { saveGoal, checkinGoal, finishDevelopment } from './performance/goals'
 import { createSurvey, closeSurvey, createActionPlan, completeActionPlan } from './surveys/setup'
+import { offerBenefit, respondToBenefit, confirmBenefitCoverage } from './benefits/enrollment'
 import { respondSurvey, hideSurveyComment } from './surveys/responses'
 import { defineBand } from './compensation/bands'
 import { createCycle, approveBudget, publishCycle } from './compensation/cycles'
@@ -93,6 +94,7 @@ export const actions: Record<string, Handler> = {
   'survey.create': createSurvey, 'survey.close': closeSurvey, 'survey.respond': respondSurvey,
   'survey.plan': createActionPlan, 'survey.plan.complete': completeActionPlan, 'survey.comment.hide': hideSurveyComment,
   'training.course': createCourse, 'training.assign': assignTraining, 'training.complete': completeTraining, 'training.waive': waiveTraining, 'training.decide': decideTraining,
+  'benefits.offer': offerBenefit, 'benefits.respond': respondToBenefit, 'benefits.confirm': confirmBenefitCoverage,
   'performance.entry':savePerformanceEntry, 'performance.cycle': createReviewCycle, 'performance.assign': assignReview, 'performance.respond': respondReview, 'performance.close': closeReviewCycle,
   'performance.correct': correctReview, 'performance.note': calibrateReview, 'performance.release': releaseReview, 'performance.withhold': withholdReview, 'performance.ack': acknowledgeReview, 'performance.appeal': appealReview,
   'goal.create': saveGoal, 'goal.checkin': checkinGoal, 'goal.complete': finishDevelopment,

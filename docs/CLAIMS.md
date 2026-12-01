@@ -78,7 +78,7 @@ Generated from CONTRACT.md. Acceptance and delivery scope remain in that source.
 | PAYROLL-004 | Live QuickBooks Payroll connection | missing |
 | PAYROLL-005 | Live Paychex Flex connection | missing |
 | PAYROLL-006 | Pre-payday agreement check for every employee | partial |
-| BENEFITS-001 | Enrollment and life events through brokers and carriers | missing |
+| BENEFITS-001 | Enrollment and life events through brokers and carriers | partial |
 | BENEFITS-002 | Benefit deductions and payroll mismatch resolution | missing |
 | BENEFITS-003 | ACA full-time measurement and 1095-C data | missing |
 | RETIRE-001 | Retirement census and contribution handoff | missing |

@@ -24,6 +24,8 @@ export interface Store {
 }
 
 const PER = '(SELECT id FROM wl_periods WHERE person_id = ?1)'
+const BENEFIT_WORK = `EXISTS(SELECT 1 FROM wl_benefit_offers b WHERE b.period_id IN ${PER}
+  AND t.source IN ('benefit-enrollment:'||b.id, 'benefit-enrollment-hr:'||b.id))`
 const TERMS = `(SELECT id FROM wl_terms WHERE period_id IN ${PER})`
 const ACC = `(SELECT id FROM wl_leave_accounts WHERE period_id IN ${PER})`
 const REQ = '(SELECT id FROM wl_leave_requests WHERE person_id = ?1)'
@@ -58,6 +60,10 @@ export const STORES: Store[] = [
   s('webhook_deliveries','wl_webhook_deliveries','Outbound webhook delivery custody','erase','t.person_id = ?1',{ms:'t.created_at'}),
   s('people', 'wl_people', 'Legal name, preferred name, work email and employee number', 'identity', 't.id = ?1'),
   s('private', 'wl_person_private', 'Private contact details, address and date of birth', 'identity', 't.person_id = ?1'),
+  s('benefit_offers', 'wl_benefit_offers', 'Benefits offers, elections and carrier confirmations', 'erase', `t.period_id IN ${PER}`, { ms: 'COALESCE(t.confirmed_at,t.responded_at,t.offered_at)' }),
+  s('benefit_work_schedule', 'wl_work_schedule', 'Benefits reminder schedules', 'erase', BENEFIT_WORK, { ms: 't.updated_at' }),
+  s('benefit_work_history', 'wl_work_history', 'Benefits reminder history', 'erase', BENEFIT_WORK, { ms: 't.at' }),
+  s('benefit_work_deliveries', 'wl_work_deliveries', 'Benefits reminder deliveries', 'erase', BENEFIT_WORK, { ms: 't.created_at' }),
   s('periods', 'wl_periods', 'Employment periods', cls('payroll'), 't.person_id = ?1', { ms: 't.created_at', date: 't.end_date' }),
   s('terms', 'wl_terms', 'Employment terms and pay-rate history', cls('payroll'), `t.period_id IN ${PER}`, { ms: 't.recorded_at' }),
   s('pay', 'wl_term_pay', 'Compensation on each terms version', cls('payroll'), `t.term_id IN ${TERMS}`),
