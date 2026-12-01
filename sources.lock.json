@@ -842,7 +842,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "612b4c5a11bdc88103a4f7969fb8f2ab24f6452cf14a0c4fb7ef5b0b3ebf578b",
+      "sha256": "a83bbf1eed53be6dd6643e6a7153d7b1d0ba49774e5f6b097d6977c733eae4bb",
       "executable": false
     },
     "migrations/base-copies.json": {
