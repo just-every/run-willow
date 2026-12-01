@@ -24,6 +24,7 @@ const ERRORS: Record<string, string> = {
   evidence_required: 'Add evidence of what was done before completing this task.',
   opening_not_signed_off: 'A leave manager must review and sign off the opening balance before it can be used.',
   invalid_posting_transition: 'Reload the opening and review its current posting status before continuing.',
+  opening_closed: 'This opening is closed to new applications.',
   invalid_payMin: 'Enter a positive minimum pay amount in whole US dollars.',
   invalid_payMax: 'Enter a maximum pay amount in whole US dollars that is at least the minimum.',
   overlaps_existing_leave: 'These dates overlap leave already requested or approved. Review the existing request and change or cancel it before submitting another.',

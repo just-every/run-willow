@@ -39,8 +39,8 @@ export async function hiringOpeningPage(env: Bindings, actor: Actor, request: Re
  ${options && status === 'published' && form('hiring.posting.close', here, postingFields, 'Close opening')}
  </section>
  ${table(['Candidate', 'Stage', 'Source'], opening.candidates.map(c => [h`<a href="${root}/applications/${c.id}">${c.name}</a>`, tag(c.stage), c.source]))}
- <section class="card"><h2>Add a candidate</h2><p>A contact email is not verified identity. Applications stay separate, including repeat email addresses.</p>
- ${form('hiring.candidate', here, [hidden('opening', id),field('Candidate name','name'),field('Contact email','contactEmail',{type:'email'}),field('Source','source')], 'Add candidate')}</section>
+ ${status !== 'closed' && h`<section class="card"><h2>Add a candidate</h2><p>A contact email is not verified identity. Applications stay separate, including repeat email addresses.</p>
+ ${form('hiring.candidate', here, [hidden('opening', id),field('Candidate name','name'),field('Contact email','contactEmail',{type:'email'}),field('Source','source')], 'Add candidate')}</section>`}
  ${options ? h`<section class="card"><h2>Hiring team</h2><p>Only HR and this opening’s current team may read its candidates and interviewer evidence.</p>
  ${form('hiring.team', here, [hidden('opening', id),hidden('revision', opening.revision),checks('Team members','members',options, opening.team.map(m=>String(m.member_id)))], 'Save team')}</section>` : ''}`, {current:root,url})
 }

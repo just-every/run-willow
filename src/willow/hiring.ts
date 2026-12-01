@@ -2,7 +2,7 @@
 import { agentAttribution } from './agent-attribution'
 import type { Bindings } from '../auth.server'
 import { can, requirePermission, type Actor } from './actor'
-import { all, auditRead, commit, guard, insist, json, newId, now, one, stmt } from './core'
+import { all, auditRead, commit, guard, insist, json, newId, now, one, sha256Hex, stmt, WillowError } from './core'
 import type { Input } from './input'
 import { store, serve } from './files'
 
@@ -21,6 +21,7 @@ type PublicPosting = {
  payMin: number; payMax: number; payPeriod: 'hour' | 'year'
 }
 interface Application { id: string; opening_id: string; name: string; contact_email: string; source: string; stage: string; revision: number; created_at: number }
+const applicationColumns = 'id,opening_id,name,contact_email,source,stage,revision,created_at'
 const hr = (actor: Actor) => can(actor, 'people.manage')
 
 async function opening(env: Bindings, actor: Actor, id: string) {
@@ -29,7 +30,7 @@ async function opening(env: Bindings, actor: Actor, id: string) {
  return row
 }
 async function application(env: Bindings, actor: Actor, id: string) {
- const row = await one<Application>(env, 'SELECT * FROM wl_hiring_applications WHERE id=?', id)
+ const row = await one<Application>(env, `SELECT ${applicationColumns} FROM wl_hiring_applications WHERE id=?`, id)
  insist(row, 'not_found', 404)
  return { row, opening: await opening(env, actor, row.opening_id) }
 }
@@ -82,12 +83,13 @@ export function changePosting(status: keyof typeof postingActions) {
     SELECT 1 FROM wl_hiring_openings WHERE id=? AND revision=? AND posting_status=?
   ) AND EXISTS(
     SELECT 1 FROM oa_sessions s JOIN oa_operators o ON o.id=s.operator_id
-    JOIN wl_members m ON m.email=lower(o.email)
-    WHERE s.id=? AND m.id=? AND m.status='active' AND o.status='active'
+    JOIN wl_members m ON m.id=? LEFT JOIN wl_agent_people b ON b.member_id=m.id
+    WHERE s.id=? AND (b.operator_id=o.id OR (b.operator_id IS NULL AND m.email=lower(o.email)))
+      AND m.status='active' AND o.status='active'
       AND s.revoked_at IS NULL AND s.operator_version=o.version AND s.expires_at>?
       AND (o.role='owner' OR EXISTS(SELECT 1 FROM wl_effective_permissions
         WHERE member_id=m.id AND permission='people.manage'))
-  )`, job.id, revision, from, actor.sessionId, actor.id, now())]
+  )`, job.id, revision, from, actor.id, actor.sessionId, now())]
   if (status === 'approved') {
    const description = input.text('description', { max: 8000 }), location = input.text('location')
    const payMin = input.integer('payMin', { min: 1, max: 10_000_000 })!
@@ -125,15 +127,58 @@ export async function setHiringTeam(env: Bindings, actor: Actor, input: Input) {
  return { id: row.id, revision: row.revision + 1 }
 }
 export async function addHiringCandidate(env: Bindings, actor: Actor, input: Input) {
- const row = await opening(env, actor, input.text('opening')), name = input.text('name')
- const email = input.text('contactEmail', { max: 254 }).toLowerCase(), source = input.text('source')
+ const row = await opening(env, actor, input.text('opening'))
+ insist(row.posting_status !== 'closed', 'opening_closed', 409)
+ const { name, email } = applicantContact(input)
+ const candidate = newCandidate(env, row, name, email, input.text('source'), actor)
+ await commit(env, [accessGuard(env, actor, row), ...candidate.statements], candidate.audit)
+ return candidate.result
+}
+
+function applicantContact(input: Input) {
+ const name = input.text('name')
+ const email = input.text('contactEmail', { max: 254 }).toLowerCase()
  insist(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email), 'invalid_email')
+ return { name, email }
+}
+
+function newCandidate(env: Bindings, row: Pick<Opening, 'id' | 'stages'>, name: string, email: string,
+ source: string, actor: Actor | null, requestHash: string | null = null) {
  const id = newId(), stage = json<string[]>(row.stages, [])[0], at = now()
- await commit(env, [accessGuard(env, actor, row),
- stmt(env, 'INSERT INTO wl_hiring_applications(id,opening_id,name,contact_email,source,stage,created_at) VALUES (?,?,?,?,?,?,?)', id, row.id, name, email, source, stage, at),
- stmt(env, `INSERT INTO wl_hiring_events(application_id,actor,kind,to_stage,at,agent_label) VALUES (?,?,'created',?,?,?)`, id, actor.id, stage, at, agentAttribution(env)?.actor.label??null)],
- { actor: actor.id, action: 'hiring.candidate.create', subject: id })
- return { id, stage, revision: 1 }
+ return {
+  statements: [
+   stmt(env, `INSERT INTO wl_hiring_applications(id,opening_id,name,contact_email,source,stage,created_at,careers_request_hash)
+     VALUES (?,?,?,?,?,?,?,?)`, id, row.id, name, email, source, stage, at, requestHash),
+   stmt(env, `INSERT INTO wl_hiring_events(application_id,actor,kind,to_stage,at,agent_label)
+     VALUES (?,?,'created',?,?,?)`, id, actor?.id ?? null, stage, at, actor ? agentAttribution(env)?.actor.label ?? null : null),
+  ],
+  audit: { actor: actor?.id ?? 'applicant', action: 'hiring.candidate.create', subject: id },
+  result: { id, stage, revision: 1 },
+ }
+}
+
+export async function applyForOpening(env: Bindings, openingId: string, input: Input) {
+ const published = "SELECT id,stages FROM wl_hiring_openings WHERE id=? AND posting_status='published'"
+ const row = await one<Pick<Opening, 'id' | 'stages'>>(env, published, openingId)
+ insist(row, 'opening_unavailable', 404)
+ input.only(['name', 'contactEmail', 'submission'])
+ const { name, email } = applicantContact(input)
+ const key = input.text('submission', { max: 36 })
+ insist(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(key), 'invalid_submission')
+ const hash = await sha256Hex(key)
+ const candidate = newCandidate(env, row, name, email, 'Careers page', null, hash)
+ try {
+  await commit(env, [guard(env, 'stale', `EXISTS(${published})
+    AND NOT EXISTS(SELECT 1 FROM wl_hiring_applications WHERE opening_id=? AND careers_request_hash=?)`,
+    row.id, row.id, hash), ...candidate.statements], candidate.audit)
+ } catch (error) {
+  if (!(error instanceof WillowError) || error.code !== 'stale') throw error
+  const prior = await one<{ name: string | null; contact_email: string | null }>(env, `SELECT a.name,a.contact_email
+   FROM wl_hiring_openings o LEFT JOIN wl_hiring_applications a ON a.opening_id=o.id AND a.careers_request_hash=?
+   WHERE o.id=? AND o.posting_status='published'`, hash, row.id)
+  insist(prior, 'opening_unavailable', 404)
+  insist(prior.name === name && prior.contact_email === email, 'submission_conflict', 409)
+ }
 }
 export async function moveHiringCandidate(env: Bindings, actor: Actor, input: Input) {
  const { row, opening: job } = await application(env, actor, input.text('application'))
@@ -193,14 +238,15 @@ export async function hiringOpenings(env: Bindings, actor: Actor) {
 }
 export async function hiringOpening(env: Bindings, actor: Actor, id: string) {
  const row = await opening(env, actor, id)
- const candidates = await all<Application>(env, 'SELECT * FROM wl_hiring_applications WHERE opening_id=? ORDER BY created_at,id', id)
+ const candidates = await all<Application>(env, `SELECT ${applicationColumns} FROM wl_hiring_applications WHERE opening_id=? ORDER BY created_at,id`, id)
  const team = await all(env, 'SELECT member_id FROM wl_hiring_team WHERE opening_id=? ORDER BY member_id', id)
  await auditRead(env, actor.id, 'hiring.opening.read', id)
  return { ...row, stages: json<string[]>(row.stages, []), team, candidates }
 }
 export async function hiringApplication(env: Bindings, actor: Actor, id: string) {
  const { row } = await application(env, actor, id)
- const timeline = await all(env, 'SELECT e.seq,e.actor,COALESCE(e.agent_label,m.name) AS actorName,e.kind,e.from_stage,e.to_stage,e.at FROM wl_hiring_events e JOIN wl_members m ON m.id=e.actor WHERE e.application_id=? ORDER BY e.seq', id)
+ const timeline = await all(env, `SELECT e.seq,e.actor,COALESCE(e.agent_label,m.name,'Applicant') AS actorName,e.kind,e.from_stage,e.to_stage,e.at
+   FROM wl_hiring_events e LEFT JOIN wl_members m ON m.id=e.actor WHERE e.application_id=? ORDER BY e.seq`, id)
  const scorecards = await all(env, 'SELECT s.id,s.author,COALESCE(s.agent_label,m.name) AS authorName,s.version,s.evidence,s.created_at FROM wl_hiring_scorecards s JOIN wl_members m ON m.id=s.author WHERE s.application_id=? ORDER BY s.created_at,s.id', id)
  await auditRead(env, actor.id, 'hiring.candidate.read', id)
  const resumes = await all(env, 'SELECT id,version,filename,media_type,size,sha256,uploaded_by,uploaded_at FROM wl_hiring_resumes WHERE application_id=? ORDER BY version DESC', id)

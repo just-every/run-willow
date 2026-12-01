@@ -90,6 +90,7 @@ export const INVITATION_DOORS: [string,string][] = [
 
 export const CAREERS_DOORS: [string, string][] = [
  ['^/careers$', 'careers'],
+ ['^/careers/application-received$', 'careersReceipt'],
  ['^/careers/([\\w-]+)$', 'careersOpening'],
 ]
 

@@ -77,7 +77,8 @@ import { directoryPage, personPage } from './ui/people'
 import { accessPage, customFieldsPage, employerPage, settingsPage } from './ui/settings'
 import { auditPage, batchPage, payrollPage, proposalPage, proposalsPage, reportsPage } from './ui/work'
 import { PAGE_DOORS, INVITATION_DOORS, PUBLIC_API_DOORS, CAREERS_DOORS, match } from './doors'
-import { careersPage, careersOpeningPage } from './ui/careers'
+import { careersPage, careersOpeningPage, careersReceiptPage } from './ui/careers'
+import { applyForOpening } from './hiring'
 import { route } from './views'
 import { connectionsPage } from './ui/connections'
 import { progressPage } from './ui/progress'
@@ -102,10 +103,7 @@ export async function willowResponse(request: Request, original: Bindings): Prom
   const env = runtimeBindings(original)
   const url = new URL(request.url)
   const career = match(CAREERS_DOORS, url.pathname)
-  if (career) {
-    if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, { status: 405, headers: { allow: 'GET, HEAD' } })
-    return career.name === 'careers' ? careersPage(env) : careersOpeningPage(env, career.id)
-  }
+  if (career) return careersResponse(env, request, career)
   if(url.pathname==='/api/willow/oauth/token')return oauthTokenResponse(env,request)
   const api = url.pathname.startsWith('/api/willow/')
   if (!request.headers.has('authorization')) {
@@ -145,6 +143,30 @@ export async function willowResponse(request: Request, original: Bindings): Prom
     if (url.pathname.startsWith('/app/import')) return importErrorPage(actor,{code,status,detail})
     if (status === 404) return page('Not found', actor, h`<h1>Not found</h1><p>There is nothing here you can open.</p><p><a href="/app">Back to Willow</a></p>`, { status: 404 })
     return page('Something went wrong', actor, h`<h1>That did not work</h1><p>${describeError(code)}</p><p><a href="/app">Back to Willow</a></p>`, { status })
+  }
+}
+
+async function careersResponse(env: Bindings, request: Request, door: { name: string; id: string }) {
+  const opening = door.name === 'careersOpening'
+  if (request.method === 'GET' || request.method === 'HEAD') {
+    if (opening) return careersOpeningPage(env, door.id)
+    return door.name === 'careersReceipt' ? careersReceiptPage(env) : careersPage(env)
+  }
+  if (!opening || request.method !== 'POST') {
+    return new Response(null, { status: 405, headers: { allow: opening ? 'GET, HEAD, POST' : 'GET, HEAD' } })
+  }
+  if (request.headers.get('origin') !== env.AUTH_ORIGIN) return new Response('Forbidden', { status: 403 })
+  let input: Input | undefined
+  try {
+    if (!request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded')) {
+      throw new WillowError('unsupported_content_type', 415)
+    }
+    input = await Input.from(request)
+    await applyForOpening(env, door.id, input)
+    return new Response(null, { status: 303, headers: { location: '/careers/application-received', 'cache-control': 'no-store' } })
+  } catch (error) {
+    const { code, status } = failure(error)
+    return careersOpeningPage(env, door.id, { code, status, fields: input?.formValues() })
   }
 }
 
