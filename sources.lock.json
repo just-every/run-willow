@@ -1615,7 +1615,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "9863c1ff395017e8dc693fe17920fe3e8017462410617fce8a3f2e94ce7837f0",
+      "sha256": "565b4a09c4945fb2f4cd302c615a9246a70e54863203975aa47d9805a7d01db9",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -6011,7 +6011,7 @@
       "executable": false
     },
     "src/willow/tax-forms/store.ts": {
-      "sha256": "eec935def1cc2823bce3e84ba6481b20f8222167e3eeb8f182d46f6c26b7b0ab",
+      "sha256": "38b12ef3bfa3922c5ae4b8eb37cddfe8ad855648d6a29199c02a6487fcb413fc",
       "executable": false
     },
     "src/willow/training.ts": {
@@ -6131,7 +6131,7 @@
       "executable": false
     },
     "src/willow/ui/html.ts": {
-      "sha256": "6a7f646753969cdef23dbf09141199c2948457f4862d65b2de038f16d8e46e0f",
+      "sha256": "af037c78a0d0e8a332eba9f0a2967a68b9556c8363561d370c15ecce4a4d553b",
       "executable": false
     },
     "src/willow/ui/job-fields.ts": {
@@ -6295,7 +6295,7 @@
       "executable": false
     },
     "src/willow/ui/tax-forms.ts": {
-      "sha256": "138ce48d574dad814ca3b7f402da27b832a9b2283ffdb9d39e68ff4944a634e4",
+      "sha256": "bb33489ad4f23f0acf6ebaf99944b08d912ec2bbdf3f976cf4c0dacd4cfbb5bc",
       "executable": false
     },
     "src/willow/ui/training.ts": {
@@ -6535,7 +6535,7 @@
       "executable": false
     },
     "tests/willow/federal-w4.mjs": {
-      "sha256": "db7ca9155a0f5d4fca0157171033beac03d0d533a8711964e02812418f5ebe43",
+      "sha256": "6243bfaaf85a23215d0bff716a78647a3db530ed778544747a238557c1cd8a29",
       "executable": false
     },
     "tests/willow/fixtures.mjs": {
@@ -6543,7 +6543,7 @@
       "executable": false
     },
     "tests/willow/flows.mjs": {
-      "sha256": "40591e49cbe61fd748e3190dea081cf7d3fc96ae234b39c3f7ff3bc194b9737a",
+      "sha256": "bda35823b12943ce545ebd1c801d134ffdc161c7b80a6f5802127291c4bc9b71",
       "executable": false
     },
     "tests/willow/harness.mjs": {

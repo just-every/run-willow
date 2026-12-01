@@ -30,6 +30,7 @@ interface W4Case {
   start_date: string
   end_date: string | null
   case_status: string
+  revision: string
   task_id: string
   task_status: string
   dependencies: string
@@ -50,7 +51,7 @@ const canSign = (item: W4Case, actor: Actor) => actor.personId === item.person_i
   && (item.task_status === 'done' || item.case_status === 'open')
 
 async function w4Case(env: Bindings, id: string) {
-  return await one<W4Case>(env, `SELECT c.id,c.person_id,c.status AS case_status,p.legal_name,e.start_date,e.end_date,
+  return await one<W4Case>(env, `SELECT c.id,c.person_id,c.status AS case_status,c.revision,p.legal_name,e.start_date,e.end_date,
     t.id AS task_id,t.status AS task_status,t.dependencies ${CASE_TASK} AND c.id=? ORDER BY t.position DESC LIMIT 1`, id)
 }
 
@@ -97,17 +98,17 @@ export async function signW4(env: Bindings, actor: Actor, input: Input) {
   insist(previous === (latest?.id ?? ''), 'w4_version_changed', 409)
   insist(!(await blockedBy(env, { case_id: caseId, dependencies: item.dependencies })).length, 'dependencies_open', 409)
 
-  const id = newId(), version = (latest?.version ?? 0) + 1, at = now()
   const pdf = await signedW4(input, actor.today)
   const sha256 = await sha256Hex(pdf)
+  const id = newId(), version = (latest?.version ?? 0) + 1, at = now()
   await commit(env, [
-    guard(env, 'access_changed', `EXISTS(SELECT 1 ${LIVE_SESSION} AND m.person_id=?)`, actor.sessionId, actor.id, at, item.person_id),
-    guard(env, 'w4_signing_closed', `EXISTS(SELECT 1 ${CASE_TASK} AND c.id=? AND t.id=?
-      AND (e.end_date IS NULL OR e.end_date>=?) AND (t.status='done' OR c.status='open'))`, caseId, item.task_id, actor.today),
-    guard(env, 'dependencies_open', `NOT EXISTS(SELECT 1 FROM wl_case_tasks t JOIN json_each(t.dependencies) j
+    guard(env, 'stale', `EXISTS(SELECT 1 ${LIVE_SESSION} AND m.person_id=?)`, actor.sessionId, actor.id, at, item.person_id),
+    guard(env, 'stale', `EXISTS(SELECT 1 ${CASE_TASK} AND c.id=? AND t.id=? AND c.revision=?
+      AND (e.end_date IS NULL OR e.end_date>=?) AND (t.status='done' OR c.status='open'))`, caseId, item.task_id, item.revision, actor.today),
+    guard(env, 'stale', `NOT EXISTS(SELECT 1 FROM wl_case_tasks t JOIN json_each(t.dependencies) j
       JOIN wl_case_tasks d ON d.id=j.value AND d.case_id=t.case_id
       WHERE t.id=? AND d.status<>'done' AND d.superseded_at IS NULL)`, item.task_id),
-    guard(env, 'w4_version_changed', `COALESCE((SELECT id FROM wl_w4_versions WHERE case_id=? ORDER BY version DESC LIMIT 1),'')=?`, caseId, previous),
+    guard(env, 'stale', `COALESCE((SELECT id FROM wl_w4_versions WHERE case_id=? ORDER BY version DESC LIMIT 1),'')=?`, caseId, previous),
     stmt(env, `INSERT INTO wl_w4_versions(id,case_id,version,form_year,signed_by,signed_at,signed_on,pdf,sha256)
       VALUES(?,?,?,?,?,?,?,?,?)`, id, caseId, version, W4_YEAR, actor.id, at, actor.today, pdf.buffer, sha256),
     stmt(env, `UPDATE wl_case_tasks SET status='done',failure=NULL,completed_by=?,completed_at=? WHERE id=? AND status='open'`, actor.id, at, item.task_id),
@@ -118,18 +119,20 @@ export async function signW4(env: Bindings, actor: Actor, input: Input) {
 export async function receiveW4(env: Bindings, actor: Actor, input: Input) {
   insist(handlesW4(actor), 'forbidden', 403)
   const id = input.text('version', { max: 100 })
-  const item = await one<{ case_id: string; person_id: string; signed_on: string; start_date: string }>(env, `
-    SELECT v.case_id,c.person_id,v.signed_on,e.start_date FROM wl_w4_versions v
+  const item = await one<{ case_id: string; person_id: string; signed_on: string; start_date: string; latest: number; recorded_at: number | null }>(env, `
+    SELECT v.case_id,c.person_id,v.signed_on,e.start_date,${NO_NEWER} AS latest,r.recorded_at ${VERSIONS}
     JOIN wl_cases c ON c.id=v.case_id JOIN wl_periods e ON e.id=c.period_id WHERE v.id=?`, id)
   insist(item, 'not_found', 404)
   insist(receivesFor(actor, item.person_id), 'forbidden', 403)
+  insist(item.latest, 'w4_version_changed', 409)
+  insist(item.recorded_at === null, 'w4_already_received', 409)
   const effectiveOn = requireDate(input.text('effectiveOn', { max: 10 }), 'invalid_effectiveOn')
   insist(effectiveOn >= item.start_date && effectiveOn >= item.signed_on, 'w4_effective_too_early')
   const at = now()
   await commit(env, [
-    guard(env, 'access_changed', `EXISTS(SELECT 1 ${LIVE_SESSION} AND m.person_id IS NOT ? AND ${PAYROLL_AUTHORITY})`, actor.sessionId, actor.id, at, item.person_id),
-    guard(env, 'w4_version_changed', `EXISTS(SELECT 1 FROM wl_w4_versions v WHERE v.id=? AND ${NO_NEWER})`, id),
-    guard(env, 'w4_already_received', 'NOT EXISTS(SELECT 1 FROM wl_w4_receipts WHERE version_id=?)', id),
+    guard(env, 'stale', `EXISTS(SELECT 1 ${LIVE_SESSION} AND m.person_id IS NOT ? AND ${PAYROLL_AUTHORITY})`, actor.sessionId, actor.id, at, item.person_id),
+    guard(env, 'stale', `EXISTS(SELECT 1 FROM wl_w4_versions v WHERE v.id=? AND ${NO_NEWER})`, id),
+    guard(env, 'stale', 'NOT EXISTS(SELECT 1 FROM wl_w4_receipts WHERE version_id=?)', id),
     stmt(env, 'INSERT INTO wl_w4_receipts(version_id,recorded_by,recorded_at,effective_on) VALUES(?,?,?,?)', id, actor.id, at, effectiveOn),
   ], { actor: actor.id, action: 'w4.receive', subject: item.person_id, detail: { case: item.case_id, versionId: id } })
   return { id, receivedAt: at, effectiveOn }

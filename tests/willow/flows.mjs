@@ -485,6 +485,7 @@ try {
       if (!base.includes('([\\w-]+)')) return [base]
       return (values[name] ?? []).map(id => base.replace('([\\w-]+)', id))
     }
+    const taxPdfs = new Set(taxForms.versions.map(version => `/app/tax-forms/${version}.pdf`))
     const urls = [...API_DOORS.flatMap(([pattern, name]) => fill(pattern, name).map(path => `/api/willow/${path}`)), ...PAGE_DOORS.flatMap(([pattern, name]) => fill(pattern, name))]
     for (const [pattern, name] of [...API_DOORS, ...PAGE_DOORS]) assert.ok(fill(pattern, name).length > 0, `door ${name} is crawled`)
     const forbidden = {
@@ -499,7 +500,8 @@ try {
       for (const url of urls) {
         const response = await h.raw(url, { cookie: cookie[who] })
         const body = await response.text()
-        for (const value of taxForms.privateValues) assert.ok(!body.includes(value), `${who} sees restricted W-4 data at ${url}`)
+        if (taxPdfs.has(url)) assert.equal(response.status, who === 'pat' ? 200 : 404)
+        else for (const value of taxForms.privateValues) assert.ok(!body.includes(value), `${who} sees restricted W-4 data at ${url}`)
         for (const key of keys) assert.ok(!body.includes(SECRET[key]), `${who} read ${key} through ${url} (${response.status})`)
         for (const key of Object.keys(SECRET)) if (!keys.includes(key) && body.includes(SECRET[key])) seen.add(`${who}:${key}`)
       }
@@ -513,6 +515,7 @@ try {
     for (const url of urls) {
       const response = await h.raw(url, { cookie: cookie.pat })
       const body = await response.text()
+      if (taxPdfs.has(url)) assert.equal(response.status, 404, 'Payroll access revocation closes existing W-4 downloads')
       for (const value of Object.values(SECRET)) assert.ok(!body.includes(value), `ROLE-001 revoked level leaked through ${url}`)
     }
     const restore = await h.api('level.preview', cookie.owner, { kind: 'level', level: named.pat.id, name: 'Exact pat access', permissions: named.pat.permissions })

@@ -134,6 +134,19 @@ use the local sign-in steps above and [Getting started](docs/getting-started.md)
   their working schedule, reads documents shared with them and acknowledges
   receipt (not a signature), and completes their own joiner tasks.
 
+## Federal W-4 onboarding
+
+In **Settings**, create or revise a joiner template. Add an employee task and
+choose **Collect federal W-4** as its Willow action, then review and publish the
+template. Use it for a US hire and give the person Willow access. The employee
+can open the task, sign the 2026 federal form and download a copy from their
+joiner case. The same page keeps their signed versions and payroll receipt
+history when they submit a replacement.
+
+A payroll member with **Read compensation** and **Payroll handoff** opens
+**Payroll → Review federal W-4 forms**, reviews the current signed PDF and
+records its effective date. The receipt belongs to that signed version.
+
 ## Moving in
 
 The first move-in kit reads a BambooHR employee report (CSV or Excel, by

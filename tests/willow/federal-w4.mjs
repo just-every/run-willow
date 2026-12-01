@@ -70,7 +70,10 @@ export async function federalW4(h, { owner, payroll, manager, other, managerPers
   assert.equal((await h.api('w4.receive', payroll, { version: first.id, effectiveOn: nextDay }, 409)).error, 'w4_version_changed')
   await h.api('w4.receive', payroll, { version: current.id, effectiveOn: nextDay })
   assert.deepEqual((await metadata(employee)).versions.map(row => row.effectiveOn), [nextDay, today])
-  assert.match(await (await h.raw(path, { cookie: employee })).text(), /Download version 2 PDF/)
+  const employeePage = await (await h.raw(path, { cookie: employee })).text()
+  assert.match(employeePage, /Download version 2 PDF/)
+  const displayedDate = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', dateStyle: 'medium' }).format(new Date(nextDay))
+  assert.ok(employeePage.includes(displayedDate), 'the employee can see the version’s recorded effective date')
 
   for (const cookie of [manager, other]) {
     assert.ok(!(await h.api('tax-forms', cookie)).some(row => row.id === joiner.case))

@@ -63,6 +63,6 @@ export async function w4DetailPage(env: Bindings, actor: Actor, id: string, url:
         <fieldset><legend>Step 5 · Sign here</legend>
           <label class="check"><input type="checkbox" name="declare" value="yes" required> ${W4_DECLARATION}</label>
           ${field('Type your name to sign electronically', 'signature', { hint: 'Enter your first name and middle initial, then your last name, as entered in Step 1.' })}
-        </fieldset>`, latest ? 'Sign replacement W-4' : 'Sign federal W-4')}
+        </fieldset>`, latest ? 'Sign replacement W-4' : 'Sign federal W-4', { autocomplete: false })}
     </section>` : ''}`, { url, current: item.canReceive ? '/app/payroll' : '/app' })
 }
