@@ -36,7 +36,7 @@
     {
       "name": "OWNER_EMAIL",
       "label": "Owner email",
-      "help": "The first owner of the installation. Local development shows sign-in links in its private outbox. For a hosted installation with email off, use rer signin from the deployment checkout.",
+      "help": "The first owner of the installation. Locally, use the private sign-in link from rer dev. For a hosted installation with email off, use rer signin from the deployment checkout.",
       "kind": "email",
       "required": true,
       "prefill": "account-email",
@@ -71,7 +71,7 @@
       "options": [
         {
           "value": "development",
-          "label": "Local development outbox"
+          "label": "Local development (mail suppressed)"
         },
         {
           "value": "none",
@@ -95,7 +95,7 @@
         }
       ],
       "group": "mail",
-      "help": "Use the private outbox for local development or turn hosted email off. Choose a mail provider to enable email sign-in and notices."
+      "help": "Local development suppresses mail. For a hosted installation, turn email off or choose a mail provider to enable email sign-in and notices."
     },
     {
       "name": "MAIL_FROM",

@@ -325,6 +325,19 @@ cancel approved leave or change balances directly. The served OpenAPI includes
 request and success and refusal schemas for this route.
 
 
+### Search a saved workforce report
+
+With a signed-in Willow session, add `?q=VALUE` to
+`GET /api/willow/custom-reports/ID` to search the readable cells in the
+saved report's selected columns. The match is a case-insensitive substring.
+Withheld and blank cells never match. `result.rows` contains the matches
+and `search.totalRows` counts all visible rows before the search. The
+calculations in `result.totals` still describe the full saved report.
+
+The same parameter on `/app/reports/custom/ID.csv` and
+`/app/reports/custom/ID.xlsx` returns the matching table without report
+totals. Omit the parameter for the original full report and totals.
+
 ### Native custom-field value requests
 
 Issue the explicit `custom-fields.approval` scope to submit

@@ -30,6 +30,7 @@ const ERRORS: Record<string, string> = {
   w4_already_received: 'Payroll has already recorded receipt for this version.',
   w4_effective_too_early: 'Set an effective date on or after both the employment start and the signature date.',
   dependencies_open: 'Complete the prerequisite onboarding tasks first.',
+  report_search_too_long: 'Search report rows with 200 characters or fewer.',
   stale: 'This record changed while you were working. Reload it, review the latest information and try again.',
   candidate_email_off: 'Outbound mail is turned off. You can send this email after your administrator enables it.',
   candidate_email_unavailable: 'Outbound mail needs configuration. Ask your administrator before sending.',
