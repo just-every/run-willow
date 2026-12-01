@@ -23,7 +23,14 @@ async function run() {
   await Promise.all([mkdir(cwd), mkdir(home), writeFile(npmUser, ''), writeFile(npmGlobal, '')])
   // No ambient npm config, git credentials, provider keys, checkout overrides or
   // registry/cache overrides. HOME belongs only to this child, never this Node/browser.
+  // Keep the network transport available on runners that require a proxy.
+  const transport = Object.fromEntries(
+    ['HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy']
+      .filter(name => process.env[name])
+      .map(name => [name, process.env[name]]),
+  )
   const environment = {
+    ...transport,
     PATH: [...new Set([dirname(process.execPath), ...(process.env.PATH ?? '').split(delimiter).filter(p => p && !p.includes('node_modules'))])].join(delimiter),
     HOME: home, TMPDIR: scratch, LANG: 'en_US.UTF-8', CI: '1',
     GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_TERMINAL_PROMPT: '0',
