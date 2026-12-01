@@ -66,7 +66,7 @@ ${form('self.decide', here, [hidden('change', id), select('Decision', 'decision'
     { value: 'approve', label: 'Approve' }, { value: 'reject', label: 'Decline' },
   ]), area('Comment', 'comment')], 'Record decision')}</section>` : ''}
 ${change.mayReview && change.status === 'recorded_unconfirmed' ? h`<section class="card private"><h2>Attach carrier confirmation</h2>
-<p>Enter the details from the carrier’s confirmation. They must match this election.</p>
+<p>Check that the carrier’s confirmation identifies this employee, then enter the dependent and coverage details from the receipt.</p>
 ${form('benefits.confirm', here, [hidden('change', id), ...coverageFields('Carrier-confirmed effective date'),
     field('Carrier confirmation reference', 'reference'), fileField('Carrier confirmation (up to 1 MB)', 'file', { required: true }),
   ], 'Record carrier confirmation', { multipart: true })}</section>` : ''}`, { current: BENEFITS_PATH, url })

@@ -52,7 +52,7 @@ export async function workSources(env: Bindings, defaultDays: number): Promise<W
  for (const r of await all(env,`${SELF_CHANGE_SELECT} WHERE c.kind NOT IN ('goal','training','performanceEntry','benefits') AND d.outcome='approved' AND NOT EXISTS(SELECT 1 FROM wl_self_reconciliation reconciled WHERE reconciled.change_id=c.id)`)) add('self-exception',r,'Reconcile approved profile revision','/app/self-changes',r.due_date,a=>r.kind==='document'?readsSelfChange(a,r):a.personId===r.person_id||handlesSelfExceptions(a,r.person_id),a=>r.kind==='document'?reviewsChange(a,r):handlesSelfExceptions(a,r.person_id),null,'Approved revision awaits a recorded downstream handoff; no provider confirmation')
  for (const r of await benefitsAwaitingConfirmation(env)) {
   add('benefits-confirmation',r,'Attach matching carrier confirmation',`${BENEFITS_PATH}/${r.id}`,deadline(r.decided_at),
-   a=>readsBenefits(a,r.person_id),a=>a.id!==r.requested_by&&reviewsBenefits(a,r.person_id),null,'Recorded, not confirmed')
+   a=>readsBenefits(a,r.person_id),a=>a.id!==r.requested_by&&reviewsBenefits(a,r.person_id),null,'Recorded, not confirmed',true)
  }
  // SELF-002 read acknowledgments are owned work; completion remains the target member's.
  const companyPublications=(await latestAnnouncements(env)).filter(p=>!p.retired&&p.ack_required&&p.starts_on<=today(zone)&&(!p.ends_on||p.ends_on>=today(zone)))

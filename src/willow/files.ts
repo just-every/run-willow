@@ -44,8 +44,8 @@ export async function serve(env: Bindings, file: Stored, { download = false } = 
   return fileResponse(bytes, file.filename, !download && INLINE.has(file.mediaType) ? file.mediaType : undefined)
 }
 
-export function fileResponse(bytes: Uint8Array, filename: string, inlineType?: string) {
-  return new Response(bytes as BodyInit, {
+export function fileResponse(bytes: Uint8Array<ArrayBuffer>, filename: string, inlineType?: string) {
+  return new Response(bytes, {
     headers: {
       'content-type': (inlineType === 'text/plain' ? 'text/plain; charset=utf-8' : inlineType) ?? 'application/octet-stream',
       'content-disposition': `${inlineType ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(filename)}`,

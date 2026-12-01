@@ -5370,7 +5370,7 @@
       "executable": false
     },
     "src/willow/files.ts": {
-      "sha256": "ba47b7c8f6e78079be4052053185704e412b29b88293420e8341012902f59857",
+      "sha256": "a127fad83ab8247b8ebe4cda3fdac3c4c227f5e3bdd0ec33ea034121723a1ea8",
       "executable": false
     },
     "src/willow/flash.ts": {
@@ -5402,7 +5402,7 @@
       "executable": false
     },
     "src/willow/input.ts": {
-      "sha256": "5561fbd101e42459f11ca13e2669288d71d04586e85c1f7b74d08a260aeaaa6e",
+      "sha256": "fa09859edfa9d19fe10b7ec8d608d251d1cf271cce3a2fc20ce045505cbde8df",
       "executable": false
     },
     "src/willow/invitation-http.ts": {
@@ -5478,7 +5478,7 @@
       "executable": false
     },
     "src/willow/levels/approval-impact.ts": {
-      "sha256": "be0d34a0d13559fd23c826c56820950dda646e70ee08fb390573d9b6a94562cf",
+      "sha256": "14be3d715d58aa29b658ac8d70facff75a01a0f68f1b244a378f8ff2c7bf6d59",
       "executable": false
     },
     "src/willow/levels/approval-preview-actors.ts": {
@@ -5906,7 +5906,7 @@
       "executable": false
     },
     "src/willow/self-service/requests.ts": {
-      "sha256": "e3363c9273b0ec068423f722d0e9982020eb3fe0c2d379ad23e7b8386836b4dd",
+      "sha256": "13594c59dd5feb9d2048385db57a640f9e855012e65ee3ca33e08c47a6a70c19",
       "executable": false
     },
     "src/willow/self-service/view.ts": {
@@ -6054,7 +6054,7 @@
       "executable": false
     },
     "src/willow/ui/benefits.ts": {
-      "sha256": "36a9a95cc9fa5e00a8cf2178dc10ccc68771cf085fcc4e023e9d2b7416ea3de9",
+      "sha256": "b6b1f49728100dfa8f75001d93daec93ca4640b4410605d7cb4f0187b2d3da5d",
       "executable": false
     },
     "src/willow/ui/builtin-reports.ts": {
@@ -6334,7 +6334,7 @@
       "executable": false
     },
     "src/willow/work-sources.ts": {
-      "sha256": "9cbd9bfcd3e5a52f58f6579e622889b51d50d8ce09ba397dc462f828abcc28e2",
+      "sha256": "7fcc0f0bb84a9ebe765c71cdb639ec9552fbaacfc27d27f512fc9438c5140e1b",
       "executable": false
     },
     "src/willow/work.ts": {
@@ -6414,7 +6414,7 @@
       "executable": false
     },
     "tests/willow/benefits.mjs": {
-      "sha256": "d5b411502060e8f74cd795842198e503c29ec93bdee2c8ed395b96c80aec27d7",
+      "sha256": "4b7bd9e0335707ce1abf1038d5e9356d331bdbdf8a487c87e70b0922cdc4e071",
       "executable": false
     },
     "tests/willow/bundle-review-fixture.mjs": {

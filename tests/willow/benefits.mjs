@@ -34,6 +34,7 @@ try {
   await as(employee, 'benefits.request', { ...birth, eventDate: day(1), file: evidenceFile }, 400)
   await as(employee, 'benefits.request', { ...birth, effectiveDate: day(-1), file: evidenceFile }, 400)
   await as(employee, 'benefits.request', birth, 400)
+  await as(employee, 'benefits.request', { ...birth, file: { ...evidenceFile, base64: 'A' } }, 400)
   assert.deepEqual(await as(employee, 'benefits'), [])
 
   const submitted = await h.submit('benefits.request', employee, {
@@ -49,7 +50,7 @@ try {
   assert.equal(pending.confirmationReference, null)
   assert.deepEqual(pending.files, [{ kind: 'evidence', filename: evidenceFile.filename, size: Buffer.byteLength(evidence) }])
   assert.ok((await as(hr, 'self-changes')).some(change => change.id === id && change.status === 'pending'))
-  assert.ok((await as(hr, 'work')).items.some(item => item.key === `self-change:${id}` && item.path === path))
+  assert.ok((await as(hr, 'work')).items.some(item => item.source === `self-change:${id}` && item.path === path))
   assert.match(await html(path, hr), /action="\/app\/do\/self\.decide"/)
   assert.match(await html(path, employee), /Pending HR review/)
   await as(employee, 'benefits.request', { ...birth, file: evidenceFile }, 409)
@@ -58,11 +59,11 @@ try {
     assert.deepEqual(await as(cookie, 'benefits'), [])
     await read(cookie, 404)
     await as(cookie, `self-changes/${id}`, undefined, 404)
-    assert.ok(!(await as(cookie, 'work')).items.some(item => item.key.endsWith(id)))
+    assert.ok(!(await as(cookie, 'work')).items.some(item => item.source.endsWith(id)))
     for (const privatePath of [path, `${path}?file=evidence`, `/app/self-changes/${id}`]) {
       assert.doesNotMatch(await html(privatePath, cookie, 404), /PRIVATE-BENEFIT|private-birth/)
     }
-    await review(cookie, id, 'approve', 403)
+    await review(cookie, id, 'approve', 404)
   }
   assert.equal((await h.raw(`${path}?file=evidence`)).status, 303)
   assert.equal((await h.raw(`/api/willow/benefits/${id}`)).status, 401)
@@ -90,9 +91,12 @@ try {
   assert.match(await html(path, employee), /Recorded, not confirmed/)
   assert.doesNotMatch(await html(path, employee), /action="\/app\/do\/benefits\.confirm"/)
   assert.match(await html(path, hr), /action="\/app\/do\/benefits\.confirm"/)
-  assert.ok((await as(hr, 'work')).items.some(item => item.key === `benefits-confirmation:${id}` && item.path === path))
+  const followup = (await as(hr, 'work')).items.find(item => item.source === `benefits-confirmation:${id}`)
+  assert.equal(followup.path, path)
+  assert.ok(followup.candidates.some(candidate => candidate.id === staff.hr.member))
+  assert.ok(!followup.candidates.some(candidate => candidate.id === staff.employee.member))
   assert.ok(!(await as(payroll, 'self-exceptions')).some(change => change.id === id))
-  await as(payroll, 'self.reconcile', { change: id, reference: 'Payroll handoff' }, 409)
+  await as(payroll, 'self.reconcile', { change: id, reference: 'Payroll handoff' }, 404)
   await as(employee, 'benefits.confirm', confirmation, 403)
   await as(manager, 'benefits.confirm', confirmation, 404)
   for (const wrong of [{ dependentName: 'Different child' }, { dependentBirthDate: day(-1) }, { carrier: 'Other carrier' }, { plan: 'Other plan' }, { effectiveDate: day(8) }]) {
@@ -100,7 +104,7 @@ try {
   }
   assert.equal((await read()).status, 'recorded_unconfirmed')
   assert.equal((await h.raw(`${path}?file=confirmation`, { cookie: hr })).status, 404)
-  assert.ok((await as(hr, 'work')).items.some(item => item.key === `benefits-confirmation:${id}`))
+  assert.ok((await as(hr, 'work')).items.some(item => item.source === `benefits-confirmation:${id}`))
 
   const { file: confirmationFile, ...receiptFields } = confirmation
   await h.submit('benefits.confirm', hr, {
@@ -115,7 +119,7 @@ try {
   assert.match(await html(path, employee), /Carrier confirmed/)
   assert.equal(await html(`${path}?file=confirmation`, employee), Buffer.from(confirmationFile.base64, 'base64').toString())
   await html(`${path}?file=confirmation`, manager, 404)
-  assert.ok(!(await as(hr, 'work')).items.some(item => item.key === `benefits-confirmation:${id}`))
+  assert.ok(!(await as(hr, 'work')).items.some(item => item.source === `benefits-confirmation:${id}`))
   await as(hr, 'benefits.confirm', confirmation, 409)
   await review(hr, id, 'approve', 409)
 
@@ -128,6 +132,22 @@ try {
   await review(hr, spouse.id, 'reject')
   assert.equal((await as(employee, `benefits/${spouse.id}`)).status, 'rejected')
   await as(hr, 'benefits.confirm', { ...confirmation, change: spouse.id }, 409)
+  const corrected = await as(employee, 'benefits.request', marriage)
+  await review(hr, corrected.id, 'approve')
+  const spouseReceipt = {
+    ...confirmation, change: corrected.id, dependentName: marriage.dependentName, dependentBirthDate: marriage.dependentBirthDate,
+  }
+  const races = await Promise.all(['Receipt A', 'Receipt B'].map(reference =>
+    h.raw('/api/willow/benefits.confirm', { cookie: hr, body: { ...spouseReceipt, reference } })))
+  assert.deepEqual(races.map(response => response.status).sort(), [200, 409])
+  const spouseConfirmed = await as(employee, `benefits/${corrected.id}`)
+  assert.equal(spouseConfirmed.status, 'carrier_confirmed')
+  assert.equal(spouseConfirmed.files.filter(attachment => attachment.kind === 'confirmation').length, 1)
+
+  const retention = await as(owner, `erasure/preview?person=${staff.employee.person}`)
+  assert.equal(retention.items.find(item => item.id === 'benefit_files').rows, 5)
+  assert.equal(retention.items.find(item => item.id === 'benefit_events').rows, 3)
+
   // Removing HR authority immediately closes evidence access in the same browser session.
   await api('member.permissions', { member: staff.hr.member, permissions: ['people.manage'] })
   await read(hr, 404)
