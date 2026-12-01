@@ -834,7 +834,7 @@
       "executable": false
     },
     "IMPORTING.md": {
-      "sha256": "3c53a5f39130b32c957b02c449dce91809e7ccf6e6d93ade7eb13996a7835ede",
+      "sha256": "8e5fa3fe2298b6bb51a65f6b13ea8d96445bb767fd5196cabc7748ac01721dcd",
       "executable": false
     },
     "LICENSE": {
@@ -1610,7 +1610,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "9863c1ff395017e8dc693fe17920fe3e8017462410617fce8a3f2e94ce7837f0",
+      "sha256": "8df9277b46142ef511a3fe0e93d57624fce4d81dbafdfb1b9f6f0692730fff48",
       "executable": false
     },
     "release-history/0.1.0.json": {

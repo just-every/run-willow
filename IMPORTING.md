@@ -82,8 +82,8 @@ when compatible. Rows with conflicting currency information are rejected.
 
 The owner's preview lists mapped employees, dates, proposed pay rates, unmapped columns and rejected
 rows. History dates must fall within the employment period in the employee
-report. Identical rows for one person and date are collapsed. Conflicting
-rows of the same kind for that date are rejected. Willow combines job and
+report. Rows of the same kind with matching mapped values for one person and
+date are collapsed. Rows with conflicting mapped values are rejected. Willow combines job and
 pay changes effective on the same date and carries each forward until its
 next change. If a history CSV has rows for a person, values before the first
 valid date for that kind of history are unknown. For employees with no rows
@@ -171,7 +171,7 @@ identifiers, which are not part of these fields, and a missing record-table file
 Missing or unreadable hire dates reject the whole employee row, so they create
 neither a person nor employment. Counts distinguish native entity writes from
 source records processed: person and employment are separate source records,
-as are departments, locations, balances, documents and table rows. A source
+as are departments, locations, history rows, balances, documents and table rows. A source
 record can use an existing department/location without writing it. History
 reports source records processed; six native writes from eight source records
 therefore remains eight source records after completion.
