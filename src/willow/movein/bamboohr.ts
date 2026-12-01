@@ -25,12 +25,15 @@ import { recordTables, validateRowValues, CONTACTS } from '../record-tables/sche
 const namespace = 'bamboohr', mappingVersion = 'bamboohr-people-1', destination = 'people'
 const FILE_BYTES = 8_000_000
 
-const ALIASES: Record<string, string[]> = {
+const EMPLOYEE_ALIASES: Record<string, string[]> = {
   id: ['id', 'eeid', 'employeeid'], employeeNumber: ['employeenumber', 'employee', 'employeeno'], firstName: ['firstname'], lastName: ['lastname'], preferredName: ['preferredname'],
   workEmail: ['workemail'], homeEmail: ['homeemail', 'personalemail'], mobilePhone: ['mobilephone', 'mobile'], address1: ['address1', 'addressline1'], address2: ['address2', 'addressline2'],
   city: ['city'], state: ['state', 'stateprovince'], zipcode: ['zipcode', 'zip', 'postcode', 'postalcode'], country: ['country'], dateOfBirth: ['dateofbirth', 'birthdate'],
   hireDate: ['hiredate'], terminationDate: ['terminationdate'], status: ['status'], employmentStatus: ['employmentstatus'], jobTitle: ['jobtitle'], department: ['department'], location: ['location'],
   supervisorEId: ['supervisoreid', 'supervisorid'], reportsTo: ['reportsto', 'reportingto', 'supervisor'], payRate: ['payrate'], payType: ['paytype'], paidPer: ['paidper', 'payper'],
+}
+const ALIASES: Record<string, string[]> = {
+  ...EMPLOYEE_ALIASES,
   timeOffType: ['timeofftype', 'type', 'timeoffcategory'], balance: ['balance', 'available'], units: ['units', 'unit'], asOf: ['asof', 'date', 'balancedate'],
   file: ['file', 'filename'], category: ['category'], title: ['title', 'name', 'documentname'],
 }
@@ -39,7 +42,7 @@ const normal = (header: string) => header.trim().toLowerCase().replace(/[^a-z0-9
 function reader(header: string[]) {
   const columns = header.map(normal)
   const index = Object.fromEntries(Object.entries(ALIASES).map(([field, names]) => [field, columns.findIndex(column => names.includes(column))]))
-  return { has: (field: string) => index[field] >= 0, get: (cells: string[], field: string) => index[field] >= 0 ? (cells[index[field]] ?? '').trim() : '' }
+  return { index, has: (field: string) => index[field] >= 0, get: (cells: string[], field: string) => index[field] >= 0 ? (cells[index[field]] ?? '').trim() : '' }
 }
 
 export type DateOrder = 'DMY' | 'MDY' | 'YMD'
@@ -205,6 +208,11 @@ export async function prepareBamboohr(env: Bindings, input: Input) {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: employer.timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(Date.now())
 
   const custom=await customImportSource(env,input,today)
+  const headers = sheet.rows[0].map((header, index) => header || `column ${index + 1}`)
+  const matchedColumns = new Set(Object.keys(EMPLOYEE_ALIASES).map(field => read.index[field]))
+  const lowerHeaders = headers.map(header => header.toLowerCase())
+  for (const column of custom.columns.values()) matchedColumns.add(lowerHeaders.indexOf(column))
+  const unmappedEmployeeColumns = headers.filter((_header, index) => !matchedColumns.has(index))
 
   // Pre-pass: which rows will produce a person, so managers and balances can refer to them.
   const accepted = new Map<string, (typeof rows)[number]>()
@@ -362,6 +370,7 @@ export async function prepareBamboohr(env: Bindings, input: Input) {
     unknowns: [...unknowns].map(([person, missing]) => ({ person, missing: [...missing] })),
     gaps: [
       'BambooHR reports leave out fields the exporting user cannot see; check that every column you need is present.',
+      ...(unmappedEmployeeColumns.length ? [`Employee columns without a Willow mapping: ${unmappedEmployeeColumns.join(', ')}.`] : []),
       ...(people.former === 0 ? ['No former employees are in this export. BambooHR reports default to active employees: include inactive employees to keep their history.'] : []),
       ...(balances ? [] : ['No time-off balance file: open leave accounts and enter signed-off opening balances in Willow.']),
       'Opening balances are proposals until a leave manager signs each one off at its cutover date.',

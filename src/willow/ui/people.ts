@@ -60,11 +60,14 @@ export async function directoryPage(env: Bindings, actor: Actor, url: URL) {
   const allPeople = await directory(env, actor, filters.date)
   const chart = organizationChart(allPeople, filters.date)
   const organization = url.searchParams.get('view') === 'organization'
-  const custom = organization ? null : await directoryCustomField(env, actor, allPeople, filters.date, url.searchParams, true)
+  const directoryParams = new URLSearchParams(url.searchParams)
+  // Choosing None clears the field and its search in the server-rendered GET form.
+  if (!directoryParams.get('directoryField')?.trim()) directoryParams.delete('directoryValue')
+  const custom = organization ? null : await directoryCustomField(env, actor, allPeople, filters.date, directoryParams, true)
   const matchIds = new Set(filterDirectory(allPeople, filters).map(person => person.id))
   const people = custom?.rows.filter(person => matchIds.has(person.id)) ?? []
   const column = custom?.selection
-  const customQuery = url.searchParams.get('directoryValue') ?? ''
+  const customQuery = directoryParams.get('directoryValue') ?? ''
   const customFilter = custom?.choices.length ? [
     select('Custom field', 'directoryField', custom.choices, column?.key ?? '', { required: false, blank: 'None' }),
     field('Custom field value', 'directoryValue', { required: false, value: customQuery, hint: 'Leave blank to list values. Search by displayed value or exact option key.' }),
@@ -82,7 +85,7 @@ export async function directoryPage(env: Bindings, actor: Actor, url: URL) {
 <nav class="tabs page-tabs" aria-label="People views">${views.map(view => h`<a href="${view.href}"${view.on ? raw(' aria-current="page"') : ''}>${view.label}</a>`)}</nav>
 <section class="card filters-card"><form method="get" action="/app/people" class="filters">${hidden('view', organization ? 'organization' : 'directory')}${field('Record as of', 'asOf', { type: 'date', value: filters.date })}${!organization ? [field('Search name, location, department or role', 'q', { required: false, value: filters.q }), field('Name', 'name', { required: false, value: filters.name }), field('Location', 'location', { required: false, value: filters.location }), field('Department', 'department', { required: false, value: filters.department }), field('Role', 'role', { required: false, value: filters.role }), select('Status', 'status', [{ value: 'all', label: 'All visible records' }, { value: 'active', label: 'Active' }, { value: 'upcoming', label: 'Upcoming' }, { value: 'former', label: 'Former' }], filters.status), ...customFilter] : ''}<button type="submit" class="secondary">${organization ? 'Preview date' : 'Search'}</button></form></section>
 ${organization ? organizationSection(chart, actor, url) : h`<section class="card">${people.length ? table(['Name', 'Role', 'Department', 'Location', 'Manager', 'Status', ...(column ? [column.label] : [])], people.map(person => [personName(person.name, `/app/people/${person.id}${url.searchParams.has('asOf') ? `?asOf=${filters.date}` : ''}`), person.jobTitle ?? '—', person.department?.name ?? '—', person.location?.name ?? '—', person.manager?.name ?? '—', tag(person.status), ...(column ? [column.display(person.customFields?.[column.key] ?? null) || '—'] : [])])) : allPeople.length ? h`<p class="muted">No matching people.</p>` : h`<p class="muted">No people yet.${manage ? h` Start a joiner below, or <a href="/app/import">move in from BambooHR</a>.` : ''}</p>`}</section>`}
-${!organization ? await employeeExportSection(env, actor, filters, url.searchParams, column?.key) : ''}
+${!organization ? await employeeExportSection(env, actor, filters, directoryParams, column?.key) : ''}
 ${manage && !organization ? h`<section class="card"><h2>Start a joiner</h2>${customSchemas.length ? h`<form method="get" action="/app/people" class="row-form">${field('Start date for custom fields', 'joinerDate', { type: 'date', value: joinerDate })}<button type="submit" class="secondary">Preview required fields</button></form>` : ''}${joinerTemplates.length ? form('joiner.start', '/app/cases/{id}', [
     select('Joiner template', 'template', joinerTemplates.map(template => ({ value: template.id, label: `${template.name} (v${template.version})` }))),
     select('Preboarding packet', 'preboardingPacket', preboarding.map(row=>({value:row.id,label:row.name})),packet?.id ?? '',{required:false,blank:'No packet'}),

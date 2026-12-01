@@ -23,9 +23,10 @@ const lifecycle = operatorInstaller({
   });
   const theme = await readFile(themeFile, 'utf8');
   const textColor = accentInk(primaryColor);
+  const linkColor = textColor === '#ffffff' ? primaryColor : '#2a0b28';
   const tokens = {
-   focus: primaryColor,
-   link: textColor === '#ffffff' ? primaryColor : '#2a0b28',
+   focus: linkColor,
+   link: linkColor,
    accent: primaryColor,
    'accent-text': textColor,
   };

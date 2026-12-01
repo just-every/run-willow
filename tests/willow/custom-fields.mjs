@@ -114,17 +114,24 @@ try {
   const directoryHtml = await (await h.raw(`/app/people?${directorySearch}`, { cookie: s.managera.cookie })).text()
   assert.match(directoryHtml, /<th[^>]*>Office code<\/th>/)
   assert.match(directoryHtml, /<td[^>]*>OPS-12<\/td>/)
+  const clearedDirectory = await h.raw('/app/people?directoryField=&directoryValue=ops-12', { cookie: s.managera.cookie })
+  assert.equal(clearedDirectory.status, 200, 'selecting None clears a previous custom search')
+  assert.doesNotMatch(await clearedDirectory.text(), /<th[^>]*>Office code<\/th>|name="directoryValue" value="ops-12"/)
+  assert.deepEqual((await h.api('people?directoryField=remote&directoryValue=yes', s.employee.cookie)).map(row => row.id), [person], 'boolean search matches the displayed label')
   const directoryExport = await h.raw(`/app/exports/employees.csv?scope=organization&fields=name,custom.office_code&${directorySearch}`, { cookie: owner })
   assert.equal(directoryExport.status, 200)
   assert.deepEqual(objects(csv(await directoryExport.text())).map(row => [row.person_id, row['custom.office_code']]), [[person, 'OPS-12']])
 
   // Reviewed BambooHR mappings use the same requiredness and exact typed parser.
   const transfer = imports(h, owner), baselinePeople = (await api('people')).length
-  const headers = ['id', 'employeeNumber', 'firstName', 'lastName', 'workEmail', 'hireDate', 'status', 'employmentStatus', 'jobTitle', 'payRate', 'payType', 'paidPer', 'Site reference', 'custom:allocation', 'custom:credential_expiry', 'custom:remote', 'custom:work_track', 'custom:hr_note']
-  const importedRow = (id, code, allocation = '35') => [id, `CF-${id}`, id==='804'?'Theo':'Iris', 'Turner', `typed${id}@example.com`, day(-15), 'Active', 'Full-Time', 'Field specialist', '50000 AUD', 'Salary', 'Year', code, allocation, day(80), 'false', 'ic', 'IMPORTED-HR-ONLY']
-  const importInput = rows => ({ employees: file('typed-employees.csv', encodeCsv([headers, ...rows])), schedule, customEffectiveFrom: day(-15), customColumn_office_code: 'Site reference' })
+  const headers = ['id', 'employeeNumber', 'firstName', 'lastName', 'workEmail', 'hireDate', 'status', 'employmentStatus', 'jobTitle', 'payRate', 'payType', 'paidPer', 'custom.office_code', 'custom:allocation', 'custom:credential_expiry', 'custom:remote', 'custom:work_track', 'custom:hr_note', 'custom.unconfigured', 'withheld_fields']
+  const importedRow = (id, code, allocation = '35') => [id, `CF-${id}`, id==='804'?'Theo':'Iris', 'Turner', `typed${id}@example.com`, day(-15), 'Active', 'Full-Time', 'Field specialist', '50000 AUD', 'Salary', 'Year', code, allocation, day(80), 'false', 'ic', 'IMPORTED-HR-ONLY', 'UNMAPPED-EXAMPLE', 'payAmount']
+  const importInput = rows => ({ employees: file('typed-employees.csv', encodeCsv([headers, ...rows])), schedule, customEffectiveFrom: day(-15), customColumn_office_code: 'custom.office_code' })
   const input = importInput([importedRow('801', 'IMPORT-A'), importedRow('802', ''), importedRow('803', 'IMPORT-C', '200')])
   const plan = await transfer.plan(input)
+  const unmappedColumns = plan.gaps.find(gap => gap.includes('custom.unconfigured'))
+  assert.ok(unmappedColumns?.includes('withheld_fields'), 'preview names employee columns without a destination mapping')
+  assert.doesNotMatch(unmappedColumns, /custom\.office_code|custom:allocation|UNMAPPED-EXAMPLE/)
   assert.equal((await api('people')).length, baselinePeople, 'typed import planning writes nothing')
   assert.ok(plan.rejected.some(row => row.reason.includes('required_field_value')))
   assert.ok(plan.rejected.some(row => row.reason.includes('field_value_out_of_bounds')))
@@ -171,6 +178,11 @@ try {
   assert.equal(retired.definition.retired, true)
   assert.equal(retired.value, 'team')
   assert.ok(retired.history.some(row => row.definitionVersionId === definitions.work_track.versionId && row.value === 'ic'))
+  const retiredSearch = `asOf=${day(-20)}&directoryField=work_track&directoryValue=ic`
+  assert.deepEqual(await api(`people?${retiredSearch}`), [], 'retirement removes the field from historical directory searches')
+  const retiredExport = await h.raw(`/app/exports/employees.csv?scope=organization&fields=name&${retiredSearch}`, { cookie: owner })
+  assert.equal(retiredExport.status, 200)
+  assert.deepEqual(objects(csv(await retiredExport.text())), [], 'export uses the same retirement rule as the directory')
 
   // Each consumer selects the same stable keys and uses the profile projection.
   const selected = Object.keys(versions).map(key => `custom.${key}`)

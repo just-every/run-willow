@@ -2,10 +2,10 @@
 
 On **People**, open **Export employee records**, choose fields, scope and an
 as-of date, then download CSV or XLSX. The current directory search, location,
-department, role, status and general custom-field filters apply. This is the readable export slice of
-DATA-001; complete target-product portability remains work. Custom fields and
-tables use the shared projections described below. The owner archive is still the separate `rer export` / `rer import` flow
-covered by WIL-17.
+department, role, status and general custom-field filters apply. These files
+contain the selected readable records. To transfer a Willow installation,
+including its custom-field definitions and history, use the owner archive
+with `rer export` and `rer import` (WIL-17).
 
 Both signed-in download doors accept identical query parameters:
 
@@ -23,7 +23,14 @@ refuses the download. Search parameters are `q`, `name`, `location`,
 directory. IDs or names may identify a location or department. Set
 `directoryField=<general-field-key>` and `directoryValue=<search>` to export
 only matching people. Include `custom.<key>` in `fields` to put their values
-in the file. Select options export their keys.
+in the file. Select options export their keys. Directory filters use fields
+that are active today and on the selected date.
+
+To reuse selected values in a BambooHR-shaped employee report, supply its
+required identity and employment headers, create the destination custom field,
+and map the exported `custom.<key>` column using `customColumn_<key>`. The
+owner's import preview identifies employee columns with no mapping. See
+[Importing employee reports](IMPORTING.md#files).
 
 For example, a manager can request:
 

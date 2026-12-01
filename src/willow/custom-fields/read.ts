@@ -1,8 +1,8 @@
 import type { Bindings } from '../../auth.server'
-import { canAbout, type Actor } from '../actor'
+import { can, canAbout, type Actor } from '../actor'
 import { all, auditRead, insist } from '../core'
 import { effectiveField, fieldSchemas, type EffectiveField, type FieldSchema } from './store'
-import type { FieldClassification, FieldValue, FieldValueRevision, FieldValueRow } from './types'
+import type { FieldClassification, FieldDefinition, FieldValue, FieldValueRevision, FieldValueRow } from './types'
 import { isISODate } from './validate'
 import type { DirectoryPerson } from '../organization'
 
@@ -60,6 +60,15 @@ export type PersonCustomFields = Awaited<ReturnType<typeof personCustomFields>>
 
 type DirectoryCustomPerson = DirectoryPerson & { customFields?: Record<string, FieldValue> }
 
+export function displayCustomValue(value: FieldValue, definition: FieldDefinition | undefined): string {
+  if (value === null) return 'Not recorded'
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No'
+  if (definition?.type === 'select') return definition.validation.options.find(option => option.value === value)?.label ?? value
+  return value
+}
+
+const searchText = (text: string) => text.normalize('NFKC').toLocaleLowerCase('en-US')
+
 /**
  * The caller supplies already admitted directory rows. Only the explicitly
  * selected general field is projected, and only for people the actor can read
@@ -69,40 +78,42 @@ type DirectoryCustomPerson = DirectoryPerson & { customFields?: Record<string, F
 export async function directoryCustomField(env: Bindings, actor: Actor, people: DirectoryPerson[], asOf: string,
   params: URLSearchParams, showChoices = false) {
   const key = (params.get('directoryField') ?? '').trim()
-  const query = (params.get('directoryValue') ?? '').trim().normalize('NFKC').toLocaleLowerCase('en-US')
+  const query = searchText((params.get('directoryValue') ?? '').trim())
   insist(!key || /^[a-z][a-z0-9_]{0,63}$/.test(key), 'invalid_field_key')
   insist(query.length <= 200 && (!query || key), 'invalid_directory_field_search')
   const choices: { value: string; label: string }[] = []
-  let rows: DirectoryCustomPerson[] = people
-  if (!key && !showChoices) return { choices, selection: null, rows }
+  const unmodifiedRows: DirectoryCustomPerson[] = people
+  if (!key && !showChoices) return { choices, selection: null, rows: unmodifiedRows }
 
   const fields = (await fieldSchemas(env, asOf)).flatMap(schema => {
     const selected = effectiveField(schema)
     if (!selected || selected.classification !== 'general' || selected.retired) return []
+    if (!showChoices && selected.key !== key) return []
     const policy = fieldReadPolicy(schema, selected, actor.today)
-    const readable = people.filter(person => readsCustomField(actor, person.id, policy)).map(person => person.id)
-    if (!readable.length && !readsCustomField(actor, '', policy)) return []
+    if (policy.retired) return []
+    const readable = (person: DirectoryPerson) => readsCustomField(actor, person.id, policy)
+    if (!can(actor, 'people.manage') && !people.some(readable)) return []
     choices.push({ value: selected.key, label: selected.label })
     return [{ selected, readable }]
   })
   const field = fields.find(field => field.selected.key === key)
-  if (!field) return { choices, selection: null, rows: query ? [] : rows }
+  if (!field) return { choices, selection: null, rows: query ? [] : unmodifiedRows }
 
-  const { selected: definition, readable } = field
-  const values = readable.length ? await all<{ person_id: string; value_json: string }>(env, `
+  const { selected: definition } = field
+  const readableIds = people.filter(field.readable).map(person => person.id)
+  const values = readableIds.length ? await all<{ person_id: string; value_json: string }>(env, `
     SELECT person_id, value_json FROM (
       SELECT person_id, value_json, ROW_NUMBER() OVER (PARTITION BY person_id ORDER BY effective_from DESC, sequence DESC) AS rank
       FROM wl_custom_field_values WHERE field_id = ? AND effective_from <= ?
       AND person_id IN (SELECT value FROM json_each(?))
-    ) WHERE rank = 1`, definition.id, asOf, JSON.stringify(readable)) : []
-  const byPerson = new Map<string, FieldValue>(readable.map(id => [id, null]))
+    ) WHERE rank = 1`, definition.id, asOf, JSON.stringify(readableIds)) : []
+  const byPerson = new Map<string, FieldValue>(readableIds.map(id => [id, null]))
   for (const row of values) byPerson.set(row.person_id, JSON.parse(row.value_json) as FieldValue)
-  const label = (value: FieldValue) => value === null ? '' : definition.type === 'select'
-    ? definition.validation.options.find(option => option.value === value)?.label ?? String(value) : String(value)
-  rows = people.flatMap(person => {
+  const label = (value: FieldValue) => value === null ? '—' : displayCustomValue(value, definition)
+  const rows: DirectoryCustomPerson[] = people.flatMap(person => {
     const value = byPerson.get(person.id)
-    if (query && (value == null || (String(value).normalize('NFKC').toLocaleLowerCase('en-US') !== query
-      && !label(value).normalize('NFKC').toLocaleLowerCase('en-US').includes(query)))) return []
+    if (query && (value == null || (!searchText(label(value)).includes(query)
+      && !(definition.type === 'select' && typeof value === 'string' && searchText(value) === query)))) return []
     return [value === undefined ? person : { ...person, customFields: { [key]: value } }]
   })
   return { choices, selection: { key, label: definition.label, display: label }, rows }

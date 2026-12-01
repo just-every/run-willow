@@ -1,7 +1,7 @@
 import { holdsSetting } from '../levels/settings'
 import { can, type Actor } from '../actor'
 import { formatDate } from '../dates'
-import type { PersonCustomFields } from '../custom-fields/read'
+import { displayCustomValue, type PersonCustomFields } from '../custom-fields/read'
 import { writesCustomField, type EffectiveField, type FieldSchema } from '../custom-fields/store'
 import type { FieldDefinitionVersion, FieldValue } from '../custom-fields/types'
 import { area, field, form, h, hidden, select, table, tag, type Html } from './html'
@@ -67,18 +67,11 @@ export function customPersonSection(projected: PersonCustomFields, actor?: Actor
   const visible = projected.fields
   const editable = actor ? visible.filter(item => writesCustomField(actor, item.currentDefinition) && !item.currentDefinition.retired) : []
   const values = Object.fromEntries(visible.map(item => [item.key, item.value]))
-  return h`<section class="card"><h2>Custom fields</h2>${table(['Field', 'Value', 'Definition'], visible.map(item => [item.definition.label, displayValue(item.value, item.definition), `${item.key} · v${item.definition.version}${item.definition.retired ? ' (retired)' : ''}`]))}
+  return h`<section class="card"><h2>Custom fields</h2>${table(['Field', 'Value', 'Definition'], visible.map(item => [item.definition.label, displayCustomValue(item.value, item.definition), `${item.key} · v${item.definition.version}${item.definition.retired ? ' (retired)' : ''}`]))}
 ${visible.map(item => h`<details><summary>${item.definition.label} history</summary>${definitionHistory(item.definitions)}${table(['Effective from', 'Value', 'Definition', 'Revision', 'Recorded by'], item.history.map(revision => {
     const definition = item.definitions.find(version => version.id === revision.definitionVersionId)
-    return [formatDate(revision.effectiveFrom), displayValue(revision.value, definition), definition ? `${definition.label} · v${definition.version}` : revision.definitionVersionId,
+    return [formatDate(revision.effectiveFrom), displayCustomValue(revision.value, definition), definition ? `${definition.label} · v${definition.version}` : revision.definitionVersionId,
       h`${revision.id}${revision.correctsId ? h`<br>Corrects ${revision.correctsId}` : ''}`, `${revision.recordedBy} · ${new Date(revision.recordedAt).toISOString()}`]
   }))}</details>`)}
 ${actor && personId && editable.length && projected.asOf === actor.today ? h`<details><summary>Update custom fields</summary>${form('customField.write', `/app/people/${personId}`, [hidden('person', personId), field('Effective from', 'effectiveFrom', { type: 'date', value: actor.today }), customValueInputs(editable.map(item => item.currentDefinition), values)], 'Save custom fields')}</details>` : ''}</section>`
-}
-
-function displayValue(value: FieldValue, definition?: FieldDefinitionVersion | EffectiveField): string {
-  if (value === null) return 'Not recorded'
-  if (typeof value === 'boolean') return value ? 'Yes' : 'No'
-  if (definition?.type === 'select') return definition.validation.options.find(option => option.value === value)?.label ?? value
-  return value
 }
