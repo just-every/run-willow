@@ -61,6 +61,7 @@ import { acknowledge, addDocument } from './documents'
 import { configureEmployer, createCategory, createDepartment, createDivision, createLegalEntity, createLocation, createSchedule, setDepartmentDivision, setPeriodEntity } from './employer'
 import type { Input } from './input'
 import { accrue, adjust, approveOpening, approvePolicy, cancelLeave, correctLeave, createPolicy, decideLeave, openAccount, requestLeave, withdrawLeave } from './leave'
+import { revokeLeaveBackup, setLeaveBackup } from './leave-backups'
 import { completeCase, completeTask, createTemplate, scheduleMover, startJoiner, startLeaver } from './lifecycle'
 import { importAccess, bulkGiveAccess, configureDefaultAccess, endAccess, giveAccess, setPermissions } from './members'
 import { acknowledgeBatch, createBatch, discardBatch, exportBatch } from './payroll'
@@ -195,6 +196,8 @@ export const actions: Record<string, Handler> = {
   'leave.accrue': (env, actor, input) => accrue(env, actor, input),
   'leave.adjust': (env, actor, input) => adjust(env, actor, input),
   'leave.request': (env, actor, input) => requestLeave(env, actor, input),
+  'leave.backup.set': setLeaveBackup,
+  'leave.backup.revoke': revokeLeaveBackup,
   'leave.decide': (env, actor, input) => decideLeave(env, actor, input),
   'leave.withdraw': (env, actor, input) => withdrawLeave(env, actor, input),
   'leave.cancel': (env, actor, input) => cancelLeave(env, actor, input),

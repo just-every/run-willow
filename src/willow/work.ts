@@ -82,6 +82,7 @@ export async function scheduleWork(env: Bindings, actor: Actor, input: Input) {
  const state = await workState(env), key = input.text('source'), source = state.sources.find(s=>s.key===key)
  insist(source && source.visible(actor),'not_found',404)
  const current = state.schedules.get(key)!, revision = input.text('revision'), owner = input.text('owner'), substitute = input.text('substitute',{optional:true})
+ insist(!source.delegatedOwner || owner === source.delegatedOwner,'leave_backup_assigned',409)
  insist(state.members.some(a=>a.id===owner && workAuthority(source,a)),'unauthorized_owner',403)
  insist(!substitute || substitute!==owner && state.members.some(a=>a.id===substitute && workAuthority(source,a)),'unauthorized_substitute',403)
  const due = requireDate(input.text('dueDate'),'invalid_dueDate'), next = input.text('nextAction',{max:300})

@@ -6,6 +6,7 @@ import { all, json, type Row } from '../core'
 import { formatDate, formatInstant } from '../dates'
 import { employer } from '../employer'
 import { mayReadLeaveRequest } from '../leave'
+import { activeLeaveBackups, routedLeaveApprover } from '../leave-backups'
 import { directory } from '../profile'
 import { currentMembership, matchesAudience } from '../company/audience'
 import { LATEST_ANNOUNCEMENTS } from '../company/store'
@@ -27,7 +28,7 @@ async function recordLabels(env: Bindings, actor: Actor, events: AuditEvent[], p
   const personLabel = (id: string, kind: string, person: string, href?: string) =>
     put(id, names.has(person) ? `${kind} · ${names.get(person)}` : kind, names.has(person) ? href : undefined)
   const rows = (sql: string, column: string) => all(env, `${sql} WHERE ${column} IN (SELECT value FROM json_each(?))`, ids)
-  const [members, cases, tasks, requests, periods, terms, accounts, documents, versions, batches, proposals, templates, policies, policyVersions, changes, selfChanges, credentials, announcements, membership, settings] = await Promise.all([
+  const [members, cases, tasks, requests, periods, terms, accounts, documents, versions, batches, proposals, templates, policies, policyVersions, changes, selfChanges, credentials, announcements, membership, settings, backups] = await Promise.all([
     rows('SELECT id,name,person_id FROM wl_members', 'id'),
     rows('SELECT id,person_id,kind FROM wl_cases', 'id'),
     rows('SELECT t.id,c.id AS case_id,c.person_id FROM wl_case_tasks t JOIN wl_cases c ON c.id=t.case_id', 't.id'),
@@ -51,6 +52,7 @@ async function recordLabels(env: Bindings, actor: Actor, events: AuditEvent[], p
       ['wl_departments', 'Department'], ['wl_locations', 'Location'], ['wl_schedules', 'Working schedule'],
       ['wl_divisions', 'Division'], ['wl_legal_entities', 'Legal entity'],
     ].map(async ([table, kind]) => ({ kind, rows: await rows(`SELECT id,name FROM ${table}`, 'id') }))),
+    activeLeaveBackups(env, actor.today),
   ])
   for (const person of people) put(person.id, person.name, peopleLink(person.id))
   for (const member of members) put(member.id, member.name, member.person_id ? peopleLink(member.person_id) : undefined)
@@ -59,7 +61,7 @@ async function recordLabels(env: Bindings, actor: Actor, events: AuditEvent[], p
   for (const record of tasks) personLabel(record.id, 'Lifecycle task', record.person_id,
     sees(actor, record.person_id, 'lifecycle') ? `/app/cases/${record.case_id}` : undefined)
   for (const record of requests) personLabel(record.id, 'Leave request', record.person_id,
-    mayReadLeaveRequest(actor, record) ? `/app/leave/${record.id}` : undefined)
+    mayReadLeaveRequest(actor, record, routedLeaveApprover(record, backups)) ? `/app/leave/${record.id}` : undefined)
   for (const [records, kind] of [[periods, 'Employment'], [terms, 'Employment terms'], [accounts, 'Leave account'], [documents, 'Document'], [versions, 'Document version'], [changes, 'Employment change request'], [selfChanges, 'Profile change request']] as [Row[], string][]) {
     for (const record of records) personLabel(record.id, kind, record.person_id, peopleLink(record.person_id))
   }

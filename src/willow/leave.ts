@@ -23,6 +23,7 @@ import { displayName, termsOn } from './people'
 import { hasApproval } from './levels/approvals'
 import { readsJobHistoryField } from './levels/job'
 import { leaveEmploymentConflict } from './leave-employment'
+import { activeLeaveBackups, leaveRoutingDateFence, routedLeaveApprover } from './leave-backups'
 
 const BALANCE = '(SELECT COALESCE(SUM(minutes), 0) FROM wl_ledger WHERE account_id = ?)'
 
@@ -215,7 +216,7 @@ export async function requestLeave(env: Bindings, actor: Actor, input: Input) {
   insist(!await one(env, "SELECT 1 FROM wl_leave_requests WHERE person_id = ? AND status IN ('pending', 'approved') AND start_date <= ? AND end_date >= ?", account.person_id, end, start), 'overlaps_existing_leave', 409)
   const reason = input.text('reason', { optional: true, max: 2000 })
   const limit = (await one<{ negative_limit_minutes: number }>(env, 'SELECT negative_limit_minutes FROM wl_policy_versions WHERE id = ?', account.policy_version_id))!.negative_limit_minutes
-  const id = newId(), approver = await approverFor(env, account, start, actor.id)
+  const id = newId(), [approver, backups] = await Promise.all([approverFor(env, account, start, actor.id), activeLeaveBackups(env, actor.today)])
   await commit(env, [
     // Competing reservations report the balance failure before the audit fence; all guards precede writes.
     guard(env, 'insufficient_balance', `${BALANCE} - ? >= ?`, account.id, calculation.minutes, -limit),
@@ -225,7 +226,10 @@ export async function requestLeave(env: Bindings, actor: Actor, input: Input) {
     ...(reason ? [stmt(env, 'INSERT INTO wl_leave_reasons (request_id, reason) VALUES (?, ?)', id, reason)] : []),
     stmt(env, "INSERT INTO wl_ledger (id, account_id, kind, minutes, effective_date, request_id, note, recorded_by, recorded_at) VALUES (?, ?, 'reservation', ?, ?, ?, 'Reserved for a pending request', ?, ?)", newId(), account.id, -calculation.minutes, start, id, actor.id, now()),
   ], { actor: actor.id, action: 'leave.request', subject: id, detail: { account: account.id, minutes: calculation.minutes, approver } })
-  return { id, minutes: calculation.minutes, status: 'pending', approver }
+  return {
+    id, minutes: calculation.minutes, status: 'pending',
+    approver: routedLeaveApprover({ status: 'pending', approver_member_id: approver, person_id: account.person_id, requested_by: actor.id }, backups),
+  }
 }
 
 async function requestRow(env: Bindings, id: string) {
@@ -235,17 +239,18 @@ async function requestRow(env: Bindings, id: string) {
 }
 
 /** The routed approver decides; a leave manager may decide any request except their own. */
-export function mayDecideLeave(actor: Actor, request: Row) {
+export function mayDecideLeave(actor: Actor, request: Row, approver: string | null) {
   if (credentialContext(actor)) return false
   if (request.requested_by === actor.id || request.person_id === actor.personId) return false
-  return request.approver_member_id === actor.id || canAbout(actor, 'leave.manage', request.person_id) || hasApproval(actor, 'leave', request.person_id)
+  return approver === actor.id || canAbout(actor, 'leave.manage', request.person_id) || hasApproval(actor, 'leave', request.person_id)
 }
 
 /** A leave manager whose authority comes only from a scoped level is rechecked inside the write (ROLE-002). */
 const scopeGuard = async (env: Bindings, actor: Actor, personId: string, otherAuthority: boolean) => otherAuthority || can(actor, 'leave.manage') ? [] : await scopeFence(env, actor, personId, 'leave.manage')
 
 // A route grants access to this request only, never the person's account/facets.
-export const mayReadLeaveRequest = (actor: Actor, request: Row) => readsLeaveField(actor, request.person_id, 'requests') || request.approver_member_id === actor.id || mayDecideLeave(actor, request)
+export const mayReadLeaveRequest = (actor: Actor, request: Row, approver: string | null = request.approver_member_id) =>
+  readsLeaveField(actor, request.person_id, 'requests') || request.approver_member_id === actor.id || mayDecideLeave(actor, request, approver)
 
 const ledgerEntry = (env: Bindings, actor: Actor, request: Row, kind: string, minutes: number, note: string, reverses: string | null = null) =>
   stmt(env, 'INSERT INTO wl_ledger (id, account_id, kind, minutes, effective_date, request_id, reverses, note, recorded_by, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', newId(), request.account_id, kind, minutes, request.start_date, request.id, reverses, note, actor.id, now())
@@ -254,8 +259,9 @@ export async function decideLeave(env: Bindings, actor: Actor, input: Input) {
   const live = await liveLeaveActor(env, actor)
   actor = live.actor
   const request = await requestRow(env, input.text('request', { max: 100 }))
-  insist(mayReadLeaveRequest(actor, request), 'not_found', 404)
-  insist(mayDecideLeave(actor, request), 'not_your_decision', 403)
+  const approver = routedLeaveApprover(request, await activeLeaveBackups(env, actor.today))
+  insist(mayReadLeaveRequest(actor, request, approver), 'not_found', 404)
+  insist(mayDecideLeave(actor, request, approver), 'not_your_decision', 403)
   const decision = input.text('decision', { max: 10 })
   insist(decision === 'approve' || decision === 'decline', 'invalid_decision')
   const note = input.text('note', { optional: true, max: 500 }) || null
@@ -267,7 +273,8 @@ export async function decideLeave(env: Bindings, actor: Actor, input: Input) {
   }
   await commit(env, [
     ...live.guards,
-    ...await scopeGuard(env, actor, request.person_id, request.approver_member_id === actor.id || hasApproval(actor, 'leave', request.person_id)),
+    ...(approver === actor.id ? [await leaveRoutingDateFence(env, actor.today)] : []),
+    ...await scopeGuard(env, actor, request.person_id, approver === actor.id || hasApproval(actor, 'leave', request.person_id)),
     guard(env, 'stale', "EXISTS(SELECT 1 FROM wl_leave_requests WHERE id = ? AND status = 'pending')", request.id),
     stmt(env, "UPDATE wl_leave_requests SET status = ?, decided_by = ?, decided_at = ?, decision_note = ? WHERE id = ? AND status = 'pending'", approved ? 'approved' : 'declined', actor.id, now(), note, request.id),
     guard(env, 'stale', 'EXISTS(SELECT 1 FROM wl_leave_requests WHERE id = ? AND status = ? AND decided_by = ?)', request.id, approved ? 'approved' : 'declined', actor.id),
@@ -321,7 +328,7 @@ export async function correctLeave(env: Bindings, actor: Actor, input: Input) {
   actor = live.actor
   const request = await requestRow(env, input.text('request', { max: 100 }))
   insist(mayReadLeaveRequest(actor, request), 'not_found', 404)
-  insist(canAbout(actor, 'leave.manage', request.person_id) || (request.approver_member_id === actor.id && mayDecideLeave(actor, request)), 'not_your_decision', 403)
+  insist(canAbout(actor, 'leave.manage', request.person_id) || (request.approver_member_id === actor.id && mayDecideLeave(actor, request, request.approver_member_id)), 'not_your_decision', 403)
   insist(request.status === 'approved', 'request_not_approved', 409)
   const account = await signedOff(env, request.account_id)
   const start = requireDate(input.text('startDate', { max: 10 }), 'invalid_startDate'), end = requireDate(input.text('endDate', { max: 10 }), 'invalid_endDate')
@@ -367,8 +374,11 @@ async function reasonsFor(env: Bindings, actor: Actor, rows: Row[]) {
 
 export async function leaveDetail(env: Bindings, actor: Actor, id: string) {
   const row = await one(env, `${REQUESTS} WHERE r.id = ?`, id)
-  insist(row && mayReadLeaveRequest(actor, row), 'not_found', 404)
+  insist(row, 'not_found', 404)
+  const approver = routedLeaveApprover(row, await activeLeaveBackups(env, actor.today))
+  insist(mayReadLeaveRequest(actor, row, approver), 'not_found', 404)
   const routed = row.approver_member_id === actor.id
+  const covering = !routed && approver === actor.id
   const read = leaveReadFields(actor, row.person_id)
   const reasons = await reasonsFor(env, actor, [row])
   const ledger = read.ledger || routed ? await all(env, `SELECT kind, minutes, effective_date, reverses, recorded_at FROM wl_ledger WHERE request_id = ? ORDER BY ${LEDGER_ORDER}`, id) : []
@@ -385,11 +395,12 @@ export async function leaveDetail(env: Bindings, actor: Actor, id: string) {
     ...request, name: displayName(row), calculation, ledger,
     ...(employmentConflict ? { employmentConflict } : {}),
     ...(read.balances ? { balanceMinutes: await balance(env, row.account_id) } : {}),
-    coverage: read.calendar || routed ? await coverage(env, row.person_id, (await one<{ period_id: string }>(env, 'SELECT period_id FROM wl_leave_accounts WHERE id = ?', row.account_id))!.period_id, row.start_date, row.end_date) : [],
+    coverage: read.calendar || routed || covering ? await coverage(env, row.person_id, (await one<{ period_id: string }>(env, 'SELECT period_id FROM wl_leave_accounts WHERE id = ?', row.account_id))!.period_id, row.start_date, row.end_date) : [],
     withheld: Object.keys(read).filter(field => !read[field as LeaveField]),
-    canDecide: row.status === 'pending' && mayDecideLeave(actor, row),
+    canDecide: row.status === 'pending' && mayDecideLeave(actor, row, approver),
+    covering,
     canCancel: row.status === 'approved' && (canAbout(actor, 'leave.manage', row.person_id) || routed || (row.person_id === actor.personId && row.start_date > actor.today)),
-    canCorrect: row.status === 'approved' && (canAbout(actor, 'leave.manage', row.person_id) || (routed && mayDecideLeave(actor, row))),
+    canCorrect: row.status === 'approved' && (canAbout(actor, 'leave.manage', row.person_id) || (routed && mayDecideLeave(actor, row, row.approver_member_id))),
   }
 }
 
@@ -430,8 +441,15 @@ export async function readablePolicies(env: Bindings, actor: Actor, personId?: s
 
 /** Requests waiting for this member's decision. */
 export async function approvals(env: Bindings, actor: Actor) {
-  const rows = await all(env, `${REQUESTS} WHERE r.status = 'pending' ORDER BY r.start_date`)
-  return rows.filter(row => mayReadLeaveRequest(actor, row) && mayDecideLeave(actor, row))
-    .map(row => ({ ...requestView(row, null, false), name: displayName(row), routedToYou: row.approver_member_id === actor.id }))
+  const [rows, backups] = await Promise.all([
+    all(env, `${REQUESTS} WHERE r.status = 'pending' ORDER BY r.start_date`), activeLeaveBackups(env, actor.today),
+  ])
+  return rows.flatMap(row => {
+    const approver = routedLeaveApprover(row, backups)
+    if (!mayDecideLeave(actor, row, approver)) return []
+    const request = requestView(row, null, false)
+    if (approver === actor.id && approver !== row.approver_member_id && !readsLeaveField(actor, row.person_id, 'policies')) delete (request as Record<string, unknown>).policy
+    return [{ ...request, name: displayName(row), routedToYou: approver === actor.id }]
+  })
 }
 

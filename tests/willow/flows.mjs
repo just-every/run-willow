@@ -281,6 +281,96 @@ try {
     ids.samPersonalLeave = corrected.id
   })
 
+  await check('LEAVE-002', async () => {
+    const company = { name: 'Harbour Freight Co', country: 'AU', currency: 'AUD' }
+    const setZone = timezone => h.api('employer.configure', cookie.owner, { ...company, timezone })
+    // These zones are always on different local dates. Exercise expiry through
+    // the company settings door while keeping the same people and sessions.
+    const earlyZone = 'Etc/GMT+12', lateZone = 'Pacific/Kiritimati'
+    const firstDay = new Intl.DateTimeFormat('en-CA', { timeZone: earlyZone, dateStyle: 'short' }).format(Date.now())
+    await setZone(earlyZone)
+    const day = mondayAfter(today, 8)
+    const request = startDate => h.api('leave.request', cookie.sam, { account: ids.samAnnual, startDate, endDate: startDate, reason: SECRET.reason })
+    const page = async (path, who, status = 200) => {
+      const response = await h.raw(path, { cookie: cookie[who] })
+      assert.equal(response.status, status, path)
+      return response.text()
+    }
+    const work = async (who, id) => (await h.api('work', cookie[who])).items.find(item => item.source === `leave:${id}`)
+    const approval = async (who, id) => (await h.api('approvals', cookie[who])).find(item => item.id === id)
+    const decide = (who, id, status = 200) => h.api('leave.decide', cookie[who], { request: id, decision: 'approve' }, status)
+    try {
+      const existing = await request(day)
+      const path = `/app/leave/${existing.id}`
+      assert.equal((await work('mia', existing.id)).effectiveOwner, ids.miaMember)
+      await page(path, 'ivan', 404)
+      assert.doesNotMatch(await page('/app/leave', 'ivan'), /action="\/app\/do\/leave\.backup\.set"/)
+      assert.match(await page('/app/leave', 'hana'), /action="\/app\/do\/leave\.backup\.set"/)
+      const window = { approver: ids.miaMember, backup: ids.ivanMember, startDate: firstDay, endDate: firstDay }
+      await h.api('leave-backups', cookie.ivan, undefined, 403)
+      await h.api('leave.backup.set', cookie.mia, window, 403)
+      await h.api('leave.backup.set', cookie.hana, { ...window, backup: ids.miaMember }, 400)
+      await h.api('leave.backup.set', cookie.hana, { ...window, backup: 'other-company-member' }, 409)
+      const saved = await h.submit('leave.backup.set', cookie.hana, window, '/app/leave')
+      assert.equal(saved.searchParams.get('notice'), 'Saved.')
+      const [assigned] = (await h.api('leave-backups', cookie.hana)).windows
+      assert.equal(assigned.backup, ids.ivanMember)
+      assert.equal((await h.api('leave.backup.set', cookie.hana, window, 409)).error, 'leave_backup_overlap')
+
+      const second = await request(addDays(day, 1))
+      assert.equal(second.approver, ids.ivanMember)
+      for (const id of [existing.id, second.id]) {
+        const detail = await h.api(`leave/${id}`, cookie.ivan)
+        assert.ok(detail.canDecide)
+        assert.ok(!('reason' in detail) && !('balanceMinutes' in detail))
+        assert.equal((await approval('ivan', id)).routedToYou, true)
+        assert.equal(await approval('mia', id), undefined)
+        assert.equal((await work('ivan', id)).effectiveOwner, ids.ivanMember)
+      }
+      assert.ok(!JSON.stringify(await personOf('ivan', ids.sam)).includes(ids.samAnnual))
+      await h.api(`quote?account=${ids.samAnnual}&startDate=${day}&endDate=${day}`, cookie.ivan, undefined, 404)
+      assert.ok((await page('/app/leave', 'ivan')).includes(`href="${path}"`))
+      assert.ok((await page('/app', 'ivan')).includes(`href="${path}"`))
+      const detailPage = await page(path, 'ivan')
+      assert.match(detailPage, /action="\/app\/do\/leave\.decide"/)
+      assert.ok(!detailPage.includes(SECRET.reason))
+      assert.equal((await h.api(`leave/${existing.id}`, cookie.hana)).reason, SECRET.reason)
+      await decide('mia', existing.id, 403)
+      const approved = await h.submit('leave.decide', cookie.ivan, { request: existing.id, decision: 'approve' }, '/app/leave')
+      assert.equal(approved.searchParams.get('notice'), 'Saved.')
+      await decide('ivan', existing.id, 404)
+      const entries = (await accountOf('sam', ids.sam, 'Annual leave')).ledger.filter(entry => entry.request === existing.id)
+      assert.deepEqual(entries.map(entry => entry.kind), ['reservation', 'release', 'use'])
+
+      await setZone(lateZone)
+      await page(`/app/leave/${second.id}`, 'ivan', 404)
+      await decide('ivan', second.id, 404)
+      assert.equal(await approval('ivan', second.id), undefined)
+      assert.equal(await work('ivan', second.id), undefined)
+      assert.equal((await approval('mia', second.id)).routedToYou, true)
+      assert.equal((await work('mia', second.id)).effectiveOwner, ids.miaMember)
+      assert.ok(!(await page('/app/leave', 'ivan')).includes(`href="/app/leave/${second.id}"`))
+      assert.equal((await h.api('leave-backups', cookie.hana)).windows.length, 0)
+      await h.api('leave.backup.revoke', cookie.hana, { backupWindow: assigned.id })
+
+      const nextLocalDay = new Intl.DateTimeFormat('en-CA', { timeZone: lateZone, dateStyle: 'short' }).format(Date.now())
+      const selfWindow = await h.api('leave.backup.set', cookie.hana, { ...window, backup: ids.samMember, startDate: nextLocalDay, endDate: nextLocalDay })
+      await decide('sam', second.id, 403)
+      assert.equal((await approval('mia', second.id)).routedToYou, true)
+      await h.api('leave.backup.revoke', cookie.hana, { backupWindow: selfWindow.id })
+      const replacement = await h.api('leave.backup.set', cookie.hana, { ...window, startDate: nextLocalDay, endDate: nextLocalDay })
+      assert.equal((await approval('ivan', second.id)).routedToYou, true)
+      assert.match(await page('/app/leave', 'hana'), /action="\/app\/do\/leave\.backup\.revoke"/)
+      const revoked = await h.submit('leave.backup.revoke', cookie.hana, { backupWindow: replacement.id }, '/app/leave')
+      assert.equal(revoked.searchParams.get('notice'), 'Saved.')
+      await decide('ivan', second.id, 404)
+      assert.equal((await h.api('leave-backups', cookie.hana)).windows.length, 0)
+      await h.api('leave.withdraw', cookie.sam, { request: second.id })
+    } finally {
+      await setZone(zone)
+    }
+  })
+
   await check('WIL-11', async () => {
     await h.api('payroll', cookie.hana, undefined, 403)
     await h.api('payroll.draft', cookie.mia, { periodStart: today, periodEnd: today }, 403)

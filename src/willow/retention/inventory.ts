@@ -139,6 +139,7 @@ export const STORES: Store[] = [
   s('work_deliveries', 'wl_work_deliveries', 'Work-reminder deliveries to the member', 'erase', 't.recipient IN (?2, ?3, ?5)', { ms: 't.created_at' }),
   s('report_recipients', 'wl_report_schedules', 'Report-recipient entries', 'access', "?2 <> '' AND instr(t.recipients_json, ?2) > 0"),
   s('alert_recipients', 'wl_date_alerts', 'Date-alert recipient entries', 'access', "?2 <> '' AND instr(t.recipients_json, ?2) > 0"),
+  s('leave_backups', 'wl_leave_backups', 'Backup leave approval windows', 'access', '?2 IN (t.approver_member_id,t.backup_member_id)', { ms: 't.created_at' }),
   s('members', 'wl_members', 'Signed-in member record', 'access', 't.id = ?2', { ms: 't.created_at' }),
   s('permissions', 'wl_permissions', 'Permission grants', 'access', 't.member_id = ?2', { ms: 't.granted_at' }),
   s('member_levels', 'wl_member_levels', 'Access-level assignments', 'access', 't.member_id = ?2'),

@@ -49,6 +49,7 @@ import { WillowError, all } from './core'
 import { employer, settings } from './employer'
 import { Input } from './input'
 import { readablePolicies, approvals, leaveDetail, policies, quote } from './leave'
+import { leaveBackups } from './leave-backups'
 import { caseDetail, myTasks, templates } from './lifecycle'
 import { members, visibilityPreview } from './members'
 import { importJobs } from './movein/bamboohr'
@@ -147,6 +148,7 @@ export const views: Record<string, View> = {
   policies: (env,actor) => readablePolicies(env,actor),
   leave: (env, actor, _request, id) => leaveDetail(env, actor, id),
   approvals: (env, actor) => approvals(env, actor),
+  leaveBackups,
   quote: (env, actor, _request, _id, url) => quote(env, actor, query(url)),
   payroll: (env, actor) => batches(env, actor),
   batch: (env, actor, _request, id) => batchDetail(env, actor, id),
