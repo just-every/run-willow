@@ -31,7 +31,7 @@ async function run() {
   const environment = {
     ...transport,
     PATH: [...new Set([dirname(process.execPath), ...(process.env.PATH ?? '').split(delimiter).filter(p => p && !p.includes('node_modules'))])].join(delimiter),
-    HOME: home, TMPDIR: scratch, LANG: 'en_US.UTF-8', CI: '1',
+    HOME: home, TMPDIR: scratch, LANG: 'en_US.UTF-8', CI: 'true',
     GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_TERMINAL_PROMPT: '0',
     npm_config_userconfig: npmUser, npm_config_globalconfig: npmGlobal, npm_config_registry: 'https://registry.npmjs.org/',
     BROWSER: 'none',

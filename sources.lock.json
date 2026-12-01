@@ -6967,7 +6967,7 @@
       "executable": false
     },
     "tests/willow/open-public-start.mjs": {
-      "sha256": "927208938b499a2157adf1f7665743ce02d8f466298202746eba5219bd9cf5ed",
+      "sha256": "9ea3120a63782e0c2153290a22e0777f894df0091a5ecae4753cedbdb7c6b6b6",
       "executable": false
     },
     "tests/willow/people.mjs": {
