@@ -14,13 +14,15 @@ export interface PacketSummary {
   status: 'active' | 'expired' | 'revoked' | 'linked'
   step: 'self-identification step done' | 'pending'
   person: string | null
+  linkAvailable: boolean
   contacts: ReturnType<typeof contactStep>
   delivery: { status: PacketRow['delivery_status']; failure: string | null }
 }
 
 function summary(row: PacketRow): PacketSummary {
+  const status = row.status === 'active' && row.expires_at <= now() ? 'expired' : row.status
   return { id: row.id, name: row.name, email: row.email, expiresOn: row.expires_on,
-    status: row.status === 'active' && row.expires_at <= now() ? 'expired' : row.status,
+    status, linkAvailable: status === 'active' && row.portal_hash !== null,
     step: row.completed_at === null ? 'pending' : 'self-identification step done', person: row.linked_person_id, contacts: contactStep(row),
     delivery: { status: row.delivery_status, failure: row.delivery_failure } }
 }
@@ -45,8 +47,8 @@ export async function createPacket(env: Bindings, actor: Actor, input: Input, re
   await commit(env, [
     authorityGuard(env, actor, 'people.manage'),
     stmt(env, 'INSERT INTO wl_preboard_identities (id, name, email, created_at) VALUES (?, ?, ?, ?)', identity, name, email, at),
-    stmt(env, `INSERT INTO wl_preboard_packets (id, identity_id, token_hash, created_by, created_at, source_on, expires_on, expires_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, id, identity, await sha256Hex(token), actor.id, at, sourceOn, expiresOn, expiresAt),
+    stmt(env, `INSERT INTO wl_preboard_packets (id, identity_id, token_hash, portal_hash, created_by, created_at, source_on, expires_on, expires_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, identity, id.padEnd(64, '-'), await sha256Hex(token), actor.id, at, sourceOn, expiresOn, expiresAt),
     ...(type ? [stmt(env, `INSERT INTO wl_preboard_contacts (packet_id, role, work_state, required_fields, updated_at)
       VALUES (?, ?, ?, ?, ?)`, id, type.role, type.workState, JSON.stringify(type.requiredFields), at)] : []),
   ], { actor: actor.id, action: 'preboarding.create', subject: id })

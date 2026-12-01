@@ -24,7 +24,8 @@ export async function preboardingPage(env: Bindings, actor: Actor, url: URL) {
    field('Expires at start of date (employer time)', 'expiresOn', { type: 'date', required: false, hint: 'Leave blank for 14 days. Choose no more than 30 days ahead.' }),
  ], 'Send private invitation')}</section>
  <section class="card"><h2>Packets</h2>${rows.length ? table(['Hire', 'Role and state', 'Invitation', 'Contact details', 'Self-identification', 'Delivery', 'Actions'], rows.map(row => [
-   row.name, row.contacts ? `${row.contacts.role} · ${row.contacts.workState}` : '—', row.status,
+   row.name, row.contacts ? `${row.contacts.role} · ${row.contacts.workState}` : '—',
+   row.status === 'active' && !row.linkAvailable ? 'Link needs replacement' : row.status,
    row.contacts ? STATUS[row.contacts.status] : '—', row.step, row.delivery.status, h`
    ${can(actor, 'eeo.individual') ? h`<a href="/app/eeo/preboarding/${row.id}">EEO record</a>` : ''}
    ${row.status === 'active' ? [

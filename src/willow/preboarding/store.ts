@@ -9,7 +9,7 @@ import type { ContactStatus } from './contacts'
 export const SOURCE = 'preboarding/self-identified' as const
 export const SQL_NOW = "CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)"
 export interface PacketRow {
-  id: string; identity_id: string; name: string; email: string; token_hash: string
+  id: string; identity_id: string; name: string; email: string; token_hash: string; portal_hash: string | null
   created_at: number; source_on: string; expires_on: string; expires_at: number
   status: 'active' | 'revoked' | 'linked'; revision: number
   completed_at: number | null; linked_person_id: string | null
@@ -37,7 +37,7 @@ export function requireActive(packet: PacketRow) {
 export async function packetByToken(env: Bindings, token: string): Promise<PacketRow> {
   insist(/^[A-Za-z0-9_-]{43}$/.test(token), 'preboarding_unavailable', 404)
   const hash = await sha256Hex(token)
-  const row = await one<PacketRow>(env, `${PACKET_SELECT} WHERE p.token_hash = ?`, hash)
+  const row = await one<PacketRow>(env, `${PACKET_SELECT} WHERE p.portal_hash = ?`, hash)
   insist(row && row.status === 'active' && row.expires_at > now(), 'preboarding_unavailable', 404)
   return row
 }
