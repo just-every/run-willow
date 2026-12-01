@@ -22,7 +22,10 @@ export async function signingEditor(env: Bindings, actor: Actor, data: { locatio
 
 export function signingTaskActions(actor: Actor, task: { id: string }, caseId: string) {
   if (!can(actor, 'people.manage')) return ''
-  return h`<details><summary>Manage signing</summary>${form('task.signature.preview', `/app/cases/${caseId}`, hidden('task', task.id), 'Review signing requests', { secondary: true })}${form('task.signature.verify', `/app/cases/${caseId}`, hidden('task', task.id), 'Verify completed signatures', { secondary: true })}<p><a href="/app/signatures">Open signature requests</a></p></details>`
+  return h`<details><summary>Manage signing</summary>${form('task.signature.preview', `/app/cases/${caseId}`, [
+    hidden('task', task.id),
+    h`<label class="check"><input type="checkbox" name="notify" value="yes"> Send fixed email links and approved reminders to eligible signers</label>`,
+  ], 'Review signing requests', { secondary: true })}${form('task.signature.verify', `/app/cases/${caseId}`, hidden('task', task.id), 'Verify completed signatures', { secondary: true })}<p><a href="/app/signatures">Open signature requests</a></p></details>`
 }
 
 export function signingPlanSummary(step: any) {

@@ -30,6 +30,8 @@ export interface WorkSource {
  responsible: (actor: Actor) => boolean
  approval?: boolean
  notificationAllowed?: boolean
+ ready?: boolean
+ workflowTask?: string | null
 }
 
 export async function workMembers(env: Bindings) {
@@ -62,10 +64,22 @@ export async function workSources(env: Bindings, defaultDays: number): Promise<W
  }
 
  for (const r of await all(env,"SELECT o.*,p.person_id FROM wl_leave_overrides o JOIN wl_leave_accounts a ON a.id=o.account_id JOIN wl_periods p ON p.id=a.period_id WHERE NOT EXISTS(SELECT 1 FROM wl_leave_override_decisions d WHERE d.override_id=o.id)")) add('leave-override',r,'Review leave balance override','/app/leave#overrides',deadline(r.requested_at),a=>canAbout(a,'leave.manage',r.person_id),a=>a.owner)
- const tasks = await taskAssignments(env, await all(env, `SELECT t.*,c.person_id,c.kind,c.status AS case_status FROM wl_case_tasks t JOIN wl_cases c ON c.id=t.case_id WHERE t.status='open' AND t.superseded_at IS NULL AND c.status='open'`), today(zone))
+ const signatures = await signatureWork(env,defaultDays)
+ const awaitingSignatures = new Set(signatures.map(source=>source.workflowTask).filter(Boolean))
+ const tasks = await taskAssignments(env, await all(env, `SELECT t.*,c.person_id,c.kind,c.status AS case_status,w.review_id AS signing_review
+  FROM wl_case_tasks t JOIN wl_cases c ON c.id=t.case_id
+  LEFT JOIN wl_workflow_signatures w ON w.task_id=t.id AND w.issued_at IS NOT NULL
+  WHERE t.status='open' AND t.superseded_at IS NULL AND c.status='open'`), today(zone))
  for (const t of tasks) {
- const blocked = await blockedBy(env,t)
- add('task',t,t.title,`/app/cases/${t.case_id}`,t.due_date,a=>sees(a,t.person_id,'lifecycle') || answersFor(a,t,t),a=>answersFor(a,t,t),null,t.failure?'External or assigned work failed; evidence still required':blocked.length?`Blocked by ${blocked.length} prerequisite(s)`:t.system?'External evidence required':'Task open')
+  const blocked = await blockedBy(env,t), signing = awaitingSignatures.has(t.id)
+  const progress = blocked.length ? `Blocked by ${blocked.length} prerequisite(s)`
+   : signing ? 'Waiting for required signatures'
+   : t.failure ? 'External or assigned work failed; evidence still required'
+   : t.signing_review ? 'Review signing results'
+   : t.system ? 'External evidence required' : 'Task open'
+  result.push({key:`task:${t.id}`,kind:'task',title:t.title,path:`/app/cases/${t.case_id}`,due:t.due_date,personId:t.person_id,
+   next:t.signing_review?'Review signing results and verify completed signatures':t.title,progress,ready:!blocked.length&&!signing,
+   visible:a=>sees(a,t.person_id,'lifecycle')||answersFor(a,t,t),responsible:a=>answersFor(a,t,t)})
  }
  const cases = await all(env, `SELECT c.*,t.required_fields FROM wl_cases c JOIN wl_templates t ON t.id=c.template_id WHERE c.status='open'`)
  for (const c of cases) {
@@ -129,5 +143,5 @@ export async function workSources(env: Bindings, defaultDays: number): Promise<W
   add('provider-deletion',req,`Record ${req.provider} deletion outcome`,'/app/retention',req.dueDate,a=>a.owner||a.id===req.assignee,a=>active?a.id===req.assignee||a.owner:a.owner,active?req.assignee:null,req.status==='failed'?'Deletion failed; the request stays open':'Awaiting the provider\'s answer')
  }
  for (const r of await all(env,"SELECT id,person_id,requested_at FROM wl_erasure_requests WHERE status='open'")) add('erasure-request',r,'Decide erasure request',`/app/retention/erasure?person=${r.person_id}`,deadline(r.requested_at),a=>a.owner)
- return [...result,...await surveyWork(env),...await performanceWork(env),...await trainingWork(env),...await signatureWork(env,defaultDays)]
+ return [...result,...await surveyWork(env),...await performanceWork(env),...await trainingWork(env),...signatures]
 }
