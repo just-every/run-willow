@@ -391,7 +391,10 @@ try {
     await api('ai.configure',config)
     await h.api('workflow.draft',s.employee.cookie,intake,403)
     await h.api('ai-workflows',s.employee.cookie,undefined,403)
-    const locations = await Promise.all(['CA','NY'].map(workState=>api('location.create',{name:`synthetic-willow-${workState==='CA'?3304:3305}`,timezone:'UTC',workState})))
+    const locations = [
+      await api('location.create', { name: 'synthetic-willow-3304', timezone: 'UTC', workState: 'CA' }),
+      await api('location.create', { name: 'synthetic-willow-3305', timezone: 'UTC', workState: 'NY' }),
+    ]
     const ca = await join('synthetic-willow-3306',{legalName:'Leah Martin',template:source.id,locationId:locations[0].id,managerPersonId:s.managera.person})
     const ny = await join('synthetic-willow-3307',{legalName:'Owen Blake',template:source.id,locationId:locations[1].id})
     const beforeCase = await api(`cases/${ca.case}`), beforePerson = await api(`people/${ca.person}`)
