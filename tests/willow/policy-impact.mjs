@@ -65,13 +65,15 @@ export async function policyImpactProof(h, cookie, ids, today, addDays) {
   const page = await h.raw(url.pathname, { cookie: cookie.owner })
   assert.equal(page.status, 200)
   const html = await page.text()
-  for (const text of ['Ari Hourly', 'Cam Transfer', 'Drew Rehire', 'Approve reviewed version']) assert.ok(html.includes(text), text)
+  for (const name of ['Ari Hourly', 'Cam Transfer', 'Drew Rehire']) assert.ok(html.includes(name), name)
+  assert.match(html, /action="\/app\/do\/policy.approve"/)
   const reviewId = url.pathname.split('/').pop()
   const path = `policy-reviews/${reviewId}`
   const review = await hr(path)
   await h.api(path, cookie.sam, undefined, 403)
   assert.equal((await h.raw(url.pathname, { cookie: cookie.sam })).status, 403)
   await hr('policy.approve', { version, review: reviewId }, 403)
+  assert.equal((await owner('policy.approve', { version: approved.id, review: reviewId }, 409)).error, 'policy_review_required')
   assert.ok(!JSON.stringify(review).includes('PTO-PREVIEW-PRIVATE'))
   assert.ok(!html.includes('PTO-PREVIEW-PRIVATE'))
   const find = (impact, person) => impact.people.find(row => row.period === person.period)
@@ -112,4 +114,10 @@ export async function policyImpactProof(h, cookie, ids, today, addDays) {
   assert.equal((await owner('policy.approve', { version, review: fresh.id })).status, 'approved')
   await owner('policy.approve', { version, review: fresh.id }, 409)
   assert.deepEqual(await leave(), before, 'Approval keeps balances, ledger and existing account versions unchanged')
+  await hr('leave.accrue', { account: hourlyAccount, through })
+  assert.equal((await leave())[0].accounts.find(row => row.id === hourlyAccount).balanceMinutes, ari.current.vestedMinutes)
+  const newAccount = { period: rehire.period, policy: approved.policy, openingHours: '0', note: 'New employment period' }
+  assert.equal((await hr('account.open', { ...newAccount, cutoverDate: rehireDate }, 409)).error, 'policy_not_eligible')
+  const opened = await hr('account.open', { ...newAccount, cutoverDate: addDays(rehireDate, 2) })
+  assert.equal((await leave())[2].accounts.find(row => row.id === opened.id).policy.versionId, version)
 }

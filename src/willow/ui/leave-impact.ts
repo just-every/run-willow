@@ -38,7 +38,7 @@ export async function leaveImpactPage(env: Bindings, actor: Actor, url: URL, id:
     ${timeline(side.timeline)}
     <dl><dt>Accrual credited in range</dt><dd>${amount(side.accrualMinutes)}</dd>
     <dt>Earned pending credit</dt><dd>${amount(side.pendingMinutes)}</dd>
-    <dt>Carryover remaining at end</dt><dd>${amount(side.carryoverMinutes)}</dd>
+    <dt>Carryover pool remaining at end</dt><dd>${amount(side.carryoverMinutes)}</dd>
     <dt>Vested balance at end</dt><dd>${amount(side.vestedMinutes)}</dd></dl>
     ${side.carryover.length ? h`<ul>${side.carryover.map(event => h`<li>${formatDate(event.date)} · ${event.event === 'clamp'
       ? h`Carried ${amount(event.carryoverMinutes)} into the new year. ${amount(event.removedMinutes)} removed.`
@@ -48,7 +48,7 @@ export async function leaveImpactPage(env: Bindings, actor: Actor, url: URL, id:
     <section class="card"><h2>Draft version ${review.draftVersion}</h2><p>${review.draftSummary}</p><p>Allowed negative balance is ${amount(review.negativeLimitMinutes)}.</p>
     <p>Projection for ${dateRange(review.from, review.through)}. Reviewed ${review.periodCount} employment periods.</p>
     <p>Signed-off accounts use recorded balances, dated leave use and their assigned versions. The proposed column models applying the draft to unposted dates in this range. Periods without a signed-off account start at zero for this estimate. Vested balances exclude pending reservations.</p>
-    <p>Approval makes this version available for new accounts. Existing accounts keep their assigned versions and ledger entries.</p>
+    <p>New accounts use the latest approved version. Existing accounts keep their assigned versions and ledger entries.</p>
     ${review.people.length ? table(['Employee and employment period', 'Current policy', 'Draft policy'], review.people.map(person => [
       h`<strong>${person.name}</strong><br>${TYPE_LABELS[person.employmentType] ?? person.employmentType}<br>
         Started ${formatDate(person.startDate)}${person.endDate ? h`<br>Ends ${formatDate(person.endDate)}` : ''}
@@ -57,7 +57,7 @@ export async function leaveImpactPage(env: Bindings, actor: Actor, url: URL, id:
         ${person.issues.map(issue => h`<br>${REASONS[issue]}`)}`,
       outcome(person.current), outcome(person.proposed),
     ])) : h`<p>No employee impact or missing employment inputs were found for these dates.</p>`}
-    ${actor.owner ? form('policy.approve', '/app/settings#leave-policies', [hidden('version', review.version), hidden('review', id)], 'Approve reviewed version')
+    ${actor.owner ? form('policy.approve', '/app/settings', [hidden('version', review.version), hidden('review', id)], 'Approve reviewed version')
       : h`<p>The owner can open this review from Leave policies in Settings to approve the draft.</p>`}</section>`
   return page(title, actor, body, { current: '/app/settings', url })
 }

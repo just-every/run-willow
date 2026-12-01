@@ -101,14 +101,14 @@ function project(context: PolicyContext, period: ImpactPeriod, current: Version 
     carryover.push(...result.events.map(event => ({ ...event, date: through })))
   }
   const pool = pools.find(pool => pool.year === through.slice(0, 4))
-  const lastUsable = pool?.expires_on && pool.expires_on < through ? pool.expires_on : through
-  const carryoverMinutes = pool ? Math.max(0, pool.initial_minutes - spentFromCarryover(ledger, pool.year, lastUsable) - pool.expired_minutes) : 0
+  const carryoverMinutes = pool && (!pool.expires_on || through <= pool.expires_on)
+    ? Math.max(0, pool.initial_minutes - spentFromCarryover(ledger, pool.year, through)) : 0
   return {
     policyVersion: candidate?.version ?? null, timeline, carryover,
     accrualMinutes: backlog ? null : accrualMinutes,
     vestedMinutes: backlog ? null : vested(ledger, through),
     carryoverMinutes: backlog ? null : carryoverMinutes,
-    pendingMinutes: backlog ? null : Math.max(0, Math.round(state.pending_minutes)),
+    pendingMinutes: backlog || (accrued !== null && accrued > through) ? null : Math.max(0, Math.round(state.pending_minutes)),
   }
 }
 
@@ -151,7 +151,7 @@ export async function policyImpact(env: Bindings, id: string, from: string, thro
   const scheduleMap = new Map(schedules.map(schedule => [schedule.id, schedule]))
   const locationNames = Object.fromEntries(locations.map(location => [location.id, location.name])) as Record<string, string>
   const people = (periods as ImpactPeriod[]).flatMap(period => {
-    const context = { period, terms: termsByPeriod.get(period.id) ?? [], schedules: scheduleMap, termsSignature: '' }
+    const context = { period, terms: termsByPeriod.get(period.id) ?? [], schedules: scheduleMap }
     const currentVersion = policies.find(version => version.id === period.policy_version_id) ?? latest
     const startingLedger = ledgerByAccount.get(period.account_id ?? '') ?? []
     const startingPools = poolsByAccount.get(period.account_id ?? '') ?? []

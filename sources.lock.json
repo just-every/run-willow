@@ -710,7 +710,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "b78af6e8db51fc271c1b8ce6d09d181f67693ab5480adec34b2da185cf6358a5",
+      "sha256": "450d3d5f6b4a856ea0f5a30a55444dfdd4b3a15bec1e789744d913027555e230",
       "executable": false
     },
     "agent-surface.json": {
@@ -726,7 +726,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "f5615d447ec1f6de00a090a65d62728c624b7e58e6910536d953eada070c12a2",
+      "sha256": "47170182df75b0b9553539987fd18b8920c2e86195f20e5a2573b6e7d1299327",
       "executable": false
     },
     "base-copies.json": {
@@ -746,7 +746,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "76bc0ac783bb2c03e71bec35ed40b8a66192d7605ae1090c2b693305aa82041c",
+      "sha256": "05ac47119b6a4bb393388e92d06d19e5622a55cf2f34ac13e2c4712379b44a0f",
       "executable": false
     },
     "DEMO.md": {
@@ -5426,7 +5426,7 @@
       "executable": false
     },
     "src/willow/leave-policy/calendar.ts": {
-      "sha256": "9a5f1016c1395cb2a348d5fc3a26ec7a58eb204ceac7eef12338536579148bd2",
+      "sha256": "4e0400b6cd3877361adb5c4a7ca5a9e3efca3c961f6e5e83f86eb7645e17a157",
       "executable": false
     },
     "src/willow/leave-policy/carryover.ts": {
@@ -5438,7 +5438,7 @@
       "executable": false
     },
     "src/willow/leave-policy/impact.ts": {
-      "sha256": "6c439124db2c95541c9c977abca481fca635dae19833d6cd82f045e216478145",
+      "sha256": "614623b8fba9eff6eb5e9b40bd7bb62b3c2fdcc2f6b86e12d5475a1f6c6152e1",
       "executable": false
     },
     "src/willow/leave-policy/index.ts": {
@@ -6130,7 +6130,7 @@
       "executable": false
     },
     "src/willow/ui/leave-impact.ts": {
-      "sha256": "80126bffce64b88b51befca9567a9c612a5ce06f55409c2f2af2c131dda5ccaa",
+      "sha256": "4fa821a8bd7064ad6586e61951cfc13439bef1ddd9f6a090c687a7781630688d",
       "executable": false
     },
     "src/willow/ui/leave-policy.ts": {
@@ -6750,7 +6750,7 @@
       "executable": false
     },
     "tests/willow/policy-impact.mjs": {
-      "sha256": "28b01dffd3b1d34ea37e16f3c7554614af3d5d6afb17bbbff5a0ab3c887daa30",
+      "sha256": "5a88d433cc0a65cb33a9a4720cab1a8c3e2d241075745ca146f91af0b773edf7",
       "executable": false
     },
     "tests/willow/publish-template.mjs": {

@@ -486,6 +486,6 @@ per-period comparison of eligibility, accrual, carryover and vested balances.
 
 Read the same review with `GET /api/willow/policy-reviews/:id`. The owner can
 send `{ version, review: id }` to `POST /api/willow/policy.approve` while the
-reviewed data is current. If the records change, start a fresh preview. Approval
-makes the version available for new accounts. Existing accounts retain their
+reviewed data is current. If the records change, start a fresh preview. New
+accounts use the latest approved version. Existing accounts retain their
 assigned versions and ledger entries.

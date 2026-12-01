@@ -19,9 +19,9 @@ export function serviceMonths(start: string, date: string): number {
   return Math.max(0, nominal - (monthAnniversary(start, nominal) > date ? 1 : 0))
 }
 
-export interface PolicyContext { period: Row; terms: Row[]; schedules: Map<string, Row>; termsSignature: string }
+export interface PolicyContext { period: Row; terms: Row[]; schedules: Map<string, Row> }
 
-export async function policyContext(env: Bindings, account: Row): Promise<PolicyContext> {
+export async function policyContext(env: Bindings, account: Row): Promise<PolicyContext & { termsSignature: string }> {
   const [period, terms, schedules] = await Promise.all([
     one(env, 'SELECT id, start_date, end_date, employment_type, revision FROM wl_periods WHERE id = ?', account.period_id),
     all(env, "SELECT id, effective_from, location_id, schedule_id FROM wl_terms WHERE period_id = ? AND status = 'active' ORDER BY effective_from, id", account.period_id),
