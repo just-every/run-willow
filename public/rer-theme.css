@@ -1,6 +1,6 @@
 /* Willow's declared theme: the --rer-* tokens Base's frames (installer, sign-in,
    /setup, the Lobby) read, in the grammar Base accepts (hex colours and faces
-   only). The same colours are Willow's own tokens in public/willow-tokens.css. */
+   only). Setup updates the accent tokens here for the installed app too. */
 @font-face {
   font-family: 'Figtree';
   font-style: normal;

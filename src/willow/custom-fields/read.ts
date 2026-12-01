@@ -1,9 +1,10 @@
 import type { Bindings } from '../../auth.server'
 import { canAbout, type Actor } from '../actor'
 import { all, auditRead, insist } from '../core'
-import { effectiveField, fieldSchemas, type EffectiveField } from './store'
-import type { FieldClassification, FieldValueRevision, FieldValueRow } from './types'
+import { effectiveField, fieldSchemas, type EffectiveField, type FieldSchema } from './store'
+import type { FieldClassification, FieldValue, FieldValueRevision, FieldValueRow } from './types'
 import { isISODate } from './validate'
+import type { DirectoryPerson } from '../organization'
 
 export type ReadableDefinition = { classification: FieldClassification; employeeRead: boolean; managerRead: boolean }
 
@@ -22,16 +23,20 @@ export function valueFromRow(row: FieldValueRow): FieldValueRevision {
     origin: row.origin, revision: row.revision, recordedAt: row.recorded_at, recordedBy: row.recorded_by }
 }
 
-/** Shared person projection for HTML, agents, previews, reports and exports. No directory use. */
+function fieldReadPolicy(schema: FieldSchema, selected: EffectiveField, today: string) {
+  const current = schema.versions.find(version => version.effectiveFrom <= today)
+  // No future visibility flag grants early access to a newly scheduled field.
+  return current ? effectiveField(schema, current)! : { ...selected, employeeRead: false, managerRead: false }
+}
+
+/** Shared person projection for HTML, agents, previews, reports and exports. */
 export async function personCustomFields(env: Bindings, actor: Actor, personId: string, asOf = actor.today,
   allow?: (definition: EffectiveField) => boolean) {
   insist(isISODate(asOf), 'invalid_asOf')
   const schemas = await fieldSchemas(env, asOf)
   const readable = schemas.flatMap(schema => {
     const selected = effectiveField(schema)
-    const current = schema.versions.find(version => version.effectiveFrom <= actor.today)
-    // No future visibility flag grants early access to a newly scheduled field.
-    const policy = current ? effectiveField(schema, current)! : selected ? { ...selected, employeeRead: false, managerRead: false } : null
+    const policy = selected && fieldReadPolicy(schema, selected, actor.today)
     return selected && policy && readsCustomField(actor, personId, policy) && (!allow || allow(policy)) ? [{ schema, selected, policy }] : []
   })
   // Filter identities before constructing any SQL that selects value_json. Bound chunks stay within D1's parameter limit.
@@ -52,3 +57,53 @@ export async function personCustomFields(env: Bindings, actor: Actor, personId: 
 }
 
 export type PersonCustomFields = Awaited<ReturnType<typeof personCustomFields>>
+
+type DirectoryCustomPerson = DirectoryPerson & { customFields?: Record<string, FieldValue> }
+
+/**
+ * The caller supplies already admitted directory rows. Only the explicitly
+ * selected general field is projected, and only for people the actor can read
+ * it about today. Search matches an exact option key or a case-insensitive
+ * substring of the displayed value.
+ */
+export async function directoryCustomField(env: Bindings, actor: Actor, people: DirectoryPerson[], asOf: string,
+  params: URLSearchParams, showChoices = false) {
+  const key = (params.get('directoryField') ?? '').trim()
+  const query = (params.get('directoryValue') ?? '').trim().normalize('NFKC').toLocaleLowerCase('en-US')
+  insist(!key || /^[a-z][a-z0-9_]{0,63}$/.test(key), 'invalid_field_key')
+  insist(query.length <= 200 && (!query || key), 'invalid_directory_field_search')
+  const choices: { value: string; label: string }[] = []
+  let rows: DirectoryCustomPerson[] = people
+  if (!key && !showChoices) return { choices, selection: null, rows }
+
+  const fields = (await fieldSchemas(env, asOf)).flatMap(schema => {
+    const selected = effectiveField(schema)
+    if (!selected || selected.classification !== 'general' || selected.retired) return []
+    const policy = fieldReadPolicy(schema, selected, actor.today)
+    const readable = people.filter(person => readsCustomField(actor, person.id, policy)).map(person => person.id)
+    if (!readable.length && !readsCustomField(actor, '', policy)) return []
+    choices.push({ value: selected.key, label: selected.label })
+    return [{ selected, readable }]
+  })
+  const field = fields.find(field => field.selected.key === key)
+  if (!field) return { choices, selection: null, rows: query ? [] : rows }
+
+  const { selected: definition, readable } = field
+  const values = readable.length ? await all<{ person_id: string; value_json: string }>(env, `
+    SELECT person_id, value_json FROM (
+      SELECT person_id, value_json, ROW_NUMBER() OVER (PARTITION BY person_id ORDER BY effective_from DESC, sequence DESC) AS rank
+      FROM wl_custom_field_values WHERE field_id = ? AND effective_from <= ?
+      AND person_id IN (SELECT value FROM json_each(?))
+    ) WHERE rank = 1`, definition.id, asOf, JSON.stringify(readable)) : []
+  const byPerson = new Map<string, FieldValue>(readable.map(id => [id, null]))
+  for (const row of values) byPerson.set(row.person_id, JSON.parse(row.value_json) as FieldValue)
+  const label = (value: FieldValue) => value === null ? '' : definition.type === 'select'
+    ? definition.validation.options.find(option => option.value === value)?.label ?? String(value) : String(value)
+  rows = people.flatMap(person => {
+    const value = byPerson.get(person.id)
+    if (query && (value == null || (String(value).normalize('NFKC').toLocaleLowerCase('en-US') !== query
+      && !label(value).normalize('NFKC').toLocaleLowerCase('en-US').includes(query)))) return []
+    return [value === undefined ? person : { ...person, customFields: { [key]: value } }]
+  })
+  return { choices, selection: { key, label: definition.label, display: label }, rows }
+}

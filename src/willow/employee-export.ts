@@ -6,7 +6,7 @@ import { seesEveryone, type Facet } from './access'
 import { auditRead, insist } from './core'
 import { directoryFilters, filterDirectory } from './organization'
 import { directory, personView } from './profile'
-import { readsCustomField } from './custom-fields/read'
+import { directoryCustomField, readsCustomField } from './custom-fields/read'
 import { effectiveField, effectiveFieldDefinitions, fieldSchemas, type EffectiveField } from './custom-fields/store'
 import { employeeCsv, employeeXlsx } from './export-formats'
 
@@ -82,7 +82,10 @@ export async function employeeExportData(env: Bindings, actor: Actor, url: URL) 
     scope === 'organization' ? !limit || limit.has(person.id) : (scope === 'self' ? person.id === actor.personId : actor.reports.has(person.id)))
   const selected = url.searchParams.getAll('person')
   insist(selected.every(id => scoped.some(person => person.id === id)), 'export_person_out_of_scope', 403)
-  const people = filterDirectory(scoped, filters).filter(person => !selected.length || selected.includes(person.id))
+  const candidates = filterDirectory(scoped, filters).filter(person => !selected.length || selected.includes(person.id))
+  const people = url.searchParams.get('directoryValue')
+    ? (await directoryCustomField(env, actor, candidates, filters.date, url.searchParams)).rows
+    : candidates
   const rows: string[][] = [['person_id', 'as_of', 'scope', 'withheld_fields', ...fields]]
   const records: Person[] = []
   for (const person of people) {

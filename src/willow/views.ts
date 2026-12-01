@@ -36,6 +36,7 @@ import { retention, erasurePreview, erasureReceipt, retainedRecords } from './re
 import { reviewList } from './retention/review'
 import { selfChanges, selfChange, selfExceptions } from './self-service/view'
 import { listFieldDefinitions } from './custom-fields/store'
+import { directoryCustomField } from './custom-fields/read'
 import { listRecordTables } from './record-tables/schema'
 import { tableReport } from './record-tables/rows'
 import { doorSettings } from './movein/authority'
@@ -133,7 +134,8 @@ export const views: Record<string, View> = {
   preview: (env, actor, _request, _id, url) => visibilityPreview(env, actor, url.searchParams.get('member') ?? '', url.searchParams.get('person') ?? ''),
   people: async (env, actor, _request, _id, url) => {
     const filters = directoryFilters(url.searchParams, actor.today)
-    return filterDirectory(await directory(env, actor, filters.date), filters)
+    const people = filterDirectory(await directory(env, actor, filters.date), filters)
+    return (await directoryCustomField(env, actor, people, filters.date, url.searchParams)).rows
   },
   organization: async (env, actor, _request, _id, url) => {
     const filters = directoryFilters(url.searchParams, actor.today)

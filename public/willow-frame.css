@@ -12,10 +12,10 @@ html.rer-themed main p { color: var(--ink-2); }
 html.rer-themed main a { color: var(--accent); }
 html.rer-themed main label { color: var(--ink); font-size: 14px; font-weight: 500; }
 html.rer-themed main input:not([type=checkbox]):not([type=hidden]) { height: 44px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--r-input); background: var(--card); color: var(--ink); font: 400 15px var(--sans); box-shadow: none; }
-html.rer-themed main input:not([type=checkbox]):not([type=hidden]):focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgb(177 5 79 / .14); }
+html.rer-themed main input:not([type=checkbox]):not([type=hidden]):focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-fill) 14%, transparent); }
 html.rer-themed main input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); }
-html.rer-themed main button, html.rer-themed main .action { min-height: 46px; border: 1px solid var(--accent); border-radius: var(--r-button); background: var(--accent); color: var(--on-accent); font: 600 16px/1.2 var(--sans); box-shadow: none; }
-html.rer-themed main button:hover, html.rer-themed main .action:hover { background: var(--accent-hover); border-color: var(--accent-hover); box-shadow: none; }
+html.rer-themed main button, html.rer-themed main .action { min-height: 46px; border: 1px solid var(--accent-fill); border-radius: var(--r-button); background: var(--accent-fill); color: var(--on-accent); font: 600 16px/1.2 var(--sans); box-shadow: none; }
+html.rer-themed main button:hover, html.rer-themed main .action:hover { box-shadow: inset 0 0 0 2px currentColor; }
 html.rer-themed main button.secondary { background: var(--card); color: var(--accent); border: 1px solid var(--accent-line); }
 html.rer-themed main .notice { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 22px; padding: 11px 14px; border: 1px solid #cfe8d8; border-radius: var(--r-input); background: var(--green-wash); color: var(--ink); font-size: 14px; line-height: 1.5; }
 html.rer-themed main .notice::before { content: ''; flex: none; width: 18px; height: 18px; background: url('/icons/check.svg') center / contain no-repeat; }

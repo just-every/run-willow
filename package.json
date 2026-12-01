@@ -35,6 +35,7 @@
     "test:flows": "rer queue test:flows -- sh -c \"node tests/willow/flows.mjs\"",
     "test:journey": "node tests/willow/journey.mjs && node tests/willow/restore-access.mjs",
     "test:regressions": "node tests/willow/regressions.mjs",
+    "browser:install": "playwright install --only-shell chromium",
     "test:restore-access": "node tests/willow/restore-access.mjs",
     "test:phase2": "node tests/willow/phase2.mjs",
     "test:retention-eeo": "node tests/willow/retention.mjs && node tests/willow/eeo-self-id.mjs && node tests/willow/eeo-snapshot.mjs",

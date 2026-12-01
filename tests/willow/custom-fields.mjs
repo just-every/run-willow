@@ -103,6 +103,20 @@ try {
   const publicDirectory=await api('people'), publicChart=await api('organization')
   assert.ok(publicDirectory.every(person=>!Object.hasOwn(person,'customFields')))
   hasNone([publicDirectory,publicChart],['OPS-11','OPS-12','HR-ONLY-CUSTOM-593','HR-ONLY-CUSTOM-594','25.5'])
+  const directorySearch = new URLSearchParams({ directoryField: 'office_code', directoryValue: 'ops-12' })
+  const [directoryMatch] = await h.api(`people?${directorySearch}`, s.managera.cookie)
+  assert.equal(directoryMatch.id, person)
+  assert.deepEqual(directoryMatch.customFields, { office_code: 'OPS-12' })
+  assert.deepEqual(await h.api(`people?${directorySearch}`, s.managerb.cookie), [], 'search cannot match another manager’s unreadable value')
+  for (const [key, sample] of [['hr_note', 'HR-ONLY-CUSTOM-594'], ['allocation', '25.5']]) {
+    assert.deepEqual(await api(`people?directoryField=${key}&directoryValue=${sample}`), [], 'restricted fields cannot be searched even by the owner')
+  }
+  const directoryHtml = await (await h.raw(`/app/people?${directorySearch}`, { cookie: s.managera.cookie })).text()
+  assert.match(directoryHtml, /<th[^>]*>Office code<\/th>/)
+  assert.match(directoryHtml, /<td[^>]*>OPS-12<\/td>/)
+  const directoryExport = await h.raw(`/app/exports/employees.csv?scope=organization&fields=name,custom.office_code&${directorySearch}`, { cookie: owner })
+  assert.equal(directoryExport.status, 200)
+  assert.deepEqual(objects(csv(await directoryExport.text())).map(row => [row.person_id, row['custom.office_code']]), [[person, 'OPS-12']])
 
   // Reviewed BambooHR mappings use the same requiredness and exact typed parser.
   const transfer = imports(h, owner), baselinePeople = (await api('people')).length
@@ -233,6 +247,9 @@ try {
   const tied = custom(await api(`people/${person}`), 'office_code')
   assert.equal(tied.definition.definitionVersionId, latestSameDay.versionId, 'the latest complete version wins a same-date definition correction')
   assert.equal(tied.definition.managerRead, false)
+  directorySearch.set('asOf', day(-10))
+  assert.deepEqual(await h.api(`people?${directorySearch}`, s.managera.cookie), [], 'a historical search does not regain a revoked grant')
+  assert.equal((await api(`people?${directorySearch}`))[0].id, person, 'an authorized search uses the value on the requested date')
   await h.api('payroll.export', owner, { batch: staleSchema.id, previewRevision: staleSchema.previewRevision }, 409)
   await api('payroll.discard', { batch: staleSchema.id, previewRevision: staleSchema.previewRevision })
   const frozen = await draft()

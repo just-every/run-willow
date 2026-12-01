@@ -1,7 +1,7 @@
 /* Willow's app tokens, defined once: the app (public/willow.css and its layouts), and
    the sign-in and setup frames (public/willow-frame.css) read these. The values are the
-   run site's brand (public/site/theme.css): warm white paper, plum ink, the lantern's
-   crimson as the one accent, Source Serif 4 headings over Figtree. */
+   run site's brand (public/site/theme.css) supplies the seed's defaults.
+   The installation's accent comes from rer-theme.css. */
 :root {
   --paper: #faf8f6;        /* page */
   --card: #ffffff;         /* panels, cards, inputs */
@@ -10,11 +10,12 @@
   --ink-3: #6d6273;        /* labels, table heads, meta, hints */
   --line: #eee8ee;         /* hairlines between rows, card borders */
   --line-strong: #ddd3de;  /* input borders */
-  --accent: #b1054f;       /* selected nav, primary buttons, links, focus */
-  --accent-hover: #970443;
-  --accent-wash: #fbe9f2;  /* selected row, selected nav, the agent card */
-  --accent-line: #f0c9dc;
-  --on-accent: #ffffff;
+  --accent: var(--rer-link, #b1054f); /* selected nav, links, focus */
+  --accent-fill: var(--rer-accent, #b1054f);
+  --accent-hover: color-mix(in srgb, var(--accent) 86%, black);
+  --accent-wash: color-mix(in srgb, var(--accent-fill) 9%, white);
+  --accent-line: color-mix(in srgb, var(--accent-fill) 23%, white);
+  --on-accent: var(--rer-accent-text, #ffffff);
   --green: #2f9a5b;        /* agreed, done */
   --green-wash: #e6f4eb;
   --green-ink: #1d6d3e;

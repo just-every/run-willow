@@ -2,7 +2,7 @@
 
 On **People**, open **Export employee records**, choose fields, scope and an
 as-of date, then download CSV or XLSX. The current directory search, location,
-department, role and status filters apply. This is the standard-field slice of
+department, role, status and general custom-field filters apply. This is the readable export slice of
 DATA-001; complete target-product portability remains work. Custom fields and
 tables use the shared projections described below. The owner archive is still the separate `rer export` / `rer import` flow
 covered by WIL-17.
@@ -20,7 +20,10 @@ in the chosen column order. Unknown or repeated fields are refused.
 Optional repeated `person` IDs select records inside the scope; any outside ID
 refuses the download. Search parameters are `q`, `name`, `location`,
 `department`, `role`, and `status=all|active|upcoming|former|none`, matching the
-directory. IDs or names may identify a location or department.
+directory. IDs or names may identify a location or department. Set
+`directoryField=<general-field-key>` and `directoryValue=<search>` to export
+only matching people. Include `custom.<key>` in `fields` to put their values
+in the file. Select options export their keys.
 
 For example, a manager can request:
 
@@ -80,8 +83,9 @@ visibility and current reader grants. HR/private values require
 `people.private`; payroll values require `pay.read`; self/manager flags apply
 only to general fields. The owner can read all fields. Withheld custom values
 must not appear in exported cells, history, report groups or agent context.
-Classification/sensitivity is immutable, and no custom field enters directory
-or org-chart output. Definition management and value writes require
+Classification/sensitivity is immutable. The People directory can explicitly
+show and search one general field through the same current access checks.
+The organizational chart contains standard directory fields only. Definition management and value writes require
 `people.manage`, with the matching restricted-value grant for writes.
 
 An owner may explicitly select permission-checked general custom fields as

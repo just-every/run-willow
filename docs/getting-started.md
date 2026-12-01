@@ -18,7 +18,9 @@ export PATH="$HOME/.local/bin:$PATH"
 
 Alternatively, use `$HOME/.local/bin/rer` wherever these guides say `rer`. To start Willow again later, run `cd run-willow && rer dev` from the folder where you installed it.
 
-The first start installs everything and can take a few minutes. When Willow is ready, `rer dev` prints `RER_READY` with the local address and `RER_OPEN`, a link that opens Willow signed in as the owner. Open that link on the same computer and keep it to yourself: it carries this checkout's private key.
+The first start installs everything and can take a few minutes. When Willow is ready, `rer dev` prints `RER_READY` with the local address and `RER_OPEN`, a link that opens Willow signed in as the owner. In a private terminal, open the link on the same computer. Both the “Open your app, already signed in” message and `RER_OPEN` contain this checkout's private key.
+
+On a headless computer or in a CI container, you can provision the pinned browser explicitly before setup or dev. Run `rer install` in the checkout, then `rer run browser:install`.
 
 To set up the real owner mailbox instead of the local test owner, install without starting Willow, then answer the setup prompt:
 

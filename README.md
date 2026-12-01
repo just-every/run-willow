@@ -72,7 +72,9 @@ needs a provider account.
 
 After `RER_READY`, `dev` prints `RER_SIGNED_IN` and `RER_OPEN URL`. Open that
 URL on this computer: Willow opens signed in as the owner, confirms first-run
-at `/setup`, then asks for the employer. Treat the line as a credential. Try
+at `/setup`, then asks for the employer. The human-readable “Open your app,
+already signed in” message contains the same credential as `RER_OPEN`. Keep
+both out of shared logs. Try
 the other roles with dev personas, each a real local member:
 
 ```sh
@@ -133,6 +135,33 @@ Then resume with `rer setup` and `rer dev` in your checkout. Use the pinned
 tool directory on PATH in each terminal where you run Willow. For a different
 Willow release, read its exact pins from `.node-version` and the
 `packageManager` field of `package.json`.
+
+### Headless Linux setup
+
+Setup and dev check owner sign-in with Playwright's pinned Chromium headless
+shell, even on computers that have a system browser. To provision it
+explicitly, run this after `rer install`:
+
+```sh
+rer run browser:install
+```
+
+In Linux containers where PID 1 leaves exited Worker processes unreaped,
+setup can report “Your application is running locally failed (Error)” after
+migrations and the owner claim. Run setup under the included subreaper with
+Python 3.9 or later:
+
+```sh
+python3 scripts/willow/reap-subprocesses.py rer setup --owner-email you@example.com --non-interactive
+```
+
+On a retry, use the same owner and answers to keep the existing records.
+After `RER_SETUP_READY`, keep the dev server under the same subreaper and
+press Ctrl-C to stop it:
+
+```sh
+python3 scripts/willow/reap-subprocesses.py rer dev --foreground
+```
 
 `RUN-LOCALLY.md` and `SEED-COMMAND-CONTRACT.md` are shared Base
 references. Their captured-mail and legacy `--login` instructions are stale;
@@ -196,6 +225,13 @@ run-willow.com: `rer build --site` writes it to `dist/site` from
 owner guides at `/docs`, rendered from `docs/*.md` in the order `docs/site.json`
 lists them. `rer dev` serves it locally as `RER_SITE`. Edit a guide in `docs/`;
 a broken docs link fails the build.
+
+## Adapt Willow for an employer
+
+The [adaptation guide](AGENTS.consumer.md#day-one-adaptation) shows where to set
+branding and employee-facing copy, add a searchable custom field and publish
+an onboarding workflow. The [Brightpath Physio example](examples/brightpath-physio/README.md)
+applies those steps to a fictional four-clinic employer.
 
 ## Optional connections
 
