@@ -688,6 +688,12 @@
       "name": "core-0112_time_clock.sql",
       "sha256": "ca11f1edae47f7f3d637319b3aa45cc1f872cb4928b57e74ed6b9be3dfa46480",
       "sql": "-- A week's shifts and their break intervals share one revision. Submitting the\n-- week freezes the reviewed punches and their total in the same row.\nCREATE TABLE wl_timesheets (\n  id TEXT PRIMARY KEY,\n  person_id TEXT NOT NULL REFERENCES wl_people(id),\n  week_start TEXT NOT NULL,\n  timezone TEXT NOT NULL,\n  shifts TEXT NOT NULL CHECK (json_valid(shifts) AND json_type(shifts) = 'array'),\n  clock_open INTEGER NOT NULL CHECK (clock_open IN (0,1)),\n  revision INTEGER NOT NULL DEFAULT 1,\n  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','submitted','approved')),\n  worked_ms INTEGER CHECK (worked_ms >= 0),\n  created_at INTEGER NOT NULL,\n  submitted_at INTEGER,\n  approved_at INTEGER,\n  approved_by TEXT REFERENCES wl_members(id),\n  UNIQUE (person_id, week_start),\n  CHECK (status = 'draft' OR clock_open = 0),\n  CHECK ((status = 'draft' AND submitted_at IS NULL AND worked_ms IS NULL)\n      OR (status <> 'draft' AND submitted_at IS NOT NULL AND worked_ms IS NOT NULL)),\n  CHECK ((status = 'approved' AND approved_at IS NOT NULL AND approved_by IS NOT NULL)\n      OR (status <> 'approved' AND approved_at IS NULL AND approved_by IS NULL))\n);\nCREATE UNIQUE INDEX wl_timesheets_one_open ON wl_timesheets(person_id) WHERE clock_open = 1;\nCREATE TRIGGER wl_timesheets_freeze\n  BEFORE UPDATE OF shifts, clock_open, worked_ms, submitted_at, week_start, timezone ON wl_timesheets\n  WHEN OLD.status <> 'draft'\n  BEGIN SELECT RAISE(ABORT, 'willow_immutable'); END;\nCREATE TRIGGER wl_timesheets_close\n  BEFORE UPDATE OF status, approved_at ON wl_timesheets\n  WHEN OLD.status = 'approved' OR (OLD.status = 'submitted' AND NEW.status <> 'approved')\n  BEGIN SELECT RAISE(ABORT, 'willow_immutable'); END;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "core-0113_member_locale.sql",
+      "sha256": "6e8ae00d79fa2c08b856812e2a65c758f7dcc28cceddeb02620d7378585e926e",
+      "sql": "ALTER TABLE wl_members ADD COLUMN locale TEXT NOT NULL DEFAULT 'en-US'\n  CHECK (locale IN ('en-US', 'es-US'));\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

@@ -1,3 +1,5 @@
+import { DEFAULT_LOCALE, type Locale } from '../locales'
+
 // Human-facing recovery guidance. API responses keep their original error codes.
 const ERRORS: Record<string, string> = {
   hourly_clock_required: 'The clock is available to hourly employees with active employment.',
@@ -58,6 +60,20 @@ const ERRORS: Record<string, string> = {
   invalid_audit_person: 'The person filter is invalid. Return to Audit, clear the person filter and select the person again.',
   invalid_audit_action: 'The action filter is invalid. Open Audit and choose an action from the list, or clear the filter.',
   invalid_audit_cursor: 'This audit page link is invalid. Open Audit again and use its Older or Newer links to move between pages.',
+  invalid_locale: 'Choose English (US) or Spanish (US).',
+  missing_locale: 'Choose a display language.',
+  too_long_locale: 'Choose a supported display language.',
+  invalid_startDate: 'Enter a valid start date.',
+  invalid_endDate: 'Enter a valid end date.',
+  missing_startDate: 'Enter the start date.',
+  missing_endDate: 'Enter the end date.',
+  too_long_startDate: 'Enter a valid start date.',
+  too_long_endDate: 'Enter a valid end date.',
+  end_before_start: 'The end date must be on or after the start date.',
+  range_too_long: 'Choose a shorter date range.',
+  outside_employment: 'The selected dates must be within your employment period.',
+  policy_not_eligible: 'You are not eligible for this policy on one or more selected dates. Check the dates or ask HR to review the policy.',
+  too_long_reason: 'Shorten the reason to 2,000 characters or fewer.',
   invalid_dates: 'The date range is invalid. Enter valid start and end dates, with the end on or after the start, then apply the filters again.',
   employer_not_configured: 'Ask the owner to finish company setup before continuing.',
   record_is_immutable: 'This record is kept as history. Use the correction or cancellation action to record a change.',
@@ -75,13 +91,50 @@ const ERRORS: Record<string, string> = {
   internal_error: 'Willow could not finish this request. Reload the page and check its current status before trying again. If the problem continues, contact your administrator.',
 }
 
+const SPANISH_ERRORS: Record<string, string> = {
+  invalid_locale: 'Elige inglés (EE. UU.) o español (EE. UU.).',
+  missing_locale: 'Elige un idioma de visualización.',
+  too_long_locale: 'Elige un idioma disponible.',
+  unexpected_input: 'La solicitud contiene un campo inesperado. Vuelve a cargar la página e inténtalo de nuevo.',
+  invalid_startDate: 'Ingresa un primer día de permiso válido.',
+  invalid_endDate: 'Ingresa un último día de permiso válido.',
+  missing_startDate: 'Ingresa el primer día de permiso.',
+  missing_endDate: 'Ingresa el último día de permiso.',
+  too_long_startDate: 'Ingresa un primer día de permiso válido.',
+  too_long_endDate: 'Ingresa un último día de permiso válido.',
+  end_before_start: 'El último día debe ser igual o posterior al primer día.',
+  range_too_long: 'Elige un intervalo de fechas más corto.',
+  outside_employment: 'Las fechas seleccionadas deben estar dentro de tu período de empleo.',
+  account_not_found: 'Selecciona una cuenta de permisos disponible.',
+  missing_account: 'Selecciona una cuenta de permisos.',
+  too_long_account: 'Selecciona una cuenta de permisos disponible.',
+  opening_not_signed_off: 'Recursos Humanos debe aprobar el saldo inicial antes de que puedas usarlo.',
+  policy_not_eligible: 'No reúnes los requisitos de esta política en alguna de las fechas seleccionadas. Revisa las fechas o pide a Recursos Humanos que revise la política.',
+  no_working_schedule: 'Algunos días seleccionados no tienen un horario de trabajo registrado. Pide a Recursos Humanos que registre el horario antes de solicitar el permiso.',
+  no_scheduled_hours: 'No tienes horas de trabajo programadas en estas fechas. Revisa el horario y los días festivos de la empresa, y elige fechas en las que tengas horas programadas.',
+  leave_holidays_changed: 'Los días festivos de la empresa cambiaron después de enviar esta solicitud. Pide a la persona que la retire y envíe otra con el cálculo actualizado.',
+  insufficient_balance: 'El saldo no cubre esta solicitud. Revisa las fechas y las horas, o pide a Recursos Humanos que revise tu saldo.',
+  overlaps_existing_leave: 'Estas fechas coinciden con otro permiso solicitado o aprobado. Revisa la solicitud anterior antes de enviar otra.',
+  too_long_reason: 'Reduce el motivo a un máximo de 2,000 caracteres.',
+  stale: 'El registro cambió. Vuelve a cargar la página y revisa la información antes de intentarlo de nuevo.',
+  access_changed: 'Tu acceso cambió. Vuelve a cargar la página o consulta al administrador.',
+  leave_access_changed: 'Cambió el acceso a esta solicitud. Vuelve a cargar la página y comprueba su estado.',
+  forbidden: 'Tu acceso actual no permite realizar esta acción. Pide al administrador que revise tus permisos.',
+  not_your_decision: 'Tu acceso actual no te permite resolver esta solicitud.',
+  missing_note: 'Ingresa el motivo del cambio.',
+  too_long_note: 'Acorta la nota e inténtalo de nuevo.',
+  request_not_approved: 'La solicitud no está aprobada. Vuelve a cargar la página para consultar su estado.',
+}
+
 /** Give payroll forms the recovery guidance their source and mapping fences require. */
 export function formErrorCode(code: string, action: string): string {
   return code === 'stale' && ['payroll.preview', 'payroll.export'].includes(action) ? 'payroll_stale' : code
 }
 
 /** `conflict` names the person already holding a refused work email or employee number. */
-export function describeError(code: string, conflict?: string | null): string {
+export function describeError(code: string, conflict?: string | null, locale: Locale = DEFAULT_LOCALE): string {
+  if (locale === 'es-US') return Object.hasOwn(SPANISH_ERRORS, code) ? SPANISH_ERRORS[code] : 'Willow no pudo completar esta acción. Revisa la información e inténtalo de nuevo. Si el problema continúa, consulta al administrador.'
+
   if (conflict && code === 'work_email_taken') return `That work email already belongs to ${conflict}.`
   if (conflict && code === 'employee_number_taken') return `That employee number already belongs to ${conflict}.`
   return Object.hasOwn(ERRORS, code) ? ERRORS[code] : 'Willow could not complete this action. Review the information on this page and try again. If the problem continues, ask your administrator for help.'

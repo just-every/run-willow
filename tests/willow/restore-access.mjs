@@ -191,6 +191,7 @@ try {
   const webhook=await webhookResponse.json()
   await api('webhook.approve',owner,{webhook:webhook.data.id,consent:true})
   const customSnapshots = await archiveCustomFields(api, owner, s.employee.person)
+  await api('member.locale', s.employee.cookie, { locale: 'es-US' })
   const leaveDates = { startDate: day(3), endDate: day(4) }
   const holiday = { date: leaveDates.endDate, name: 'Company anniversary' }
   await api('leave.holiday.save', s.hr.cookie, holiday)
@@ -267,6 +268,7 @@ try {
     assert.deepEqual([...new Set(grants)].sort(), [...member.permissions].sort(), 'ROLE-001 archive preserves the exact authority sources, including empty combinations')
   }
   const settings = items.find(item => item.table === 'wl_connections').row
+  assert.equal(items.find(item => item.table === 'wl_members' && item.row.id === s.employee.member).row.locale, 'es-US', 'DATA-001: the owner archive carries the saved language')
   assert.equal(settings.notices, 0, 'DATA-001: export pauses notice authority')
   assert.equal(settings.oidc, 0, 'DATA-001: export pauses identity authority')
   assert.equal(settings.model, null, 'DATA-001: export pauses model authority')
@@ -358,6 +360,9 @@ try {
   assert.equal((await fetch(restored+'/api/willow/people',{headers:{authorization:'Bearer '+oauthToken}})).status,401,'Source OAuth token cannot read after restore')
   assert.deepEqual(await after('api-credentials', newOwner), [], 'Restored owner credential metadata starts empty')
   await after('me', s.employee.cookie, undefined, 401)
+  await after('member.locale', s.employee.cookie, { locale: 'en-US' }, 401)
+  assert.equal((await after('me', htmlEmployee)).locale, 'es-US', 'DATA-001: the restored employee keeps their display language')
+  assert.equal((await after('me', newOwner)).locale, 'en-US', 'DATA-001: other restored members keep their own display language')
   assert.notEqual((await request(restored, '/auth/confirm', undefined, { token })).status, 303, 'source token cannot confirm at destination')
   const restoredMembers = await after('members', newOwner)
   for (const member of members) {

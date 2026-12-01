@@ -1,5 +1,6 @@
 // Calendar dates for employment: ISO YYYY-MM-DD in the employer's time zone.
 import { insist } from './core'
+import { DEFAULT_LOCALE, type Locale } from './locales'
 
 export function validTimezone(zone: string): boolean {
   try {
@@ -46,10 +47,10 @@ export function formatInstant(instant: number, zone: string): string {
   return new Intl.DateTimeFormat('en-US', { timeZone: zone, dateStyle: 'medium', timeStyle: 'short' }).format(instant)
 }
 
-export function formatDate(date: string | null | undefined): string {
+export function formatDate(date: string | null | undefined, locale: Locale = DEFAULT_LOCALE): string {
   if (!date) return '—'
   const [year, month, day] = date.split('-').map(Number)
-  return new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', dateStyle: 'medium' }).format(Date.UTC(year, month - 1, day))
+  return new Intl.DateTimeFormat(locale, { timeZone: 'UTC', dateStyle: 'medium' }).format(Date.UTC(year, month - 1, day))
 }
 
 /** Minutes as hours with two decimals, e.g. 450 -> "7.50". */
