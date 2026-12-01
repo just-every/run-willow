@@ -459,6 +459,14 @@ establish ESIGN or UETA legal suitability.
 
 ### Native training and authored performance
 
+Employer-wide HR can `POST /api/willow/training.group.preview` with `course`,
+`dueDate`, `jobTitle` and `location` (the work location ID). The review
+lists current employees matching both filters and returns its `id`.
+The reviewer can reopen it with `GET /api/willow/training/:id` and confirm it
+with `POST /api/willow/training.group.assign` using `{ "review": "<id>" }`.
+Confirmation rejects a changed roster and consumes the review once. The new
+assignments enter the regular Training and Work views.
+
 Training approval requests share the immutable Personal changes queue. Read
 `GET /api/willow/self-changes/:id` for the exact proposal and decision history;
 `POST /api/willow/self.decide` records the independent current HR decision.
