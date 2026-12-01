@@ -10,9 +10,11 @@ interface Opening { id: string; name: string; stages: string; revision: number; 
 interface Application { id: string; opening_id: string; name: string; contact_email: string; source: string; stage: string; revision: number; created_at: number }
 const hr = (actor: Actor) => can(actor, 'people.manage')
 
+export const hiringOpeningAccess = `(?=1 OR EXISTS(SELECT 1 FROM wl_hiring_team t WHERE t.opening_id=o.id AND t.member_id=?))`
+
 async function opening(env: Bindings, actor: Actor, id: string) {
- const row = await one<Opening>(env, 'SELECT * FROM wl_hiring_openings WHERE id=?', id)
- insist(row && (hr(actor) || await one(env, 'SELECT 1 FROM wl_hiring_team WHERE opening_id=? AND member_id=?', id, actor.id)), 'not_found', 404)
+ const row = await one<Opening>(env, `SELECT o.* FROM wl_hiring_openings o WHERE o.id=? AND ${hiringOpeningAccess}`, id, +hr(actor), actor.id)
+ insist(row, 'not_found', 404)
  return row
 }
 async function application(env: Bindings, actor: Actor, id: string) {
@@ -123,7 +125,7 @@ export async function hiringResume(env: Bindings, actor: Actor, applicationId: s
 }
 
 export async function hiringOpenings(env: Bindings, actor: Actor) {
- const rows = await all<Opening>(env, `SELECT o.* FROM wl_hiring_openings o WHERE ?=1 OR EXISTS(SELECT 1 FROM wl_hiring_team t WHERE t.opening_id=o.id AND t.member_id=?) ORDER BY o.created_at,o.id`, hr(actor) ? 1 : 0, actor.id)
+ const rows = await all<Opening>(env, `SELECT o.* FROM wl_hiring_openings o WHERE ${hiringOpeningAccess} ORDER BY o.created_at,o.id`, +hr(actor), actor.id)
  return rows.map(row => ({ ...row, stages: json<string[]>(row.stages, []) }))
 }
 export async function hiringOpening(env: Bindings, actor: Actor, id: string) {

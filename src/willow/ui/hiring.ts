@@ -2,6 +2,7 @@
 import type { Bindings } from '../../auth.server'
 import { can, employerZone, type Actor } from '../actor'
 import { hiringOpenings, hiringOpening, hiringApplication, hiringResume } from '../hiring'
+import { isReporter } from '../levels/reports'
 import { members } from '../members'
 import { h, page, form, field, hidden, select, area, checks, table, when, tag, fileField } from './html'
 const root = '/app/hiring'
@@ -12,6 +13,7 @@ export async function hiringPage(env: Bindings, actor: Actor, request: Request, 
  const openings = await hiringOpenings(env, actor)
  const options = can(actor, 'people.manage') ? await teamOptions(env, actor, request) : null
  return page('Hiring', actor, h`<h1>Hiring</h1><p>Internal manual reviews. Openings here are not published job postings. People decide every stage change.</p>
+ ${isReporter(actor) ? h`<p><a href="/app/reports/custom#hiring-pipeline-report">Build a hiring pipeline report</a></p>` : ''}
  ${openings.length ? table(['Opening', 'Stages'], openings.map(o => [h`<a href="${root}/openings/${o.id}">${o.name}</a>`, o.stages.join(' → ')])) : h`<p>No hiring reviews are available to you.</p>`}
  ${options ? h`<section class="card"><h2>Create an internal review</h2>${form('hiring.opening', root, [field('Opening name', 'name'),
  h`<fieldset><legend>Stages in order</legend>${Array.from({length:6}, (_, i) => field(`Stage ${i + 1}`, 'stages', {value:['New','Screen','Interview','Offer','Hired','Rejected'][i],required:i<2}))}</fieldset>`,

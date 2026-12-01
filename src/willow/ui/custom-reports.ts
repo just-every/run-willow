@@ -8,7 +8,8 @@ import { can, employerZone, type Actor } from '../actor'
 import { effectiveFieldDefinitions, type EffectiveField } from '../custom-fields/store'
 import { formatDate } from '../dates'
 import { savedReport, savedReports, STANDARD_COLUMNS, type ReportDefinition } from '../reporting/definitions'
-import { runReport, type ReportResult } from '../reporting/execute'
+import { runSavedReport, type ReportResult } from '../reporting/execute'
+import type { HiringReportDefinition, HiringReportResult } from '../reporting/hiring'
 import { scheduleStatus } from '../reporting/schedule'
 import { workMembers } from '../work-sources'
 import { checks, field, form, h, hidden, page, raw, select, table, tag, when } from './html'
@@ -38,12 +39,18 @@ function definitionFields(definition: ReportDefinition, custom: EffectiveField[]
     select('People to include', 'status', [{ value: 'active', label: 'Active people' }, { value: 'all', label: 'All permitted people' }], definition.status)]
 }
 
+function hiringDefinitionFields(definition: HiringReportDefinition) {
+  return [hidden('kind', definition.kind), field('Report name', 'name', { value: definition.name }),
+    field('Record as of', 'asOf', { value: definition.asOf, hint: 'Use YYYY-MM-DD for a fixed date, or today to use the date the report runs.' })]
+}
+
 export async function customReportsPage(env: Bindings, actor: Actor, url: URL) {
   const [reports, custom, zone, signatures] = await Promise.all([savedReports(env, actor), visibleDefinitions(env, actor, actor.today), employerZone(env),signatureRequests(env,actor)])
   const definition: ReportDefinition = { name: '', columns: ['name', 'jobTitle', 'department', 'location', 'fte'], asOf: actor.today, from: `${actor.today.slice(0, 7)}-01`, to: actor.today, department: '', location: '', status: 'active' }
   return page('Custom reports', actor, h`${isReporter(actor)?h`<p class="back"><a href="/app/reports">← Reports</a></p>`:''}<h1>Custom reports</h1><p>Save the columns, dates and filters you need. Each run uses your current access to people and fields.</p>${relatedReports(actor)}
 <section class="card"><h2>Saved reports</h2>${reports.length ? table(['Report', 'Version', 'Record as of', 'Created'], reports.map(report => [h`<a href="${route}/${report.id}">${report.definition.name}</a>`, report.version, report.definition.asOf === 'today' ? 'Today, when run' : formatDate(report.definition.asOf), when(report.createdAt, zone)])) : h`<p class="muted">No saved reports in your scope.</p>`}</section>
-${isReporter(actor)?h`<section class="card"><h2>Create a report</h2><p>Organization reporting requires reports access. Managers see their current direct team. Restricted values stay withheld even when a saved report includes their columns.</p>${form('report.save', `${route}/{id}`, definitionFields(definition, custom, signatures), 'Save report')}</section>`:''}`,  { current: isReporter(actor)?'/app/reports':'/app/reports/custom', url, signing:true })
+${isReporter(actor)?h`<section class="card" id="hiring-pipeline-report"><h2>Create a hiring pipeline report</h2><p>Count applications by opening and stage on a selected date, within your current hiring access.</p>${form('report.save', `${route}/{id}`, hiringDefinitionFields({ kind: 'hiring', name: 'Hiring pipeline', asOf: actor.today }), 'Save hiring pipeline report')}</section>
+<section class="card"><h2>Create a report</h2><p>Organization reporting requires reports access. Managers see their current direct team. Restricted values stay withheld even when a saved report includes their columns.</p>${form('report.save', `${route}/{id}`, definitionFields(definition, custom, signatures), 'Save report')}</section>`:''}`,  { current: isReporter(actor)?'/app/reports':'/app/reports/custom', url, signing:true })
 }
 
 function resultRows(result: ReportResult) {
@@ -90,13 +97,38 @@ ${editable ? form('report.schedule', `${route}/${report.id}`, [hidden('report', 
 <h3>Delivery history</h3>${data.deliveries.length ? table(['Occurrence', 'Recipient', 'Status', 'Failure', 'Recorded'], data.deliveries.map(delivery => [delivery.occurrence, names.get(delivery.recipient) ?? delivery.recipient, tag(delivery.status), delivery.failure?.replaceAll('_',' ') || '—', when(delivery.createdAt, zone)])) : h`<p class="muted">No deliveries recorded.</p>`}</section>`
 }
 
+function workforceResults(result: ReportResult, zone: string) {
+  const { definition } = result
+  return h`<section class="card"><h2>Report results</h2><dl class="facts"><dt>Generated</dt><dd>${when(result.generatedAt, zone)}</dd><dt>Latest business event</dt><dd>${when(result.sourceFreshness.recordedThrough, zone)}</dd><dt>Department</dt><dd>${definition.department || 'All permitted departments'}</dd><dt>Location</dt><dd>${definition.location || 'All permitted locations'}</dd><dt>People included</dt><dd>${definition.status === 'active' ? 'Active people' : 'All permitted people'}</dd></dl><p>Withheld means your current access does not permit the value. Unknown / not recorded means no value is available in the readable record.</p>${resultRows(result)}</section>
+${totals(result)}${result.signatureTotals?h`<section class="card"><h2>Signature totals</h2><p>${result.signatureCoverage?.basis}</p><p>Observed through ${when(result.signatureCoverage?.observedThrough,zone)}. ${result.signatureTotals.withheldPeople} people have withheld signature status.</p>${table(['State','Requests'],[['Pending',result.signatureTotals.signaturePending],['Signed',result.signatureTotals.signatureSigned],['Declined',result.signatureTotals.signatureDeclined],['Expired',result.signatureTotals.signatureExpired],['Voided',result.signatureTotals.signatureVoided],['Cancelled',result.signatureTotals.signatureCancelled],['Withdrawn',result.signatureTotals.signatureWithdrawn],['Unknown',result.signatureTotals.signatureUnknown]])}</section>`:''}`
+}
+
+function hiringResults(result: HiringReportResult, zone: string) {
+  return h`<section class="card" id="calculations"><h2>Hiring pipeline</h2><dl class="facts">
+<dt>Total applications</dt><dd>${number(result.totalApplications)}</dd><dt>Unknown stage</dt><dd>${number(result.unknownApplications)}</dd>
+<dt>Generated</dt><dd>${when(result.generatedAt, zone)}</dd><dt>Latest recorded stage</dt><dd>${result.sourceFreshness.recordedThrough === null ? 'Unknown / not recorded' : when(result.sourceFreshness.recordedThrough, zone)}</dd></dl><p>${result.notes}</p>
+${result.openings.length ? '' : h`<p class="muted">No permitted openings on this date.</p>`}</section>
+${result.openings.map(opening => h`<section class="card"><h2><a href="/app/hiring/openings/${opening.id}">${opening.name}</a></h2>
+${table(['Stage', 'Applications', 'Sources'], opening.stages.map(stage => [stage.stage ?? 'Unknown / not recorded', number(stage.count),
+  stage.count ? h`<details><summary>View applications</summary><ul>${stage.applications.map(application => h`<li><a href="${application.source}">${application.name}</a></li>`)}</ul></details>` : '—',
+]))}</section>`)}`
+}
+
 export async function customReportPage(env: Bindings, actor: Actor, id: string, url: URL) {
   const report = await savedReport(env, actor, id)
-  const [result, scheduled, members, custom, zone, signatures] = await Promise.all([runReport(env, actor, report.definition,report.id), scheduleStatus(env, actor, id), workMembers(env), visibleDefinitions(env, actor, report.definition.asOf === 'today' ? actor.today : report.definition.asOf), employerZone(env),signatureRequests(env,actor)])
+  const [result, scheduled, members, zone] = await Promise.all([runSavedReport(env, actor, report.definition, id), scheduleStatus(env, actor, id), workMembers(env), employerZone(env)])
+  const hiring = 'kind' in result
+  let editFields: ReturnType<typeof definitionFields> | undefined
+  if (isReporter(actor) && (actor.owner || actor.id === report.createdBy)) {
+    if (hiring) editFields = hiringDefinitionFields(result.definition)
+    else {
+      const [custom, signatures] = await Promise.all([visibleDefinitions(env, actor, result.asOf), signatureRequests(env, actor)])
+      editFields = definitionFields(result.definition, custom, signatures)
+    }
+  }
   return page(report.definition.name, actor, h`<p class="back"><a href="${route}">← Custom reports</a></p><header class="page-head"><h1>${report.definition.name}</h1><p>Version ${report.version} · ${result.scope} · record as of ${formatDate(result.asOf)}</p></header>${relatedReports(actor)}
 <p class="actions"><a class="button secondary" href="${route}/${id}.csv">Download CSV</a><a class="button secondary" href="${route}/${id}.xlsx">Download XLSX</a><a href="#calculations">Calculations and unknown values</a></p>
-<section class="card"><h2>Report results</h2><dl class="facts"><dt>Generated</dt><dd>${when(result.generatedAt, zone)}</dd><dt>Latest business event</dt><dd>${when(result.sourceFreshness.recordedThrough, zone)}</dd><dt>Department</dt><dd>${report.definition.department || 'All permitted departments'}</dd><dt>Location</dt><dd>${report.definition.location || 'All permitted locations'}</dd><dt>People included</dt><dd>${report.definition.status === 'active' ? 'Active people' : 'All permitted people'}</dd></dl><p>Withheld means your current access does not permit the value. Unknown / not recorded means no value is available in the readable record.</p>${resultRows(result)}</section>
-${totals(result)}${result.signatureTotals?h`<section class="card"><h2>Signature totals</h2><p>${result.signatureCoverage?.basis}</p><p>Observed through ${when(result.signatureCoverage?.observedThrough,zone)}. ${result.signatureTotals.withheldPeople} people have withheld signature status.</p>${table(['State','Requests'],[['Pending',result.signatureTotals.signaturePending],['Signed',result.signatureTotals.signatureSigned],['Declined',result.signatureTotals.signatureDeclined],['Expired',result.signatureTotals.signatureExpired],['Voided',result.signatureTotals.signatureVoided],['Cancelled',result.signatureTotals.signatureCancelled],['Withdrawn',result.signatureTotals.signatureWithdrawn],['Unknown',result.signatureTotals.signatureUnknown]])}</section>`:''}
-${isReporter(actor)&&(actor.owner || actor.id === report.createdBy) ? h`<section class="card"><details><summary>Save a new report version</summary>${form('report.save', `${route}/${id}`, [hidden('report', id), ...definitionFields(report.definition, custom, signatures)], 'Save new version')}</details></section>` : ''}
+${hiring ? hiringResults(result, zone) : workforceResults(result, zone)}
+${editFields ? h`<section class="card"><details><summary>Save a new report version</summary>${form('report.save', `${route}/${id}`, [hidden('report', id), ...editFields], 'Save new version')}</details></section>` : ''}
 ${schedulePanel(actor, report, scheduled, members, zone)}`, { current: isReporter(actor)?'/app/reports':'/app/reports/custom', url, signing:true })
 }

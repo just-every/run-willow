@@ -3,7 +3,7 @@
 import type { Bindings } from '../auth.server'
 import { employerZone, requirePermission, type Actor } from './actor'
 import { all, insist, one } from './core'
-import { addDays, isDate, today } from './dates'
+import { addDays, dayStart, isDate } from './dates'
 
 export interface AuditEvent {
   seq: number; at: number; actor: string; action: string; subject: string; detail: string
@@ -55,19 +55,6 @@ export function auditQuery(url?: URL): AuditQuery {
   const before = cursor(params.get('before')), after = cursor(params.get('after'))
   insist(!(before && after), 'invalid_audit_cursor')
   return { filters, before, after }
-}
-
-// Find the calendar boundary in the employer's zone, including DST and zones
-// whose offset changes at midnight. No fixed 24-hour or UTC-day assumption.
-function dayStart(date: string, zone: string): number {
-  const nominal = Date.parse(`${date}T00:00:00Z`)
-  let lower = nominal - 36 * 3_600_000, upper = nominal + 36 * 3_600_000
-  while (upper - lower > 1) {
-    const middle = Math.floor((lower + upper) / 2)
-    if (today(zone, middle) < date) lower = middle
-    else upper = middle
-  }
-  return upper
 }
 
 async function predicate(env: Bindings, filters: AuditFilters) {

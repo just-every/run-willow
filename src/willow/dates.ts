@@ -42,6 +42,18 @@ export function today(zone: string, instant = Date.now()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(instant)
 }
 
+// Find the calendar boundary even when the zone changes its offset at midnight.
+export function dayStart(date: string, zone: string): number {
+  const nominal = Date.parse(`${date}T00:00:00Z`)
+  let lower = nominal - 36 * 3_600_000, upper = nominal + 36 * 3_600_000
+  while (upper - lower > 1) {
+    const middle = Math.floor((lower + upper) / 2)
+    if (today(zone, middle) < date) lower = middle
+    else upper = middle
+  }
+  return upper
+}
+
 export function formatInstant(instant: number, zone: string): string {
   return new Intl.DateTimeFormat('en-US', { timeZone: zone, dateStyle: 'medium', timeStyle: 'short' }).format(instant)
 }

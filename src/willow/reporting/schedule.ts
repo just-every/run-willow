@@ -9,7 +9,7 @@ import { mailOff, operatorMail } from '../../mail.server.mjs'
 import { connectionSettings } from '../connections'
 import { workMembers } from '../work-sources'
 import { requireReporter, savedReport } from './definitions'
-import { runReport } from './execute'
+import { runSavedReport } from './execute'
 export async function scheduleStatus(env:Bindings,actor:Actor,id:string) {
  const report=await savedReport(env,actor,id),r=await one(env,'SELECT * FROM wl_report_schedules WHERE report_id=?',id)
  return {schedule:r&&isReporter(actor)?{firstDate:r.first_date,cadenceDays:r.cadence_days,enabled:!!r.enabled,recipients:JSON.parse(r.recipients_json) as string[],versionId:r.version_id}:null,
@@ -24,7 +24,7 @@ export async function scheduleReport(env:Bindings,actor:Actor,input:Input) {
  insist(isDate(first),'invalid_firstDate')
  insist(recipients.length>0&&recipients.length<=50&&new Set(recipients).size===recipients.length,'invalid_recipients')
  const members=await workMembers(env)
- for(const id of recipients){const member=members.find(a=>a.id===id);insist(member,'recipient_unavailable');requireReportReader(member,report.id);await runReport(env,member,report.definition,report.id)}
+ for(const id of recipients){const member=members.find(a=>a.id===id);insist(member,'recipient_unavailable');await runSavedReport(env,member,report.definition,report.id)}
  const revision=newId()
  await commit(env,[guard(env,'report_version_changed','(SELECT id FROM wl_report_versions WHERE report_id=? ORDER BY version DESC LIMIT 1)=?',report.id,report.versionId),stmt(env,`INSERT INTO wl_report_schedules VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(report_id) DO UPDATE SET version_id=excluded.version_id,recipients_json=excluded.recipients_json,first_date=excluded.first_date,cadence_days=excluded.cadence_days,enabled=excluded.enabled,revision=excluded.revision,approved_by=excluded.approved_by,approved_at=excluded.approved_at`,report.id,report.versionId,JSON.stringify(recipients),first,cadence,+enabled,revision,actor.id,now())],{actor:actor.id,action:'report.schedule',subject:report.id,detail:{version:report.versionId,enabled}})
  return {id:report.id,revision}
@@ -47,7 +47,7 @@ export async function runReportScheduler(env:Bindings,instant=now()) {
    if(author&&member&&fresh) {
     try {
      requireReporter(author);requireReportReader(member,schedule.report_id)
-     await runReport(env,{...member,today:date},JSON.parse(fresh.definition_json),schedule.report_id)
+     await runSavedReport(env,{...member,today:date},JSON.parse(fresh.definition_json),schedule.report_id)
      if(!(await connectionSettings(env))?.notices){status='disabled';failure='notices_disabled'}
      else {
       const sender=operatorMail(env),link=env.AUTH_ORIGIN+'/app/reports/custom/'+schedule.report_id

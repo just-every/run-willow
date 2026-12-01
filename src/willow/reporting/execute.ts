@@ -11,7 +11,8 @@ import { directory, personView } from '../profile'
 import { effectiveFieldDefinitions } from '../custom-fields/store'
 import { datedExceptions } from './exceptions'
 import { erasedExcluded } from '../retention/excluded'
-import { requireReporter, STANDARD_COLUMNS, type ReportDefinition } from './definitions'
+import { isHiringDefinition, STANDARD_COLUMNS, type ReportDefinition, type SavedReportDefinition } from './definitions'
+import { runHiringReport } from './hiring'
 interface ReportRow { personId:string;name:string;source:string;cells:Record<string,string|null>;withheld:string[];signatureSources:SignatureSource[];signatureWithheld:boolean;workSources:{id:string;caseId:string;dueDate:string}[];exceptionSources:{kind:string;path:string;dueDate:string}[];overdueSources:{kind:string;path:string;dueDate:string}[];measures:{headcount:number;fte:number|null;tenureDays:number|null;leaveMinutes:number|null;liabilityCents:number|null;currency:string|null;openExceptions:number;overdueWork:number} }
 const roundedCents=(minutes:number,cents:number,denominator:number)=>{const product=BigInt(minutes)*BigInt(cents),absolute=product<0n?-product:product,den=BigInt(denominator);const result=Number((absolute*2n+den)/(den*2n))*(product<0n?-1:1);insist(Number.isSafeInteger(result),'liability_out_of_range');return result}
 const sum=(values:(number|null)[])=>values.reduce<number>((s,v)=>s+(v??0),0)
@@ -69,3 +70,13 @@ export async function runReport(env:Bindings,actor:Actor,definition:ReportDefini
  return {definition,asOf,signatureCoverage:signatures?{basis:SIGNATURE_BASIS,observedThrough:signatureSources.length?Math.max(...signatureSources.map(source=>source.lastEventAt)):null}:null,signatureTotals,excludesErased:await erasedExcluded(env,asOf),workCoverage:{basis:currentWork?'All current permission-checked FLOW-002 work sources':'Dated lifecycle, leave, profile and payroll history; other historical work is unknown',unknownHistoricalWork:currentWork===null,unassignedOverdue:currentWork?.filter(w=>!w.personId&&w.due<asOf).length??null},scope:!isReporter(actor)&&!!reportId&&selectedReport(actor,reportId)?'selected report scope':can(actor,'reports.read')?'organization':hasScopedGrant(actor,'reports.read')?'scoped people':'current direct team',generatedAt:now(),columns,rows,totals,sourceFreshness:{recordedThrough:finished?.at??null},notes:'Current reader authority applies at every date. Dates are inclusive in the employer time zone. FTE = scheduled weekly minutes / 2400 (40 hours), rounded to three decimals per person before summing; tenure counts elapsed calendar days. Turnover = leavers in the inclusive range / average headcount at its endpoints. Leave balances follow ledger effective dates; liability uses hourly rate, or salary / (scheduled weekly minutes × 52), rounded half up to cents per person; unknown pay/schedule is withheld and counted. Exceptions include pending leave/profile decisions and approved profile handoffs; Current overdue work uses every visible FLOW-002 adapter; historical totals count reconstructable lifecycle/leave/profile/payroll work and mark other historical sources unknown. Unassigned current overdue work is listed separately from person totals. Signature metrics use only authorized native status metadata and observed signing history. Other categories are excluded; provider delivery and legal effect are unproved. Future benefits and hiring metrics inherit before those modules ship.'}
 }
 export type ReportResult=Awaited<ReturnType<typeof runReport>>
+
+export async function runSavedReport(env: Bindings, actor: Actor, definition: SavedReportDefinition, reportId: string) {
+ if (isHiringDefinition(definition)) {
+  requireReportReader(actor, reportId)
+  const result = await runHiringReport(env, actor, definition)
+  await auditRead(env, actor.id, 'report.hiring.read', reportId, { asOf: result.asOf })
+  return result
+ }
+ return runReport(env, actor, definition, reportId)
+}
