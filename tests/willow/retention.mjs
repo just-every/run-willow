@@ -257,14 +257,15 @@ try {
   const strings = [q, quinnMember, 'quinn@example.com', 'synthetic-willow-3', 'synthetic-willow-6', 'synthetic-willow-7']
   const found = await findText(directory, strings)
   assert.deepEqual(Object.keys(found), ['wl_retained_records'], `only restricted custody holds the person: ${JSON.stringify(found)}`)
-  // Nothing else still points at the person: only the stub identity and the audit, request and member rows that carry it.
+  // The stub carries attribution in the records that still need it.
   const stubIds = await stubIdentities(directory, erased.label)
   assert.equal(stubIds.length, 2, 'one stub person and one stub member carry the label')
   assert.ok(!(await api('people')).some(row => row.name === erased.label), 'erased attribution is absent from the directory')
   assert.ok(!(await api('members')).some(row => row.name === erased.label), 'erased attribution is absent from member pickers')
   for (const id of stubIds) await api(`people/${id}`, undefined, 404)
   const pointing = await findText(directory, stubIds)
-  assert.deepEqual(Object.keys(pointing).sort(), ['wl_audit', 'wl_erasure_requests', 'wl_members', 'wl_people', 'wl_work_history', 'wl_work_schedule'].sort(), `only identity, audit, request and work-history rows carry the stub: ${JSON.stringify(pointing)}`)
+  assert.deepEqual(Object.keys(pointing).sort(), ['wl_audit', 'wl_erasure_requests', 'wl_hiring_private_versions', 'wl_members', 'wl_people', 'wl_work_history', 'wl_work_schedule'], `only the expected records carry the stub: ${JSON.stringify(pointing)}`)
+  assert.equal(pointing.wl_hiring_private_versions, 1, 'The surviving candidate version uses anonymized authorship')
   const auditAfter = JSON.stringify(await api('audit'))
   for (const value of [q, quinnMember, 'quinn@example.com']) assert.ok(!auditAfter.includes(value), 'audit and history no longer name the person')
   assert.ok(auditAfter.includes(erased.label.split(' ')[2]) === false, 'the label is stored as a stub identity, not as text')
