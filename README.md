@@ -59,10 +59,22 @@ rer setup --owner-email owner@example.com --non-interactive
 rer dev
 ```
 
-On a headless machine, use `--non-interactive` for explicit setup so rer
-skips opening the browser. If an earlier setup fails while opening the
-application after **First owner claimed**, retry setup with that flag and the
-same owner email. Keep terminal output from setup and dev private.
+On a headless machine, use `--non-interactive` for explicit setup so rer can
+run without a browser or prompts. Keep terminal output from setup and dev
+private. The friendly text can repeat the credential in `RER_OPEN`.
+
+In a Linux container whose PID 1 does not reap exited children, run setup
+under an init process. With Tini available, retry using the same owner email
+if setup reached **First owner claimed** or **Your application is running
+locally** and then failed during cleanup:
+
+```sh
+tini -s -- rer setup --owner-email owner@example.com --non-interactive
+```
+
+Use the same wrapper for verification in that container. If you create the
+container yourself, you can also give it a reaping init at startup, for example
+with Docker's `--init`.
 
 If rer cannot download the exact Node or pnpm release, but npm can reach its
 registry, install both checkout pins and put them before the existing tools in
@@ -162,6 +174,13 @@ use the local sign-in steps above and [Getting started](docs/getting-started.md)
 - **Employee:** keeps their own private details, requests leave calculated from
   their working schedule, reads documents shared with them and acknowledges
   receipt (not a signature), and completes their own joiner tasks.
+
+## Adapt Willow for an employer
+
+Use the [adaptation guide](AGENTS.consumer.md) to change the installed brand,
+define an employee field and publish a workflow. The
+[Kettle & Crumb example](examples/kettle-and-crumb/README.md) walks through
+all three using a fictional Auckland bakery.
 
 ## Moving in
 

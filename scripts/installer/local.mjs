@@ -1,4 +1,4 @@
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { operatorInstaller, developmentTarget, previewTarget } from '@runeditrun/rer/operator-installer';
 import { selectLocalState } from '@runeditrun/rer/local/state';
@@ -14,7 +14,11 @@ const lifecycle = operatorInstaller({
   // export and import run prepare without answers; the saved branding stays.
   if (input.APP_NAME === undefined && input.PRIMARY_COLOR === undefined) return;
   await store.step('Saving application branding');
-  await writeFile(join(root, 'src/branding.json'), JSON.stringify({ name: input.APP_NAME, primaryColor: input.PRIMARY_COLOR }, null, 2) + '\n');
+  const path = join(root, 'src/branding.json');
+  const branding = JSON.parse(await readFile(path, 'utf8'));
+  branding.name = input.APP_NAME ?? branding.name;
+  branding.primaryColor = input.PRIMARY_COLOR ?? branding.primaryColor;
+  await writeFile(path, JSON.stringify(branding, null, 2) + '\n');
  },
 });
 export const adapter = lifecycle;
@@ -30,5 +34,5 @@ export const commandAdapter = createCommandAdapter(lifecycle, {
  // The run site (run-willow.com): the homepage, the Run page and the docs, built by rer build --site.
  site: { entry: 'src/site/pages.tsx', output: 'dist/site', declaration: 'deploy-site.json', config: 'vite.site.config.ts' },
  localOnlyKeys: ['RER_DEV_ORIGIN', 'RER_DEV_IDENTITY'],
- product: model.product.name, input: { names: { email: 'OWNER_EMAIL', name: 'displayName' }, async defaults(root) { const { readFile } = await import('node:fs/promises'); const branding = JSON.parse(await readFile(join(root, 'src/branding.json'), 'utf8')); return { APP_NAME: branding.name, PRIMARY_COLOR: branding.primaryColor }; } },
+ product: model.product.name, input: { names: { email: 'OWNER_EMAIL', name: 'displayName' }, async defaults(root) { const branding = JSON.parse(await readFile(join(root, 'src/branding.json'), 'utf8')); return { APP_NAME: branding.name, PRIMARY_COLOR: branding.primaryColor }; } },
 });

@@ -22,6 +22,13 @@ A person's page shows **Directory** (name, work email, role, department, locatio
 
 A preferred first name keeps the rest of the legal name in directory displays: Olivia Bennett with the preferred name Liv appears as **Liv Bennett**. A preferred name that already contains several words displays as entered. The legal name stays on the record.
 
+HR can add a dated field under **Settings → Custom fields**. Its value can
+be collected on the joiner form and appears on the person's profile for
+permitted readers. To list or search values across people, add the field as
+a column in **Reports → Custom reports**. **Search report rows** searches the
+visible column values, and the CSV and XLSX links download the matching rows.
+Clear the search to see the full report and totals.
+
 **Documents** keeps private files by category. Each upload is a new version, and the category decides who can read it. When a category asks for it, the person presses **I received this document** to acknowledge receipt.
 
 ## Schedule a change

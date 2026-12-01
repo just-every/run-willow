@@ -101,7 +101,7 @@ select:not([multiple],[size]:not([size="1"])) { --select-ink: var(--ink-3); -web
 select:not([multiple],[size]:not([size="1"])):focus-visible { --select-ink: var(--ink); }
 textarea { height: auto; min-height: 96px; padding: 10px 12px; resize: vertical; }
 input:hover, select:hover, textarea:hover { border-color: #c9bccb; }
-input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgb(177 5 79 / .14); }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent); }
 .card textarea { max-width: none; }
 input[type=checkbox] { width: 17px; height: 17px; margin: 2px 0 0; flex: none; accent-color: var(--accent); }
 fieldset { margin: 16px 0; padding: 14px 18px 4px; border: 1px solid var(--line); border-radius: var(--r-input); min-width: 0; }

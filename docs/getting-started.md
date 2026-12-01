@@ -34,7 +34,8 @@ In an existing clone, omit the repository argument to the installer, then
 run `rer install` from the checkout. On a headless computer, supply the owner
 email with `rer setup --owner-email you@example.com --non-interactive` to
 skip the browser launch. If the pinned tools cannot be fetched, the repository
-README has an npm fallback for the exact Node and pnpm versions.
+README has an npm fallback for the exact Node and pnpm versions and a setup
+command for Linux containers that leave exited Worker processes unreaped.
 
 Willow sends no email while it runs locally. Captured mail and the local outbox have been retired. Use the owner’s `RER_OPEN` link or `rer dev --as hr` for the supplied HR persona (or use `payroll`, `it`, `manager` or `employee`). For an invited or active local member outside those personas, use `rer dev --as member@example.com` with that member’s actual mailbox and open its private `RER_OPEN` link. It sends no sign-in email. Connections records notice delivery attempts; it does not show message bodies or delivered links. To inspect actual email delivery or notice content, use a hosted installation with configured outbound mail.
 

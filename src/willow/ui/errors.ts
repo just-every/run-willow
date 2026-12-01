@@ -1,5 +1,6 @@
 // Human-facing recovery guidance. API responses keep their original error codes.
 const ERRORS: Record<string, string> = {
+  report_search_too_long: 'Search report rows with 200 characters or fewer.',
   stale: 'This record changed while you were working. Reload it, review the latest information and try again.',
   payroll_stale: 'The records or file mapping changed after this draft was prepared. Discard this draft, prepare a fresh batch and preview the new file before exporting.',
   payroll_preview_required: 'Preview this payroll file before exporting it. Review the columns and resolve any issues shown.',

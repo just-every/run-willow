@@ -1,5 +1,6 @@
 import { companyPanels } from './company'
 import { selfChangesPanel } from './self-service'
+import { branding } from '../../branding'
 // Home (my tasks, approvals, my leave), the task inbox and a lifecycle case.
 import type { Bindings } from '../../auth.server'
 import { can, canAbout, type Actor } from '../actor'
@@ -23,7 +24,7 @@ export async function homePage(env: Bindings, actor: Actor, url: URL) {
   const [company, tasks, waiting] = await Promise.all([employer(env), myTasks(env, actor), approvals(env, actor)])
   const leave = actor.personId ? await leaveFor(env, actor, actor.personId) : null
   const gettingStarted = can(actor, 'people.manage') && !await one(env, 'SELECT 1 FROM wl_people LIMIT 1')
-  const body = h`<h1>${company?.name ?? 'Willow'}</h1><p class="muted">Signed in as ${actor.name}. Today is ${formatDate(actor.today)} (${company?.timezone}).</p>
+  const body = h`<h1>${company?.name ?? branding.name}</h1>${branding.welcomeText ? h`<p>${branding.welcomeText}</p>` : ''}<p class="muted">Signed in as ${actor.name}. Today is ${formatDate(actor.today)} (${company?.timezone}).</p>
 <div class="grid home-grid">
 ${await companyPanels(env,actor)}
 ${await selfChangesPanel(env,actor)}

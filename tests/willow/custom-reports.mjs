@@ -65,6 +65,23 @@ try{
  assert.equal(initial.result.totals.liability.find(l=>l.currency==='AUD').cents,initial.result.rows.filter(r=>r.measures.currency==='AUD').reduce((n,r)=>n+r.measures.liabilityCents,0))
  assert.equal(row.source,`/app/people/${person}?asOf=${today}`)
  assert.ok(initial.result.notes.includes('Unknown')||initial.result.notes.includes('unknown'))
+ const searchHtml = await h.raw(`/app/reports/custom/${report.id}?q=north-ops`,{cookie:hr})
+ assert.equal(searchHtml.status,200)
+ const matches = await searchHtml.text()
+ assert.ok(matches.includes(row.source))
+ assert.ok(!matches.includes(initial.result.rows.find(r=>r.personId===s.managerb.person).source))
+ const searched = await as(hr,`custom-reports/${report.id}?q=north-ops`)
+ assert.deepEqual(searched.result.rows.map(r=>r.personId),[person])
+ assert.equal(searched.search.totalRows,initial.result.rows.length)
+ assert.deepEqual(searched.result.totals, initial.result.totals)
+ for (const format of ['csv','xlsx']) {
+  const file=await h.raw(`/app/reports/custom/${report.id}.${format}?q=north-ops`,{cookie:hr})
+  assert.equal(file.status,200)
+  const bytes=Buffer.from(await file.arrayBuffer()),text=format==='csv'?bytes.toString():readZip(bytes).get('xl/worksheets/sheet1.xml').toString()
+  assert.ok(text.includes('NORTH-OPS'))
+  assert.ok(!text.includes(names.managerb))
+  assert.ok(!text.includes('Turnover denominator'))
+ }
  // A past-date saved report joins the same dated source records, including typed values and leave ledger.
  const past=await as(hr,'report.save',{definition:{...definition,name:'Past date',asOf:day(-15),to:day(-15)}})
  const pastResult=(await as(hr,`custom-reports/${past.id}`)).result,pastRow=pastResult.rows.find(r=>r.personId===person)
@@ -81,6 +98,8 @@ try{
  const revoked=(await as(s.payroll.cookie,`custom-reports/${report.id}`)).result
  const revokedPage=await h.raw(`/app/reports/custom/${report.id}`,{cookie:s.payroll.cookie});assert.equal(revokedPage.status,200);const revokedHtml=await revokedPage.text();for(const secret of ['REPORT-PRIVATE-PHONE','REPORT-PRIVATE-REVIEW','91234.57'])assert.ok(!revokedHtml.includes(secret),'REPORT-001 page withholds revoked field');assert.ok(revokedHtml.includes('Withheld'))
  assert.ok(revoked.rows.find(r=>r.personId===person).withheld.includes('phone'))
+ assert.deepEqual((await as(s.payroll.cookie,`custom-reports/${report.id}?q=report-private-review`)).result.rows,[],
+  'REPORT-001 search cannot match a field withheld after permission revocation')
  for(const format of ['csv','xlsx']){
   const response=await h.raw(`/app/reports/custom/${report.id}.${format}`,{cookie:s.payroll.cookie});assert.equal(response.status,200)
   const bytes=Buffer.from(await response.arrayBuffer()),text=format==='csv'?bytes.toString():[...readZip(bytes).values()].map(b=>b.toString()).join('')

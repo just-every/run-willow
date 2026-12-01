@@ -5,12 +5,12 @@ import { firstRunResponse } from './base/setup'
 import { fontDocumentResponse } from './base/font-response'
 import { createOperatorAuth, createAuthHandler, createSignInHandler, type AuthConfig } from './modules/operator-auth/index.mjs'
 import { mailOff, operatorMail } from './mail.server.mjs'
-import branding from './branding.json'
+import { branding, brandTheme } from './branding'
 import { identityConfiguration } from './identity.server'
 import { recoverMemberIdentities } from './willow/recover-access'
 
 // The edition's declared theme (public/rer-theme.css), as Base frames link it.
-const theme = { href: '/rer-theme.css', productName: branding.name, accentColor: branding.primaryColor }
+const theme = { href: brandTheme, productName: branding.name, accentColor: branding.primaryColor }
 
 export interface Bindings {
  ASSETS?: Fetcher

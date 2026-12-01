@@ -1,7 +1,7 @@
 import { canCredentialAdmin } from '../actor'
 import { holdsSetting } from '../levels/settings'
 // Page frame and small form helpers. Every value is escaped; pages need no script.
-import branding from '../../branding.json'
+import { branding, brandTheme } from '../../branding'
 import { can, hasScopedGrant, type Actor } from '../actor'
 import { formatInstant } from '../dates'
 import { iconPaths, type IconName } from '../../ui/icon-paths'
@@ -91,7 +91,7 @@ const headers = {
   'content-security-policy': "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
 }
 
-const STYLES = ['/fonts/fonts.css', '/rer-theme.css', '/willow-tokens.css', '/willow.css', '/willow-layouts.css', '/willow-progress.css', '/willow-connections.css','/willow-tooltips.css']
+const STYLES = ['/fonts/fonts.css', brandTheme, '/willow-tokens.css', '/willow.css', '/willow-layouts.css', '/willow-progress.css', '/willow-connections.css','/willow-tooltips.css']
 
 // `wide` lets a page use the whole work area (In progress). Without the nav (first run) the shell is bare.
 export function page(title: string, actor: Actor | null, body: Html, { current = '', url, status = 200, showNav = true, wide = false, signing = false }: { current?: string; url?: URL; status?: number; showNav?: boolean; wide?: boolean; signing?: boolean } = {}): Response {
