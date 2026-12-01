@@ -18,6 +18,7 @@ import { answersFor, missingFields, taskAssignments } from './lifecycle'
 import { renewalsDue } from './record-tables/rows'
 import { CERTIFICATIONS, readsTable, recordTables } from './record-tables/schema'
 import { mayApprove, mayRead, type ResolvedStep } from './change-requests/chain'
+import { approvedChangeDiscrepancies } from './change-requests/verification'
 import { answersTask } from './date-alerts/alerts'
 import { holds } from './retention/holds'
 import { providerRequests } from './retention/providers'
@@ -89,6 +90,10 @@ export async function workSources(env: Bindings, defaultDays: number): Promise<W
   for (const a of await workMembers(env)) decide.set(a.id, await mayApprove(env,a,r,step))
   if (step) add('change-request',r,'Approve employee change request',`/app/changes/${r.id}`,deadline(r.updated_at),a=>mayRead(a,r,steps),a=>!!decide.get(a.id),step.member,`Waiting on step ${r.step+1} of ${steps.length}`,true)
   else add('change-request',r,'Revise returned change request',`/app/changes/${r.id}`,deadline(r.updated_at),a=>a.id===r.requested_by,a=>a.id===r.requested_by,r.requested_by,'Sent back with comments')
+ }
+ for (const r of await approvedChangeDiscrepancies(env,today(zone))) {
+  const reconcile = (a: Actor) => canAbout(a,'people.manage',r.person_id)
+  add('change-verification',r,'Reconcile approved employee change',`/app/changes/${r.id}`,r.effective_from,reconcile,reconcile,null,'Willow terms differ from the approved change')
  }
  for(const r of await all(env,"SELECT id,requested_by,person_id,created_at FROM wl_ai_policy_escalations WHERE status='open'")) add('policy-followup',r,'Contact requester about policy',POLICY_ESCALATION_PATH,deadline(r.created_at),a=>a.id===r.requested_by||reviewsPolicyEscalations(a),reviewsPolicyEscalations,null,'HR contact requested; question and answer are not retained',true)
  for (const r of await all(env,"SELECT id,written_at FROM wl_policy_versions WHERE status='draft'")) add('policy',r,'Review leave policy','/app/settings',deadline(r.written_at),a=>a.owner)

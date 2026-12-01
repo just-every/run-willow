@@ -10,6 +10,8 @@ import { ROLES, ROLE_LABELS } from '../change-requests/chain'
 import { changeRequest, changeRequests } from '../change-requests/view'
 import { area, field, fileField, form, h, hidden, page, select, table, tag, when } from './html'
 
+const VERIFICATION_LABELS = { scheduled: 'Scheduled', verified: 'Verified', needs_hr_attention: 'Needs HR attention' }
+
 async function options(env: Bindings) {
   const named = (rows: { id: string; name: string }[]) => rows.map(r => ({ value: r.id, label: r.name }))
   return {
@@ -53,6 +55,8 @@ export async function changeRequestPage(env: Bindings, actor: Actor, id: string,
 ${table(['Field', 'Now', 'Requested'], r.changes.map(c => [c.field, c.from ?? '—', h`${c.to ?? '—'}${'note' in c && c.note ? h`<p class="muted">${c.note}</p>` : ''}`]))}
 ${r.attachments.length ? h`<h3>Attachments</h3><ul>${r.attachments.map(a => h`<li><a href="/app/changes/${r.id}?attachment=${a.sha256}">${a.filename}</a> (revision ${a.revision})</li>`)}</ul>` : ''}
 ${r.result ? h`<p>${r.result.terms?'Approved terms version recorded':'Approved compensation record saved'}${r.result.case ? h`; <a href="/app/cases/${r.result.case}">mover case started</a>` : ''}.${r.result.terms?' The change is in the payroll handoff queue.':''}</p>` : ''}</section>
+${r.verification ? h`<section class="card"><h2>Willow record verification</h2><p>${tag(VERIFICATION_LABELS[r.verification.status])} · Effective ${formatDate(r.effectiveFrom)}</p>
+${table(['Field', 'Approved value', 'Willow record'], r.verification.fields.map(field => [field.field, field.expected ?? '—', field.observed ?? '—']))}</section>` : ''}
 <section class="card"><h2>Approval chain</h2><ol>${r.steps.map(s => h`<li>${s.label}${s.member ? ` (${s.member})` : ''} · ${tag(s.state)}${s.note ? h`<p class="muted">${s.note}</p>` : ''}</li>`)}</ol>
 ${r.mayDecide ? h`${form('change.decide', `/app/changes/${r.id}`, [hidden('request', r.id), hidden('state', r.state), select('Decision', 'decision', [{ value: 'approve', label: 'Approve' }, { value: 'return', label: 'Send back to the requester' }, { value: 'decline', label: 'Decline' }]), area('Comment (required to send back)', 'comment', '', false)], 'Record decision')}` : ''}</section>
 ${r.mayEdit ? h`<section class="card"><h2>${r.status === 'returned' ? 'Revise and resubmit' : 'Edit request'}</h2><p>Editing restarts the approval chain from its first step.</p>${r.editCompensation ? changeCompensationForm({...r,editCompensation:r.editCompensation},(await options(env)).locations) : form('change.edit', `/app/changes/${r.id}`, [hidden('request', r.id), hidden('state', r.state), requestFields(actor, await options(env), { ...r.fields, employmentType: r.employmentType, effectiveFrom: r.effectiveFrom, reason: r.reason, payIncreasePercent: (r.changes.find(c => c.field === 'Pay') as { percent?: string } | undefined)?.percent })], 'Resubmit', { multipart: true })}</section>` : ''}

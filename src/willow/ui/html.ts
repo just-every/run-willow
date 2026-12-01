@@ -149,9 +149,9 @@ export const table = (headers: string[], rows: unknown[][]) => h`<div class="tab
 
 // One mapping from a tag's words to its chip tone; anything not listed stays quiet.
 const TONES: Record<string, 'done' | 'wait' | 'alert'> = {
-  active: 'done', 'in force': 'done', approved: 'done', 'signed off': 'done', done: 'done', yes: 'done', on: 'done', 'receipt acknowledged': 'done', completed: 'done', acknowledged: 'done', exported: 'done', 'owner (everything)': 'done', 'resolved in a later batch': 'done', start: 'done', change: 'done',
+  active: 'done', 'in force': 'done', approved: 'done', verified: 'done', 'signed off': 'done', done: 'done', yes: 'done', on: 'done', 'receipt acknowledged': 'done', completed: 'done', acknowledged: 'done', exported: 'done', 'owner (everything)': 'done', 'resolved in a later batch': 'done', start: 'done', change: 'done',
   upcoming: 'wait', scheduled: 'wait', draft: 'wait', 'awaiting sign-off': 'wait', pending: 'wait', open: 'wait', proposed: 'wait', 'receipt not yet acknowledged': 'wait', leave: 'wait',
-  overdue: 'alert', unresolved: 'alert', failed: 'alert',
+  overdue: 'alert', unresolved: 'alert', failed: 'alert', 'needs hr attention': 'alert',
 }
 const toneOf = (text: string) => {
   const key = text.toLowerCase().replace(/^yes \(.*\)$/, 'yes')

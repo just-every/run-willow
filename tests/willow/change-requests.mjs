@@ -90,6 +90,8 @@ try {
   await as('hr', 'change.decide', { request: id, state: (await as('hr', `change-requests/${id}`)).state, decision: 'approve' })
   const final = await as('payroll', 'change.decide', { request: id, state: (await as('payroll', `change-requests/${id}`)).state, decision: 'approve' })
   assert.equal(final.status, 'approved')
+  assert.equal((await as('managera', `change-requests/${id}`)).verification.status, 'scheduled')
+  assert.equal((await as('managerb', `change-requests/${id}`)).verification, undefined, 'a routed approver cannot verify withheld job values')
   await as('payroll', 'change.decide', { request: id, state: (await as('payroll', `change-requests/${id}`)).state, decision: 'approve' }, 409)
   const terms = (await api(`people/${s.employee.person}`)).employment[0].terms
   assert.equal(terms.length, before + 1)
@@ -142,4 +144,67 @@ try {
   assert.deepEqual([started.terms.length, started.terms[0].jobTitle, started.terms[0].pay.amountCents], [1, 'Senior specialist', 9098271], 'the new period carries the approved terms')
   assert.equal((await api(`cases/${typeDone.result.case}`)).status, 'open')
   console.log('FLOW-004 change requests: passed')
+
+  // AGENT-001: cross the effective date using the real employer calendar.
+  const west = 'Etc/GMT+12', east = 'Pacific/Kiritimati'
+  const setZone = timezone => api('employer.configure', { name: 'Recovery example', timezone, country: 'AU', currency: 'AUD' })
+  const effectiveFrom = new Intl.DateTimeFormat('en-CA', { timeZone: east }).format(new Date())
+  const destination = (await api('location.create', { name: 'Harbour office', timezone: 'UTC' })).id
+  const corrected = (await api('location.create', { name: 'Hills office', timezone: 'UTC' })).id
+  const jobTitle = 'Transfer lead'
+  await setZone(west)
+  const transfer = await as('managera', 'change.request', { person: s.employee.person, effectiveFrom, reason: 'Office transfer', locationId: destination, jobTitle })
+  const transferDoor = `change-requests/${transfer.id}`, transferPage = `/app/changes/${transfer.id}`
+  const readTransfer = () => as('hr', transferDoor)
+  const pageShows = async status => {
+    const response = await h.raw(transferPage, { cookie: s.hr.cookie })
+    assert.equal(response.status, 200)
+    assert.match(await response.text(), new RegExp(`Willow record verification</h2>.*>${status}</span>`))
+  }
+  const followUp = async who => (await as(who, 'work')).items.find(item => item.path === transferPage && item.kind === 'change-verification')
+  assert.equal((await readTransfer()).verification, undefined)
+  const approval = await as('hr', 'change.decide', { request: transfer.id, state: (await readTransfer()).state, decision: 'approve' })
+  const expectedFields = [
+    { field: 'Job title', expected: jobTitle, observed: jobTitle },
+    { field: 'Location', expected: 'Harbour office', observed: 'Harbour office' },
+  ]
+  assert.deepEqual((await readTransfer()).verification, { status: 'scheduled', fields: expectedFields })
+  await pageShows('Scheduled')
+  assert.equal(await followUp('hr'), undefined)
+
+  await setZone(east)
+  assert.deepEqual((await readTransfer()).verification, { status: 'verified', fields: expectedFields })
+  await pageShows('Verified')
+  assert.equal(await followUp('hr'), undefined)
+  await api('mover.schedule', { period: approval.result.period, effectiveFrom: day(10), locationId: corrected, reason: 'Separate later transfer' })
+  assert.equal((await readTransfer()).verification.status, 'verified', 'a later transfer leaves the approved date intact')
+
+  const replaceTerms = async (terms, locationId) => {
+    await api('terms.cancel', { terms, reason: 'Correct transfer record' })
+    return api('mover.schedule', { period: approval.result.period, effectiveFrom, locationId, jobTitle, reason: 'Correct transfer record' })
+  }
+  const replacement = await replaceTerms(approval.result.terms, corrected)
+  const divergent = await readTransfer()
+  assert.equal(divergent.status, 'approved')
+  assert.deepEqual(divergent.verification, {
+    status: 'needs_hr_attention',
+    fields: [expectedFields[0], { ...expectedFields[1], observed: 'Hills office' }],
+  })
+  await pageShows('Needs HR attention')
+  const work = await followUp('hr')
+  assert.equal(work?.dueDate, effectiveFrom)
+  assert.equal(work?.coverage, 'assigned')
+  assert.ok(work?.candidates.some(candidate => candidate.id === s.hr.member))
+  const tasks = await h.raw('/app/tasks', { cookie: s.hr.cookie })
+  assert.equal(tasks.status, 200)
+  assert.ok((await tasks.text()).includes(`href="${transferPage}">Reconcile approved employee change</a>`))
+  assert.equal(await followUp('managera'), undefined)
+  await as('employee', transferDoor, undefined, 404)
+  const restored = await replaceTerms(replacement.terms, destination)
+  assert.deepEqual((await readTransfer()).verification, { status: 'verified', fields: expectedFields })
+  assert.equal(await followUp('hr'), undefined)
+  await api('terms.cancel', { terms: restored.terms, reason: 'Reverse the last correction' })
+  assert.equal((await followUp('hr'))?.source, work.source, 'a renewed discrepancy reopens the same HR work')
+  await setZone('UTC')
+  console.log('AGENT-001 approved Willow record verification: passed')
 } finally { await h.close() }

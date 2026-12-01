@@ -15,6 +15,7 @@ import { formatPay } from '../money'
 import { displayName } from '../people'
 import { chainTemplates, chains, mayApprove, mayRead, stepLabel, type ResolvedStep } from './chain'
 import { ownChangeStatus, LABELS, COLUMNS } from './status'
+import { verifyApprovedChange } from './verification'
 import { followsOwnChanges } from '../levels/follow'
 import type { Attachment, Base, Plan } from './requests'
 
@@ -64,6 +65,14 @@ export async function changeRequest(env: Bindings, actor: Actor, id: string) {
   }
   const plan = json<Plan>(row.plan_json, {} as Plan), base = json<Base>(row.base_json, {} as Base), steps = json<ResolvedStep[]>(row.steps_json, [])
   const terms = (await one(env, 'SELECT * FROM wl_terms WHERE id = ?', base.termId))!
+  const checked = row.status === 'approved' ? await verifyApprovedChange(env, id, actor.today) : null
+  // A status covering withheld fields would disclose whether those values match.
+  const verification = checked && checked.fields.every(({ field }) => readsJobHistoryField(actor, row.person_id, field))
+    ? { status: checked.status, fields: await Promise.all(checked.fields.map(async ({ field, expected, observed }) => {
+      const [label, table] = LABELS[field]
+      return { field: label, expected: await name(env, table, expected), observed: await name(env, table, observed) }
+    })) }
+    : undefined
   const changes = []
   for (const [key, value] of Object.entries(plan.fields)) {
     const [label, table] = LABELS[key]
@@ -91,7 +100,7 @@ export async function changeRequest(env: Bindings, actor: Actor, id: string) {
   const editCompensation = requester && typedEditable ? plan.compensationRecord ? { kind: 'record' as const, values: plan.compensationRecord } : plan.compensationDefinition ? { kind: 'definition' as const, values: plan.compensationDefinition } : salaryOnly ? { kind: 'pay' as const, values: { pay: plan.pay!, effectiveFrom: plan.effectiveFrom } } : undefined : undefined
   return {
     statusOnly:false as const, id: row.id, person: { id: row.person_id, name: displayName(row) }, type: row.request_type, status: row.status, revision: row.revision, state: row.state,
-    requestedBy: { id: row.requested_by, name: members.get(row.requested_by) }, effectiveFrom: plan.effectiveFrom, reason: typed && !typedReadable || salaryOnly && plan.pay!.mode === 'amount' && !pays ? 'Withheld' : plan.reason, changes, editCompensation,
+    requestedBy: { id: row.requested_by, name: members.get(row.requested_by) }, effectiveFrom: plan.effectiveFrom, reason: typed && !typedReadable || salaryOnly && plan.pay!.mode === 'amount' && !pays ? 'Withheld' : plan.reason, changes, verification, editCompensation,
     fields: actor.id === row.requested_by ? plan.fields : undefined, employmentType: actor.id === row.requested_by ? plan.employmentType ?? null : undefined,
     steps: steps.map((step, index) => ({ position: index + 1, role: step.role, level: step.level ?? null, approvalKey: step.approvalKey ?? null, label: stepLabel(step), member: step.member ? members.get(step.member) ?? null : null, note: step.note,
       state: row.status === 'approved' || index < row.step ? 'approved' : row.status === 'pending' && index === row.step ? 'waiting' : row.status === 'declined' && index === row.step ? 'declined' : row.status === 'returned' && index === row.step ? 'returned' : 'not reached' })),
