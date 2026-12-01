@@ -6771,7 +6771,7 @@
       "executable": false
     },
     "tests/willow/restore-access.mjs": {
-      "sha256": "7bb032731a2b3970d107ba04b7457b8f7d8c1f6d9bc40f7a4c17ad38b29ad857",
+      "sha256": "06704544614ebb342903bf3ab84e52ce67eb295ea011257ade08ba880bb6a0bc",
       "executable": false
     },
     "tests/willow/restore-archive-fixture.mjs": {

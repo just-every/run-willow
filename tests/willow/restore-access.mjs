@@ -375,7 +375,7 @@ try {
   assert.deepEqual(await after(texasReport, cookies.hr), filedBefore)
   assert.deepEqual(await after(pendingTexasReport, cookies.hr), pendingBefore)
   assert.ok((await after('work', cookies.hr)).items.some(item => item.source === `texas-new-hire:${pending.period}`))
-  await after(texasReport, cookies.managera, undefined, 404)
+  await after(texasReport, await destination.signIn('managera@example.com'), undefined, 404)
   assert.equal((await after(`payroll/${payroll.id}`, newOwner)).status, 'draft')
   for (const notice of noticeHistory) assert.deepEqual(paused.history.find(row => row.id === notice.id), notice)
   if (process.env.WILLOW_RESTORE_BROWSER === '1') {
