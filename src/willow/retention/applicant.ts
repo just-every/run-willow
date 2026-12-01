@@ -39,6 +39,8 @@ export async function planApplicant(env: Bindings, actor: Actor, applicationId: 
     { id: 'application_closures', table: 'wl_hiring_closures', label: 'Application closure decisions', ms: 't.closed_at', from: `wl_hiring_closures t WHERE t.application_id IN (${list})` },
     { id: 'applications', table: 'wl_hiring_applications', label: 'Applications', ms: 't.created_at', from: `wl_hiring_applications t WHERE t.id IN (${list})` },
     { id: 'resumes', table: 'wl_hiring_resumes', label: 'Resume versions', ms: 't.uploaded_at', blob: 't.size', from: `wl_hiring_resumes t WHERE t.application_id IN (${list})` },
+    { id: 'hiring_private_versions', table: 'wl_hiring_private_versions', label: 'Candidate notes and pay expectation versions', ms: 't.recorded_at', from: `wl_hiring_private_versions t WHERE t.application_id IN (${list})` },
+    { id: 'hiring_private_reviewers', table: 'wl_hiring_private_reviewers', label: 'Private candidate details sharing', ms: 't.granted_at', from: `wl_hiring_private_reviewers t WHERE t.application_id IN (${list})` },
     { id: 'scorecards', table: 'wl_hiring_scorecards', label: 'Interviewer scorecards', ms: 't.created_at', from: `wl_hiring_scorecards t WHERE t.application_id IN (${list})` },
     { id: 'events', table: 'wl_hiring_events', label: 'Stage timeline', ms: 't.at', from: `wl_hiring_events t WHERE t.application_id IN (${list})` },
   ].map(store => ({ ...store, item: { disposition: 'erased' as Item['disposition'], class: (store.id === 'applicant_eeo' ? 'eeo' : 'personnel') as Item['class'], rule: CLASSES[store.id === 'applicant_eeo' ? 'eeo' : 'personnel'].citation, expiry: null, hold: null } }))
@@ -56,7 +58,7 @@ export async function planApplicant(env: Bindings, actor: Actor, applicationId: 
     const recordClass = store.item.class!
     const recordExpiry = recordClass === 'eeo' ? classExpiry('eeo',{hire:recordDay,end:recordDay,record:recordDay},contractor) : expiry
     const recordHold = activeHolds.find(hold=>hold.scope_kind==='employer' || hold.scope_kind==='record_class' && hold.scope_ref===recordClass || hold.scope_kind==='person' && linked.some(row=>row.id===hold.scope_ref))?.id ?? null
-    const disposition: Item['disposition'] = recordHold ? 'held' : recordExpiry > actor.today ? 'retained' : 'erased'
+    const disposition: Item['disposition'] = recordHold ? 'held' : store.id !== 'hiring_private_reviewers' && recordExpiry > actor.today ? 'retained' : 'erased'
     Object.assign(store.item, { disposition, expiry:recordExpiry, hold:recordHold })
     return { id: store.id, table: store.table, label: store.label, disposition, class: recordClass, rule: CLASSES[recordClass].citation, expiry:recordExpiry, hold:recordHold, rows, blobs: store.blob ? rows : 0, bytes }
   })

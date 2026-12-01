@@ -35,7 +35,7 @@ try {
   const owner=await h.signIn(h.vars.OWNER_EMAIL)
   await h.raw('/setup',{cookie:owner,form:new URLSearchParams({confirm:'yes'})})
   const {api,join,staff:s,templates}=await fixture(h,owner,{names:process.env.WILLOW_AI_ONLY==='1'?{employee:'Elena Patel',managera:'Jules Chen',managerb:'Ari Morgan',hr:'Nora Brooks',payroll:'Mina Costa',ended:'Sam Reed',invited:'Theo Park'}:{}})
-  await check('HIRING-003 scoped manual stages, interviewer scorecards and human decisions', async () => {
+  await check('HIRING-003 scoped manual stages, interviewer evidence and private candidate details', async () => {
     const as = (cookie,path,body,status) => h.api(path,cookie,body,status)
     const hr = (path,body,status) => as(s.hr.cookie,path,body,status)
     const jobInput = {name:'Platform hiring',stages:['New','Screen','Interview','Offer','Hired','Rejected'],members:[s.managera.member,s.payroll.member]}
@@ -121,6 +121,53 @@ try {
     assert.equal(scored.stage,moved.stage,'Recording scorecards never advances or rejects a candidate')
     assert.equal((await view(bob.id)).stage,'Interview','Unrelated candidates never move automatically')
     assert.deepEqual((await opening(job.id,s.hr.cookie)).candidates.map(c=>c.id).sort(),[alice.id,bob.id].sort())
+
+    const details = {
+      application:alice.id, openingRevision:job.revision, version:0,
+      notes:'HIRING-PRIVATE-Initial HR notes', payExpectations:'HIRING-PRIVATE-USD 110,000 per year',
+    }
+    const detailPath = `/app/hiring/applications/${alice.id}`
+    const detailPage = async (cookie,status=200) => {
+      const response = await h.raw(detailPath,{cookie})
+      assert.equal(response.status,status)
+      return await response.text()
+    }
+    const hrDetails = async () => (await view(alice.id,s.hr.cookie)).privateDetails
+    const assertWithheld = async cookie => {
+      assert.ok(!Object.hasOwn(await view(alice.id,cookie),'privateDetails'))
+      assert.doesNotMatch(await detailPage(cookie),/HIRING-PRIVATE-(Initial HR notes|Corrected HR notes|USD )/)
+    }
+    await hr('hiring.private',details)
+    assert.equal((await hrDetails()).versions[0].notes,details.notes)
+    await assertWithheld(s.managera.cookie)
+    await assertWithheld(s.payroll.cookie)
+    await as(s.managera.cookie,'hiring.private',{...details,version:1,reviewers:[s.managera.member]},403)
+    await hr('hiring.private',{...details,version:1,reviewers:[s.managerb.member]},400)
+    const corrected = {...details,version:1,notes:'HIRING-PRIVATE-Corrected HR notes',payExpectations:'HIRING-PRIVATE-USD 120,000 per year'}
+    const competingSaves = await Promise.all([
+      {...corrected,reviewers:[s.managera.member]},
+      {...corrected,reviewers:[s.payroll.member]},
+    ].map(body=>h.raw('/api/willow/hiring.private',{cookie:s.hr.cookie,body})))
+    assert.deepEqual(competingSaves.map(r=>r.status).sort(),[200,409])
+    const selected = competingSaves[0].status===200 ? s.managera : s.payroll
+    const unselected = selected===s.managera ? s.payroll : s.managera
+    const visible = (await view(alice.id,selected.cookie)).privateDetails
+    assert.deepEqual(visible.versions.map(v=>[v.version,v.notes,v.payExpectations]),[[2,corrected.notes,corrected.payExpectations]])
+    assert.ok(!Object.hasOwn(visible,'reviewers'))
+    const sharedPage = await detailPage(selected.cookie)
+    assert.ok(sharedPage.includes(corrected.notes) && sharedPage.includes(corrected.payExpectations))
+    assert.ok(!sharedPage.includes(details.notes))
+    await assertWithheld(unselected.cookie)
+    await view(alice.id,s.managerb.cookie,404)
+    assert.ok(!(await detailPage(s.managerb.cookie,404)).includes(corrected.payExpectations))
+    assert.ok(!Object.hasOwn(await view(repeat.id,s.managerb.cookie),'privateDetails'))
+    assert.ok(!Object.hasOwn(await view(bob.id,selected.cookie),'privateDetails'))
+    assert.ok(!JSON.stringify(await opening(job.id,selected.cookie)).includes(corrected.notes))
+    assert.deepEqual((await hrDetails()).versions.map(v=>v.notes),[corrected.notes,details.notes])
+    await hr('hiring.private',{...corrected,version:2,reviewers:[]})
+    await assertWithheld(selected.cookie)
+    await hr('hiring.private',{...corrected,version:3,reviewers:[s.managera.member,s.payroll.member]})
+
     const audit = await api('audit')
     for(const entry of audit.filter(e=>e.action.startsWith('hiring.'))) assert.ok(!JSON.stringify(entry).includes('HIRING-PRIVATE'),'The global audit retains actions/IDs without candidate values')
     assert.equal(audit.filter(e=>e.action==='hiring.candidate.move' && e.subject===alice.id).length,1)
@@ -130,6 +177,7 @@ try {
     const removed = await hr('hiring.team',{opening:job.id,revision:job.revision,members:[s.payroll.member]})
     await hr('hiring.team',{opening:job.id,revision:job.revision,members:[s.managera.member]},409)
     await view(alice.id,s.managera.cookie,404);await opening(job.id,s.managera.cookie,404)
+    assert.equal((await view(alice.id,s.payroll.cookie)).privateDetails.versions[0].notes,corrected.notes,'Retained team members keep their grants')
     await download(s.managera.cookie,resumePath,404);await uploadResume(2,'After removal',s.managera.cookie,404)
     assert.deepEqual(await as(s.managera.cookie,'hiring'),[])
     await as(s.managera.cookie,'hiring.move',{application:alice.id,revision:2,stage:'Rejected'},404)
@@ -142,6 +190,8 @@ try {
     await api('member.permissions',{member:s.hr.member,permissions:['people.manage','people.private','documents.private','leave.manage']})
     s.hr.cookie = await h.signIn('hr@example.com')
     await hr('hiring.team',{opening:job.id,revision:removed.revision,members:[s.managera.member,s.payroll.member]})
+    await assertWithheld(s.managera.cookie)
+    await hr('hiring.private',{...corrected,version:4,reviewers:[s.managera.member]},409)
     await as(s.managera.cookie,'hiring.move',{application:alice.id,revision:2,stage:'Rejected'})
     const final = await view()
     assert.equal(final.stage,'Rejected');assert.equal(final.timeline.at(-1).actor,s.managera.member)

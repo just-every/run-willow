@@ -13,7 +13,7 @@ import { builtinReports,runBuiltinReport } from './reporting/builtins'
 import { insist } from './core'
 import { packets, packetRecord } from './preboarding'
 import { applicantRecord, applicantRecordsList } from './eeo-applicants'
-import { hiringOpenings, hiringOpening, hiringApplication } from './hiring'
+import { hiringOpenings, hiringOpening, hiringApplicationDetail } from './hiring'
 import { selfWriteModes } from './levels/personal'
 import { levels } from './levels/store'
 import { levelReview } from './levels/actions'
@@ -84,7 +84,7 @@ export const views: Record<string, View> = {
   settingLocations:(env,actor)=>settingAreaData(env,actor,'locations'),settingSchedules:(env,actor)=>settingAreaData(env,actor,'schedules'),settingCategories:(env,actor)=>settingAreaData(env,actor,'document-categories'),settingPayroll:(env,actor)=>settingAreaData(env,actor,'payroll-connections'),settingSecurity:(env,actor)=>settingAreaData(env,actor,'sign-in'),settingRetention:(env,actor)=>settingAreaData(env,actor,'retention'),
   preboarding: packets, eeoPreboarding: (env,actor,_request,id)=>packetRecord(env,actor,id),
   eeoApplicants: applicantRecordsList, eeoApplicant: (env,actor,_request,id)=>applicantRecord(env,actor,id),
-  hiring: hiringOpenings, hiringOpening: (env,actor,_request,id)=>hiringOpening(env,actor,id), hiringApplication: (env,actor,_request,id)=>hiringApplication(env,actor,id),
+  hiring: hiringOpenings, hiringOpening: (env,actor,_request,id)=>hiringOpening(env,actor,id), hiringApplication: (env,actor,_request,id)=>hiringApplicationDetail(env,actor,id),
   training: trainingHome,
   performance: performanceHome, performanceCycle: (env,actor,_request,id)=>performanceDetail(env,actor,id), goals: goalHome,
   surveyPlan: (env,actor,_request,id)=>ownSurveyPlan(env,actor,id),

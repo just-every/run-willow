@@ -98,6 +98,8 @@ export const STORES: Store[] = [
   s('review_withholdings', 'wl_review_withholdings', 'Review withholdings', cls('personnel'), 't.summary_id IN (SELECT id FROM wl_review_summaries WHERE person_id = ?1)', { ms: 't.created_at' }),
   s('applications', 'wl_hiring_applications', 'Applications under the person\'s work email', cls('personnel'), `t.id IN ${APPS}`, { ms: 't.created_at' }),
   s('resumes', 'wl_hiring_resumes', 'Resume versions', cls('personnel'), `t.application_id IN ${APPS}`, { ms: 't.uploaded_at', blob: 't.size' }),
+  s('hiring_private_versions', 'wl_hiring_private_versions', 'Candidate notes and pay expectation versions', cls('personnel'), `t.application_id IN ${APPS}`, { ms: 't.recorded_at' }),
+  s('hiring_private_reviewers', 'wl_hiring_private_reviewers', 'Private candidate details sharing', 'erase', `t.application_id IN ${APPS}`, { ms: 't.granted_at' }),
   s('scorecards', 'wl_hiring_scorecards', 'Interviewer scorecards about the applicant', cls('personnel'), `t.application_id IN ${APPS}`, { ms: 't.created_at' }),
   s('doc_acks', 'wl_acknowledgements', 'Document receipts', cls('personnel'), 't.person_id = ?1', { ms: 't.at' }),
   s('protected_cases', 'wl_protected_cases', 'Protected-leave cases', cls('protected_leave'), 't.person_id = ?1', { ms: 't.created_at' }),

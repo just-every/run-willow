@@ -1,7 +1,7 @@
 // HIRING-003: native forms reuse the existing guarded manual pipeline actions.
 import type { Bindings } from '../../auth.server'
 import { can, employerZone, type Actor } from '../actor'
-import { hiringOpenings, hiringOpening, hiringApplication, hiringResume } from '../hiring'
+import { hiringOpenings, hiringOpening, hiringApplicationDetail, hiringResume } from '../hiring'
 import { members } from '../members'
 import { h, page, form, field, hidden, select, area, checks, table, when, tag, fileField } from './html'
 const root = '/app/hiring'
@@ -33,14 +33,30 @@ export async function hiringOpeningPage(env: Bindings, actor: Actor, request: Re
 
 export async function hiringApplicationPage(env: Bindings, actor: Actor, url: URL, id: string) {
  if (url.searchParams.has('resume')) return hiringResume(env, actor, id, url.searchParams.get('resume')!)
- const candidate = await hiringApplication(env, actor, id)
+ const candidate = await hiringApplicationDetail(env, actor, id)
  const zone = await employerZone(env)
  const opening = await hiringOpening(env, actor, candidate.opening_id)
  const here = `${root}/applications/${id}`
  const closed = candidate.closure
+ const details = candidate.privateDetails
+ const latest = details?.versions[0]
+ const reviewers = details?.reviewers
  const own = candidate.scorecards.filter(s => s.author === actor.id).sort((a,b) => Number(b.version)-Number(a.version))[0]
  return page(candidate.name, actor, h`<p class="back"><a href="${root}/openings/${opening.id}">← ${opening.name}</a></p><h1>${candidate.name}</h1>
  <dl><dt>Contact email</dt><dd>${candidate.contact_email}</dd><dt>Source</dt><dd>${candidate.source}</dd><dt>Stage</dt><dd>${tag(candidate.stage)}</dd></dl>
+ ${details ? h`<section class="card"><h2>Private candidate details</h2>
+ ${reviewers ? h`<p>HR can see all versions. Selected hiring-team members can see the current version. Clear all selections to make these details HR-only.</p>
+ ${form('hiring.private',here,[hidden('application',id),hidden('version',latest?.version??0),hidden('openingRevision',details.openingRevision),
+ area('Candidate notes','notes',latest?.notes??'',false),
+ field('Pay expectations','payExpectations',{value:latest?.payExpectations??'',required:false,hint:'Include the currency and pay period if known.'}),
+ reviewers.length ? checks('Share with', 'reviewers', reviewers.map(r=>({value:r.id,label:r.name})), reviewers.filter(r=>r.selected).map(r=>r.id)) : ''],
+ 'Save private details')}
+ ${latest ? h`<p>Current version ${latest.version} · ${when(latest.recordedAt,zone)}</p>` : ''}
+ ${details.versions.slice(1).map(v=>h`<details><summary>Version ${v.version} · ${when(v.recordedAt,zone)}</summary>
+ <dl><dt>Candidate notes</dt><dd><pre>${v.notes || '—'}</pre></dd><dt>Pay expectations</dt><dd>${v.payExpectations || '—'}</dd></dl></details>`)}`
+ : latest ? h`<dl><dt>Candidate notes</dt><dd><pre>${latest.notes || '—'}</pre></dd>
+ <dt>Pay expectations</dt><dd>${latest.payExpectations || '—'}</dd></dl>` : ''}
+ </section>` : ''}
  <section class="card"><h2>Resumes</h2><p>Only HR and this opening’s current team can open these files. Uploading a correction keeps earlier versions.</p>
  ${candidate.resumes.length ? table(['Version','File','Size','Uploaded'], candidate.resumes.map(r=>[r.version,h`<a href="${here}?resume=${r.id}">${r.filename}</a>`,`${r.size} bytes`,when(r.uploaded_at,zone)])) : h`<p>No resume has been uploaded.</p>`}
  ${form('hiring.resume',here,[hidden('application',id),hidden('version',candidate.resumes[0]?.version??0),fileField('Resume file','file',{required:true})], 'Upload resume', {multipart:true})}<p class="hint">Up to 10 MB. Files download as attachments.</p></section>
