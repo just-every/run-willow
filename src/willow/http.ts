@@ -80,7 +80,13 @@ import { importErrorPage } from './ui/movein-error'
 import { directoryPage, personPage } from './ui/people'
 import { accessPage, customFieldsPage, employerPage, settingsPage } from './ui/settings'
 import { auditPage, batchPage, payrollPage, proposalPage, proposalsPage, reportsPage } from './ui/work'
-import { PAGE_DOORS, INVITATION_DOORS, PUBLIC_API_DOORS, match } from './doors'
+import { PAGE_DOORS, INVITATION_DOORS, PUBLIC_API_DOORS, CAREERS_DOORS, match } from './doors'
+import { careersPage, careersOpeningPage, careersReceiptPage } from './ui/careers'
+import { applyForOpening } from './hiring'
+import { AuthStore } from '../modules/operator-auth/accounts/store.mjs'
+import { hashToken } from '../modules/operator-auth/crypto.mjs'
+import { readInput } from '../modules/operator-auth/input.mjs'
+import { rejectedResponse } from '../base/rejected-response'
 import { route } from './views'
 import { connectionsPage } from './ui/connections'
 import { progressPage } from './ui/progress'
@@ -104,6 +110,8 @@ function failure(error: unknown): { code: string; status: number; detail?: unkno
 export async function willowResponse(request: Request, original: Bindings): Promise<Response | null> {
   const env = runtimeBindings(original)
   const url = new URL(request.url)
+  const career = match(CAREERS_DOORS, url.pathname)
+  if (career) return careersResponse(env, request, career)
   if(url.pathname==='/api/willow/oauth/token')return oauthTokenResponse(env,request)
   const api = url.pathname.startsWith('/api/willow/')
   if (!request.headers.has('authorization')) {
@@ -147,6 +155,43 @@ export async function willowResponse(request: Request, original: Bindings): Prom
     const back = h`<p><a href="/app">${text('Back to Willow')}</a></p>`
     if (status === 404) return page(text('Not found'), actor, h`<h1>${text('Not found')}</h1><p>${text('There is nothing here you can open.')}</p>${back}`, { status, locale })
     return page(text('Something went wrong'), actor, h`<h1>${text('That did not work')}</h1><p>${describeError(code, null, locale)}</p>${back}`, { status, locale })
+  }
+}
+
+async function careersResponse(env: Bindings, request: Request, door: { name: string; id: string }) {
+  const opening = door.name === 'careersOpening'
+  if (request.method === 'GET' || request.method === 'HEAD') {
+    if (opening) return careersOpeningPage(env, door.id)
+    return door.name === 'careersReceipt' ? careersReceiptPage(env) : careersPage(env)
+  }
+  if (!opening || request.method !== 'POST') {
+    return new Response(null, { status: 405, headers: { allow: opening ? 'GET, HEAD, POST' : 'GET, HEAD' } })
+  }
+  if (new URL(request.url).origin !== env.AUTH_ORIGIN || request.headers.get('origin') !== env.AUTH_ORIGIN) {
+    return rejectedResponse(request, new Response('Forbidden', { status: 403 }))
+  }
+  let fields: Record<string, unknown> | undefined
+  try {
+    if (request.headers.get('content-type')?.split(';')[0] !== 'application/x-www-form-urlencoded') {
+      throw new WillowError('unsupported_content_type', 415)
+    }
+    // Share Base's bounded reader and installation-local, keyed rate counters.
+    const ip = request.headers.get('CF-Connecting-IP') || 'unavailable'
+    const key = await hashToken(env.SESSION_SECRET, 'careers-rate', ip)
+    const at = Date.now(), window = 60_000
+    const [attempts] = await new AuthStore(env.DB).limits([key], at, window)
+    if (attempts > 30) {
+      const retryAfter = String(Math.ceil((window - at % window) / 1000))
+      return rejectedResponse(request, new Response('Too many applications. Please try again in a minute.', {
+        status: 429, headers: { 'retry-after': retryAfter, 'cache-control': 'no-store' },
+      }))
+    }
+    fields = await readInput(request)
+    await applyForOpening(env, door.id, Input.of(fields))
+    return new Response(null, { status: 303, headers: { location: '/careers/application-received', 'cache-control': 'no-store' } })
+  } catch (error) {
+    const { code, status } = failure(error)
+    return rejectedResponse(request, await careersOpeningPage(env, door.id, { code, status, fields }))
   }
 }
 

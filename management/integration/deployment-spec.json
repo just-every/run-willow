@@ -694,6 +694,18 @@
       "name": "core-0113_member_locale.sql",
       "sha256": "6e8ae00d79fa2c08b856812e2a65c758f7dcc28cceddeb02620d7378585e926e",
       "sql": "ALTER TABLE wl_members ADD COLUMN locale TEXT NOT NULL DEFAULT 'en-US'\n  CHECK (locale IN ('en-US', 'es-US'));\n"
+    },
+    {
+      "binding": "DB",
+      "name": "core-0114_careers.sql",
+      "sha256": "85f0366d40c3755af99089da04ae2acc398c68ef74f0b2f9a80717fac8ab9dd1",
+      "sql": "ALTER TABLE wl_hiring_openings ADD COLUMN posting_status TEXT NOT NULL DEFAULT 'draft'\n  CHECK (posting_status IN ('draft', 'approved', 'published', 'closed'));\nALTER TABLE wl_hiring_openings ADD COLUMN posting_description TEXT;\nALTER TABLE wl_hiring_openings ADD COLUMN posting_location TEXT;\nALTER TABLE wl_hiring_openings ADD COLUMN posting_pay_min INTEGER CHECK (posting_pay_min > 0);\nALTER TABLE wl_hiring_openings ADD COLUMN posting_pay_max INTEGER CHECK (posting_pay_max >= posting_pay_min);\nALTER TABLE wl_hiring_openings ADD COLUMN posting_pay_period TEXT CHECK (posting_pay_period IN ('hour', 'year'));\nCREATE INDEX wl_careers_postings ON wl_hiring_openings(posting_status, name);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "core-0115_careers_applications.sql",
+      "sha256": "e4ad2f632401b369b6271e21c92d157aabb86b6513081b40dd1619f46e51e790",
+      "sql": "-- One receipt per submission, scoped to an opening. The random form key is\n-- never stored in plaintext and an email address is never a deduplication key.\nALTER TABLE wl_hiring_applications ADD COLUMN careers_request_hash TEXT;\nCREATE UNIQUE INDEX wl_careers_request ON wl_hiring_applications(opening_id, careers_request_hash)\n  WHERE careers_request_hash IS NOT NULL;\n\n-- Public submissions have no Willow member. Preserve all existing event\n-- identities, sequence numbers and erasure-aware immutability.\nCREATE TABLE wl_hiring_events_with_applicants (\n seq INTEGER PRIMARY KEY AUTOINCREMENT, application_id TEXT NOT NULL REFERENCES wl_hiring_applications(id),\n actor TEXT REFERENCES wl_members(id), kind TEXT NOT NULL,\n from_stage TEXT, to_stage TEXT NOT NULL, at INTEGER NOT NULL, agent_label TEXT,\n CHECK (actor IS NOT NULL OR kind='created')\n);\nINSERT INTO wl_hiring_events_with_applicants(seq,application_id,actor,kind,from_stage,to_stage,at,agent_label)\n SELECT seq,application_id,actor,kind,from_stage,to_stage,at,agent_label FROM wl_hiring_events;\nDROP TABLE wl_hiring_events;\nALTER TABLE wl_hiring_events_with_applicants RENAME TO wl_hiring_events;\nCREATE TRIGGER wl_hiring_events_no_delete BEFORE DELETE ON wl_hiring_events\n WHEN NOT EXISTS (SELECT 1 FROM wl_erasure_window) BEGIN SELECT RAISE(ABORT,'willow_immutable'); END;\nCREATE TRIGGER wl_hiring_events_no_update BEFORE UPDATE ON wl_hiring_events\n WHEN NOT EXISTS (SELECT 1 FROM wl_erasure_window) BEGIN SELECT RAISE(ABORT,'willow_immutable'); END;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

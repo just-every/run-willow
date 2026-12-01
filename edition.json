@@ -122,7 +122,9 @@
           "migrations/core/0110_preboarding_contacts.sql",
           "migrations/core/0111_preboarding_link_authority.sql",
           "migrations/core/0112_time_clock.sql",
-          "migrations/core/0113_member_locale.sql"
+          "migrations/core/0113_member_locale.sql",
+          "migrations/core/0114_careers.sql",
+          "migrations/core/0115_careers_applications.sql"
         ]
       }
     },

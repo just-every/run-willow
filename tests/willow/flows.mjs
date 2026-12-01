@@ -16,7 +16,7 @@ const queued = await queuedEntrypoint(import.meta.url, 'test:flows'); if (queued
 import assert from 'node:assert/strict'
 import { publishTemplate } from './publish-template.mjs'
 import { createHash } from 'node:crypto'
-import { API_DOORS, PAGE_DOORS } from '../../src/willow/doors.ts'
+import { API_DOORS, CAREERS_DOORS, PAGE_DOORS } from '../../src/willow/doors.ts'
 import { balancesCsv, contractPdf, documentsZip, employeesCsv, pdf } from './fixtures.mjs'
 import { genericColumns } from './phase2-fixtures.mjs'
 import { file, harness } from './harness.mjs'
@@ -473,6 +473,9 @@ try {
     const eeoOpening = await h.api('hiring.opening', cookie.owner, { name: 'Scoped application review', stages: ['New', 'Hired', 'Rejected'], members: [ids.miaMember] })
     const eeoApplication = await h.api('hiring.candidate', cookie.owner, { opening: eeoOpening.id, name: 'Access Applicant', contactEmail: 'scope-applicant@example.com', source: 'Direct application' })
     await h.api('hiring.close', cookie.owner, { application: eeoApplication.id, revision: eeoApplication.revision, openingRevision: eeoOpening.revision, outcome: 'rejected' })
+    const approved = await h.api('hiring.posting.approve', cookie.owner, { opening: eeoOpening.id, revision: eeoOpening.revision,
+      description: 'Help customers with service requests.', location: 'Portland, OR', payMin: 25, payMax: 30, payPeriod: 'hour' })
+    await h.api('hiring.posting.publish', cookie.owner, { opening: eeoOpening.id, revision: approved.revision })
     const selectedReport=await h.api('report.save',cookie.owner,{definition:{name:'synthetic-willow-9701 limited report',columns:['name','jobTitle','phone','payAmount'],asOf:'today',status:'all'}})
     const ptoDraft = await h.api('policy.write', cookie.hana, { policy: ids.annual, summary: 'Review access fixture', accrualWeeks: '5' })
     const ptoReview = await h.api('policy.preview', cookie.hana, { version: ptoDraft.id, through: addDays(today, 1) })
@@ -486,10 +489,19 @@ try {
       if (name === 'access') return memberIds.flatMap(member => [ids.sam, ids.lee].map(person => `/app/access?member=${member}&person=${person}`))
       if (name === 'document') return versions.flatMap(id => [`/app/files/document/${id}`, `/app/files/document/${id}?download=1`])
       if (!base.includes('([\\w-]+)')) return [base]
+      if (name === 'careersOpening') return [base.replace('([\\w-]+)', eeoOpening.id)]
       return (values[name] ?? []).map(id => base.replace('([\\w-]+)', id))
     }
-    const urls = [...API_DOORS.flatMap(([pattern, name]) => fill(pattern, name).map(path => `/api/willow/${path}`)), ...PAGE_DOORS.flatMap(([pattern, name]) => fill(pattern, name))]
-    for (const [pattern, name] of [...API_DOORS, ...PAGE_DOORS]) assert.ok(fill(pattern, name).length > 0, `door ${name} is crawled`)
+    const publicCareersUrls = CAREERS_DOORS.flatMap(([pattern, name]) => fill(pattern, name))
+    const urls = [...API_DOORS.flatMap(([pattern, name]) => fill(pattern, name).map(path => `/api/willow/${path}`)),
+      ...PAGE_DOORS.flatMap(([pattern, name]) => fill(pattern, name)), ...publicCareersUrls]
+    for (const [pattern, name] of [...API_DOORS, ...PAGE_DOORS, ...CAREERS_DOORS]) assert.ok(fill(pattern, name).length > 0, `door ${name} is crawled`)
+    for (const url of publicCareersUrls) {
+      const response = await h.raw(url)
+      assert.equal(response.status, 200, url)
+      const body = await response.text()
+      for (const value of [...Object.values(SECRET), 'Access Applicant', 'scope-applicant@example.com']) assert.ok(!body.includes(value), `Signed-out careers leaked a private value through ${url}`)
+    }
     const forbidden = {
       mia: ['phone', 'salary', 'salaryCents', 'reason', 'endReason', 'docTitle', 'docBytes'],
       ivan: ['phone', 'salary', 'salaryCents', 'reason', 'endReason', 'docTitle', 'docBytes'],

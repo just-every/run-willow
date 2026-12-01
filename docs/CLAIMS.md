@@ -53,7 +53,7 @@ Generated from CONTRACT.md. Acceptance and delivery scope remain in that source.
 | API-002 | Documented employee and roster API | done |
 | API-003 | Signed, replay-protected outbound webhooks | partial |
 | HIRING-001 | Accepted-hire handoffs from Greenhouse, Lever, Workable and JazzHR | missing |
-| HIRING-002 | Job openings, careers page and job-board posting | missing |
+| HIRING-002 | Job openings, careers page and job-board posting | partial |
 | HIRING-003 | Candidate pipeline, hiring-team review and candidate email | partial |
 | HIRING-004 | Offer approval and hire into preboarding without re-keying | partial |
 | HIRING-005 | Background checks on the offer stage through Checkr | missing |

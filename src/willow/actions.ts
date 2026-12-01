@@ -25,7 +25,7 @@ import { proposeDocument } from './document-write'
 import { editOtherPersonal } from './levels/other-personal'
 import { createPacket, decideContacts, savePacketType, withdrawPacket } from './preboarding'
 import { inviteApplicant, revokeApplicantInvitation, closeApplication } from './eeo-applicants'
-import { createHiringOpening, setHiringTeam, addHiringCandidate, moveHiringCandidate, scoreHiringCandidate, addHiringResume } from './hiring'
+import { createHiringOpening, setHiringTeam, addHiringCandidate, moveHiringCandidate, scoreHiringCandidate, addHiringResume, changePosting } from './hiring'
 import { previewLevel, applyLevel } from './levels/actions'
 import { createReviewCycle, assignReview, respondReview, closeReviewCycle } from './performance/cycles'
 import { calibrateReview, releaseReview, withholdReview, acknowledgeReview, appealReview } from './performance/releases'
@@ -94,6 +94,7 @@ export const actions: Record<string, Handler> = {
   'preboarding.packetType': savePacketType, 'preboarding.contacts.decide': decideContacts,
   'hiring.selfId.invite': inviteApplicant, 'hiring.selfId.withdraw': revokeApplicantInvitation, 'hiring.close': closeApplication,
   'hiring.opening': createHiringOpening, 'hiring.team': setHiringTeam, 'hiring.candidate': addHiringCandidate, 'hiring.move': moveHiringCandidate, 'hiring.scorecard': scoreHiringCandidate, 'hiring.resume': addHiringResume,
+  'hiring.posting.approve': changePosting('approved'), 'hiring.posting.publish': changePosting('published'), 'hiring.posting.close': changePosting('closed'),
   'level.preview': previewLevel, 'level.apply': applyLevel,
   'survey.create': createSurvey, 'survey.close': closeSurvey, 'survey.respond': respondSurvey,
   'survey.plan': createActionPlan, 'survey.plan.complete': completeActionPlan, 'survey.comment.hide': hideSurveyComment,

@@ -238,6 +238,19 @@ try {
   const token = await server.outstanding('employee@example.com')
   assert.equal((await request(origin, `/auth/confirm?token=${encodeURIComponent(token)}`)).status, 200, 'source token is outstanding and valid')
   const before = await api(`people/${s.employee.person}`, owner)
+  const opening = await api('hiring.opening', owner, { name: 'Recovery support', stages: ['New', 'Interview'], members: [s.managera.member] })
+  const posting = { opening: opening.id, location: 'Oakland, CA', description: 'Help customers recover their records.', payMin: 31, payMax: 37, payPeriod: 'hour' }
+  const approved = await api('hiring.posting.approve', owner, { ...posting, revision: opening.revision })
+  const published = await api('hiring.posting.publish', owner, { opening: opening.id, revision: approved.revision })
+  const careersPath = `/careers/${opening.id}`
+  const applicationForm = new URLSearchParams({ name: 'Recovery applicant', contactEmail: 'careers-recovery@example.test', submission: randomUUID() })
+  assert.equal((await server.raw(careersPath, { form: applicationForm })).status, 303)
+  const hiringPath = `hiring/openings/${opening.id}`
+  const openingBefore = await api(hiringPath, owner)
+  assert.equal(openingBefore.candidates.length, 1)
+  const applicationId = openingBefore.candidates[0].id
+  const applicationPath = `hiring/applications/${applicationId}`
+  const applicationBefore = await api(applicationPath, owner)
   await server.close(); server = null
   await command(source, ['export', '--output', 'exports/access.rer'])
   const data = await readFile(join(source, 'exports/access.rer')), records = []
@@ -259,6 +272,9 @@ try {
   const exportedSheet = timesheetRow(items, approvedSheet)
   assert.equal(exportedSheet.person_id, hourly.person)
   assert.equal(exportedSheet.approved_by, s.managera.member)
+  const archivedApplication = items.find(item => item.table === 'wl_hiring_applications' && item.row.id === applicationId)?.row
+  assert.equal(archivedApplication?.careers_request_hash, createHash('sha256').update(applicationForm.get('submission')).digest('hex'))
+  assert.ok(!data.includes(Buffer.from(applicationForm.get('submission'))), 'Only the hash of the form submission ID is archived')
   assert.ok(!items.some(item => ['wl_api_credentials', 'wl_api_credential_limits','wl_oauth_tokens','wl_oauth_codes','wl_oauth_refresh','wl_webhooks','wl_webhook_deliveries'].includes(item.table)), 'Credential custody and limits have no archived rows')
   for (const table of ['wl_eeo_answers', 'wl_eeo_recorded', 'wl_contractor_status']) assert.ok(items.some(item => item.table === table), `EEO-001: ${table} is in the owner archive`)
   // ROLE-001: portable authority is the exact union of direct and assigned grants.
@@ -349,6 +365,15 @@ try {
   await after(sheetPath, sourceHourly, undefined, 401)
   const restoredHourly = await destination.signIn('archive-hourly@example.com')
   assert.deepEqual(await after(sheetPath, restoredHourly), approvedSheet, 'Approved punches, breaks and total survive the CLI restore')
+  assert.deepEqual(await after(hiringPath, newOwner), openingBefore, 'Archive preserves every public posting field and pipeline entry')
+  assert.deepEqual(await after(applicationPath, newOwner), applicationBefore, 'Archive preserves applicant attribution and timeline')
+  const restoredPosting = await destination.raw(careersPath)
+  assert.equal(restoredPosting.status, 200)
+  assert.match(await restoredPosting.text(), /\$31–\$37 USD per hour/)
+  assert.equal((await destination.raw(careersPath, { form: applicationForm })).status, 303)
+  assert.equal((await after(hiringPath, newOwner)).candidates.length, 1, 'Retry still creates no duplicate after restore')
+  await after('hiring.posting.close', newOwner, { opening: opening.id, revision: published.revision })
+  assert.equal((await destination.raw(careersPath)).status, 404)
   await signingRestoreProof(destination,newOwner,htmlEmployee,signingState)
   assert.deepEqual(await after('signature-templates',newOwner),signatureDefinitions,'Native template versions, exact digests, placements and historical approvals survive the actual CLI restore')
   await after('signature-templates',owner,undefined,401)
@@ -475,6 +500,8 @@ try {
   assert.deepEqual(restoredSheet, exportedSheet, 'Re-export preserves every stored timesheet field')
   server = await harness({persistTo:join(source,'.wrangler/state'),port:sourcePort,bindings:modelBindings,provider:provider('source')})
   const unchangedOwner = await server.signIn('owner@example.com')
+  assert.equal((await server.raw(careersPath)).status, 200, 'Closing on the restored installation leaves the source posting live')
+  assert.deepEqual(await api(hiringPath, unchangedOwner), openingBefore)
   assert.equal((await api('policy-escalations',unchangedOwner)).find(row=>row.id===policyFollowup.id).status,'open','Restored HR contact completion leaves the source request unchanged')
   console.log('DATA-001 restore pause: PASS; source unchanged, old enabled archive normalized and reported, typed custom metadata/value history and retirement preserved, preserved work/history, no replay, owner reauthorization')
   console.log('restore-access: PASS; ordinary identities, roles, private/pay/document/leave boundaries and HR invitation work')
