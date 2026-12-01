@@ -121,9 +121,9 @@ export function form(action: string, returnTo: string, fields: unknown, submit: 
 let sequence = 0
 const uid = (name: string) => `f-${name}-${(sequence = (sequence + 1) % 1_000_000)}`
 
-export function field(label: string, name: string, { type = 'text', value = '', required = true, hint = '' }: { type?: string; value?: unknown; required?: boolean; hint?: string } = {}) {
+export function field(label: string, name: string, { type = 'text', value = '', required = true, hint = '', autocomplete }: { type?: string; value?: unknown; required?: boolean; hint?: string; autocomplete?: string } = {}) {
   const id = uid(name)
-  return h`<div class="field"><label for="${id}">${label}</label>${hint ? h`<p class="hint" id="${id}-hint">${hint}</p>` : ''}<input id="${id}" type="${type}" name="${name}" value="${value}"${required ? raw(' required') : ''}${hint ? raw(` aria-describedby="${esc(id)}-hint"`) : ''}></div>`
+  return h`<div class="field"><label for="${id}">${label}</label>${hint ? h`<p class="hint" id="${id}-hint">${hint}</p>` : ''}<input id="${id}" type="${type}" name="${name}" value="${value}"${autocomplete ? h` autocomplete="${autocomplete}"` : ''}${required ? raw(' required') : ''}${hint ? raw(` aria-describedby="${esc(id)}-hint"`) : ''}></div>`
 }
 
 export function area(label: string, name: string, value = '', required = true) {

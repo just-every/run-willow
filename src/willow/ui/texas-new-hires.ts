@@ -8,6 +8,7 @@ import { field, form, h, hidden, page, select, table, tag, when } from './html'
 
 const title = 'Texas new-hire reporting'
 const officialForm = 'https://www.texasattorneygeneral.gov/sites/default/files/files/child-support/forms/Tx_employer_new_hire_rpt_0523.pdf'
+const localField = { autocomplete: 'off', required: false }
 
 export async function texasNewHiresPage(env: Bindings, actor: Actor, url: URL) {
   const reports = await texasNewHires(env, actor)
@@ -32,14 +33,14 @@ export async function texasNewHirePage(env: Bindings, actor: Actor, id: string, 
         <p class="print-instructions">Complete the blank fields, then use your browser’s Print command. Entries stay on this page. Use the <a href="${TEXAS_REPORTING_GUIDE}">Texas reporting instructions</a> to file online or use the <a href="${officialForm}">official paper form</a>.</p>
         <section><h2>Employer</h2>
           <p><strong>Legal entity</strong> ${report.legalEntity.name}</p>
-          ${field('Federal employer identification number (FEIN)', 'fein')}
-          ${field('Mailing address for income withholding orders, including city, state and ZIP', 'employerAddress')}
+          ${field('Federal employer identification number (FEIN)', 'fein', localField)}
+          ${field('Mailing address for income withholding orders, including city, state and ZIP', 'employerAddress', localField)}
         </section>
         <section><h2>Employee</h2>
           <p><strong>Legal name</strong> ${report.employeeName}</p>
           <p><strong>First day of paid work</strong> ${formatDate(report.startDate)}</p>
-          ${field('Social Security number (SSN)', 'ssn')}
-          ${field('Home address, including city, state and ZIP', 'employeeAddress')}
+          ${field('Social Security number (SSN)', 'ssn', localField)}
+          ${field('Home address, including city, state and ZIP', 'employeeAddress', localField)}
         </section>
         <p><strong>Filing due</strong> ${formatDate(report.dueDate)}</p>
       </article>

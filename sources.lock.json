@@ -6119,7 +6119,7 @@
       "executable": false
     },
     "src/willow/ui/html.ts": {
-      "sha256": "80f2f73d6a3311a4c8470091535136195c55c6d8fc9bf748ed4c77f108612c72",
+      "sha256": "07daa50c07dc51882edc64d34f5678b05c8c985a83f751577ac9465e0257d46c",
       "executable": false
     },
     "src/willow/ui/job-fields.ts": {
@@ -6263,7 +6263,7 @@
       "executable": false
     },
     "src/willow/ui/settings.ts": {
-      "sha256": "e8aa6ca731897f276ce71e26a9bca002d5b73d6201673d5880e3358a81797288",
+      "sha256": "b377a0f936a132550410415a0bd3c920b20aaf53d24e9bb81dadebb69979b7d3",
       "executable": false
     },
     "src/willow/ui/signature-templates.ts": {
@@ -6283,7 +6283,7 @@
       "executable": false
     },
     "src/willow/ui/texas-new-hires.ts": {
-      "sha256": "e32aa57baaa14a4067be48e378d02dc083b5af992db70e1c4afd0f158c597e86",
+      "sha256": "1ae935cb277aecd4b30852704d25ce29345ea5ea794d66f31fc3efb079b04ee2",
       "executable": false
     },
     "src/willow/ui/training.ts": {
