@@ -117,7 +117,8 @@ async function archiveCustomFields(api, owner, person) {
 
 try {
   await clone(source); const sourcePort = await setup(source)
-  server = await harness({persistTo:join(source,'.wrangler/state'),port:sourcePort,hostname:'localhost',bindings:modelBindings,provider:provider('source')})
+  const sourceRuntime = {persistTo:join(source,'.wrangler/state'),port:sourcePort,hostname:'localhost',bindings:modelBindings,provider:provider('source')}
+  server = await harness(sourceRuntime)
   origin=server.origin
   const owner = await server.signIn('owner@example.com')
   await confirm(origin, owner)
@@ -230,7 +231,7 @@ try {
   assert.equal(importSettings.length, 1, 'DATA-001: owner enabled Business imports through the public setting')
   assert.equal(importSettings[0].row.enabled, 0, 'DATA-001: export pauses Business import authority')
   assert.ok(items.some(item => item.table === 'ik_door_revoked_keys' && item.row.kid === 'restore-revoked-key'), 'DATA-001: permanent key revocation is portable')
-  server = await harness({persistTo:join(source,'.wrangler/state'),port:sourcePort,hostname:'localhost',bindings:modelBindings,provider:provider('source')})
+  server = await harness(sourceRuntime)
   const sourceOwner = await server.signIn('owner@example.com')
   assert.equal((await api('setting-areas/sign-in', sourceOwner)).privilegedPasskeysRequired, true)
   const sourceConnections = await api('connections', sourceOwner)
@@ -406,7 +407,7 @@ try {
   assert.equal(resumed.model.selected, 'restore-proof-model')
   for (const notice of noticeHistory) assert.deepEqual(resumed.history.find(row => row.id === notice.id), notice, 'old deliveries never replay')
   await destination.close(); destination = null
-  server = await harness({persistTo:join(source,'.wrangler/state'),port:sourcePort,bindings:modelBindings,provider:provider('source')})
+  server = await harness(sourceRuntime)
   const unchangedOwner = await server.signIn('owner@example.com')
   assert.equal((await api('policy-escalations',unchangedOwner)).find(row=>row.id===policyFollowup.id).status,'open','Restored HR contact completion leaves the source request unchanged')
   console.log('DATA-001 restore pause: PASS; source unchanged, old enabled archive normalized and reported, typed custom metadata/value history and retirement preserved, preserved work/history, no replay, owner reauthorization')
