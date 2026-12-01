@@ -186,6 +186,12 @@ try {
   assert.deepEqual(sourceImportSettings.revokedKids, ['restore-revoked-key'])
   const pending = await f.join('restorequeue', { startDate: day(10) })
   const pendingCase = await api(`cases/${pending.case}`, owner)
+  const leaverTemplate = await publishTemplate(server, owner, { kind: 'leaver', name: 'Scheduled departure', taskTitle: ['End Willow access'], taskAssignee: ['hr'], taskDueDays: ['0'], taskAction: ['end_access'] })
+  const leaver = await api('leaver.start', owner, { period: s.employee.period, endDate: day(2), reason: 'Scheduled departure', template: leaverTemplate.id })
+  const leaverPath = `cases/${leaver.case}`
+  const cutoffTask = (await api(leaverPath, owner)).tasks[0].id
+  const preview = await api('task.access.preview', owner, { task: cutoffTask, time: '16:00' })
+  const cutoff = (await api('task.access.schedule', owner, { review: preview.id })).accessCutoff
   await api('webhook.run',owner,{})
   const webhookLog=await fetch(origin+'/api/willow/v1/webhooks/'+webhook.data.id+'/deliveries',{headers:{authorization:'Bearer '+webhookKey.token}})
   assert.ok((await webhookLog.json()).deliveries.length>0,'Archive source holds an active hook and delivery custody')
@@ -209,6 +215,10 @@ try {
   for(const table of ['wl_sign_templates','wl_sign_template_approvals']) assert.ok(header.tables.some(t=>t.name===table),'Native signature definitions and approval history enter the owner archive')
   assert.ok(!header.tables.some(t => /^oa_/.test(t.name)), 'auth credentials, sessions and tokens excluded')
   const items = records.filter(r => r.kind === 'part').flatMap(r => r.items)
+  const archivedCutoff = items.find(item => item.table === 'wl_case_tasks' && item.row.id === cutoffTask).row
+  assert.equal(archivedCutoff.access_cutoff_at, cutoff.at)
+  assert.equal(archivedCutoff.access_cutoff_zone, cutoff.zone)
+  assert.equal(archivedCutoff.access_cutoff_armed, 0, 'Export keeps the reviewed cutoff while pausing execution')
   assert.ok(!items.some(item => ['wl_api_credentials', 'wl_api_credential_limits','wl_oauth_tokens','wl_oauth_codes','wl_oauth_refresh','wl_webhooks','wl_webhook_deliveries'].includes(item.table)), 'Credential custody and limits have no archived rows')
   for (const table of ['wl_eeo_answers', 'wl_eeo_recorded', 'wl_contractor_status']) assert.ok(items.some(item => item.table === table), `EEO-001: ${table} is in the owner archive`)
   // ROLE-001: portable authority is the exact union of direct and assigned grants.
@@ -228,6 +238,7 @@ try {
   server = await harness({persistTo:join(source,'.wrangler/state'),port:sourcePort,bindings:modelBindings,provider:provider('source')})
   const sourceOwner = await server.signIn('owner@example.com')
   const sourceConnections = await api('connections', sourceOwner)
+  assert.equal((await api(leaverPath, sourceOwner)).tasks[0].accessCutoff.paused, false, 'Export leaves the source cutoff armed')
   assert.equal((await api('ai-controls',sourceOwner)).settings.enabled,1,'Export leaves source assistant consent enabled')
   assert.equal((await api(`ai-workflows/${workflow.id}`,sourceOwner)).approvals[0].approvals.length,1,'Export leaves source signoffs unchanged')
   assert.equal(sourceConnections.notices, true)
@@ -260,6 +271,7 @@ try {
     { table: 'wl_ai_settings', column: 'policies', value: 0, rows: 1 },
     { table: 'wl_ai_settings', column: 'provider_retention', value: 'unapproved', rows: 1 },
     { table: 'wl_ai_settings', column: 'workflows', value: 0, rows: 1 },
+    { table: 'wl_case_tasks', column: 'access_cutoff_armed', value: 0, rows: 1 },
     { table: 'wl_connections', column: 'model', value: null, rows: 1 },
     { table: 'wl_connections', column: 'notices', value: 0, rows: 1 },
     { table: 'wl_connections', column: 'oidc', value: 0, rows: 1 },
@@ -268,7 +280,7 @@ try {
   assert.equal(report.contentHash, legacyRecords.at(-1).contentHash, 'DATA-001: original content integrity is preserved')
   assert.deepEqual(await readFile(join(target, 'exports/enabled.rer')), oldArchive, 'DATA-001: original backup bytes untouched')
   const targetPort = await setup(target)
-  destination = await harness({persistTo:join(target,'.wrangler/state'),port:targetPort,bindings:modelBindings,provider:provider('restored')})
+  destination = await harness({persistTo:join(target,'.wrangler/state'),port:targetPort,bindings:modelBindings,provider:provider('restored'),scheduled:true})
   restored=destination.origin
   // First restored-member request uses the actual HTML form, before any JSON
   // magic-link request could recreate identities as a side effect.
@@ -383,6 +395,19 @@ try {
   assert.ok(!(await after('signature-requests',newOwner)).some(r=>r.cohort===signingState.cohort&&r.person===newcomer.person),'Restore cannot resume the prior future-joiner policy')
   assert.equal(restoredNotices, 0, 'business work stays quiet until owner reauthorization')
   assert.equal((await after('connections', newOwner)).history.length, noticeHistory.length)
+  const tick = async at => {
+    const response = await destination.raw(`/cdn-cgi/local/scheduled?time=${at}&cron=${encodeURIComponent('*/15 * * * *')}&format=json`)
+    assert.equal(response.status, 200, await response.text())
+  }
+  await tick(cutoff.at)
+  await after('me', cookies.employee)
+  const pausedTask = (await after(leaverPath, cookies.hr)).tasks[0]
+  assert.equal(pausedTask.status, 'open')
+  assert.deepEqual(pausedTask.accessCutoff, { ...cutoff, needsReview: false, paused: true })
+  const reviewed = await after('task.access.preview', cookies.hr, { task: cutoffTask, time: '16:30' })
+  await after('task.access.schedule', cookies.hr, { review: reviewed.id })
+  await tick(reviewed.detail.at)
+  await after('me', cookies.employee, undefined, 401)
   await after('connections.notices', newOwner, { enabled: true })
   await after('connections.model', newOwner, { model: 'restore-proof-model' })
   await after('import.settings', newOwner, { enabled: true })

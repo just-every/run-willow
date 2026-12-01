@@ -13,7 +13,7 @@ import { answersFor, taskAssignments } from './tasks'
 
 export async function taskEndAccessStatements(env: Bindings, actor: Actor, task: Row, caseRow: Row): Promise<D1PreparedStatement[]> {
   insist(task.action === 'end_access' && task.status === 'open' && !task.superseded_at && caseRow.status === 'open', 'task_not_open', 409)
-  insist(!task.access_cutoff_at, 'cutoff_already_scheduled', 409)
+  insist(!task.access_cutoff_armed, 'cutoff_already_scheduled', 409)
   const snapshot = (await one(env, 'SELECT COALESCE(MAX(seq),0) AS seq FROM wl_audit'))!.seq
   const member = await one(env, `SELECT m.*,o.id AS operator_id,o.role,o.version FROM wl_members m
     LEFT JOIN wl_agent_people b ON b.member_id=m.id
@@ -27,7 +27,7 @@ export async function taskEndAccessStatements(env: Bindings, actor: Actor, task:
     guard(env, 'access_changed', `EXISTS(SELECT 1 FROM wl_members m LEFT JOIN wl_agent_people b ON b.member_id=m.id
       JOIN oa_operators o ON o.id=b.operator_id OR (b.operator_id IS NULL AND lower(o.email)=m.email)
       WHERE o.id=? AND m.id=? AND m.status='active' AND o.status='active' AND o.version=? AND o.role=?)`, member.operator_id, actor.id, member.version, member.role),
-    guard(env, 'stale', "EXISTS(SELECT 1 FROM wl_case_tasks t JOIN wl_cases c ON c.id=t.case_id WHERE t.id=? AND t.action='end_access' AND t.status='open' AND t.superseded_at IS NULL AND t.access_cutoff_at IS NULL AND c.id=? AND c.revision=? AND c.status='open')", task.id, caseRow.id, caseRow.revision),
+    guard(env, 'stale', "EXISTS(SELECT 1 FROM wl_case_tasks t JOIN wl_cases c ON c.id=t.case_id WHERE t.id=? AND t.action='end_access' AND t.status='open' AND t.superseded_at IS NULL AND t.access_cutoff_armed=0 AND c.id=? AND c.revision=? AND c.status='open')", task.id, caseRow.id, caseRow.revision),
   ]
   if (actor.sessionId) statements.push(guard(env, 'access_changed', "EXISTS(SELECT 1 FROM oa_sessions WHERE id=? AND operator_id=? AND operator_version=? AND revoked_at IS NULL AND expires_at>?)", actor.sessionId, member.operator_id, member.version, now()))
   return [...statements, ...await endPersonAccessStatements(env, caseRow.person_id, now())]
@@ -125,7 +125,7 @@ export async function scheduleAccessCutoff(env: Bindings, actor: Actor, input: I
     workflowAuthorityGuard(env, actor),
     ...reviewGuards(env, actor, review),
     cutoffRevisionGuard(env, caseRow),
-    stmt(env, 'UPDATE wl_case_tasks SET access_cutoff_at=?, access_cutoff_zone=? WHERE id=?', at, zone, task.id),
+    stmt(env, 'UPDATE wl_case_tasks SET access_cutoff_at=?, access_cutoff_zone=?, access_cutoff_armed=1 WHERE id=?', at, zone, task.id),
     stmt(env, 'UPDATE wl_cases SET revision=? WHERE id=?', newId(), caseRow.id),
   ], { actor: actor.id, action: 'task.access.schedule', subject: task.id, detail: { case: caseRow.id, review: review.id, at, zone } })
   return { id: task.id, case: caseRow.id, accessCutoff: { at, zone } }
@@ -139,7 +139,7 @@ export async function cancelAccessCutoff(env: Bindings, actor: Actor, input: Inp
     workflowAuthorityGuard(env, actor),
     cutoffRevisionGuard(env, caseRow),
     guard(env, 'stale', "EXISTS(SELECT 1 FROM wl_case_tasks WHERE id=? AND status='open' AND superseded_at IS NULL AND access_cutoff_at=?)", task.id, task.access_cutoff_at),
-    stmt(env, 'UPDATE wl_case_tasks SET access_cutoff_at=NULL, access_cutoff_zone=NULL WHERE id=?', task.id),
+    stmt(env, 'UPDATE wl_case_tasks SET access_cutoff_at=NULL, access_cutoff_zone=NULL, access_cutoff_armed=0 WHERE id=?', task.id),
     stmt(env, 'UPDATE wl_cases SET revision=? WHERE id=?', newId(), caseRow.id),
   ], { actor: actor.id, action: 'task.access.cancel', subject: task.id, detail: { case: caseRow.id, at: task.access_cutoff_at, zone: task.access_cutoff_zone } })
   return { id: task.id, case: caseRow.id }
@@ -147,19 +147,20 @@ export async function cancelAccessCutoff(env: Bindings, actor: Actor, input: Inp
 
 export async function runAccessCutoffs(env: Bindings, instant: number) {
   const date = today(await employerZone(env), Math.max(instant, now()))
-  const due = await all(env, `SELECT t.*, c.person_id, c.revision AS case_revision FROM wl_case_tasks t JOIN wl_cases c ON c.id=t.case_id
-    WHERE t.status='open' AND t.superseded_at IS NULL AND t.access_cutoff_at<=? AND c.status='open' AND ${departureMatches}
+  const due = await all(env, `SELECT t.*, c.person_id FROM wl_case_tasks t JOIN wl_cases c ON c.id=t.case_id
+    WHERE t.status='open' AND t.superseded_at IS NULL AND t.access_cutoff_armed=1 AND t.access_cutoff_at<=? AND c.status='open' AND ${departureMatches}
     ORDER BY t.access_cutoff_at, t.id`, instant, date)
   for (const task of due) {
     try {
       await commit(env, [
         guard(env, 'stale', `EXISTS(SELECT 1 FROM wl_case_tasks t JOIN wl_cases c ON c.id=t.case_id
-          WHERE t.id=? AND t.access_cutoff_at=? AND t.action='end_access' AND t.status='open' AND t.superseded_at IS NULL
-          AND t.system IS NULL AND t.evidence_required=0 AND c.kind='leaver' AND c.status='open' AND c.revision=?
-          AND ${departureMatches})`, task.id, task.access_cutoff_at, task.case_revision, date),
+          WHERE t.id=? AND t.access_cutoff_armed=1 AND t.access_cutoff_at=? AND t.access_cutoff_zone=?
+          AND t.action='end_access' AND t.status='open' AND t.superseded_at IS NULL
+          AND t.system IS NULL AND t.evidence_required=0 AND c.kind='leaver' AND c.status='open'
+          AND ${departureMatches})`, task.id, task.access_cutoff_at, task.access_cutoff_zone, date),
         guard(env, 'stale', "NOT EXISTS(SELECT 1 FROM wl_case_tasks d JOIN json_each(?) j ON d.id=j.value WHERE d.status<>'done' AND d.superseded_at IS NULL)", task.dependencies),
         ...await endPersonAccessStatements(env, task.person_id, instant),
-        stmt(env, "UPDATE wl_case_tasks SET status='done', failure=NULL, completed_by='scheduler', completed_at=? WHERE id=?", instant, task.id),
+        stmt(env, "UPDATE wl_case_tasks SET status='done', failure=NULL, completed_by='scheduler', completed_at=?, access_cutoff_armed=0 WHERE id=?", instant, task.id),
         stmt(env, 'UPDATE wl_cases SET revision=? WHERE id=?', newId(), task.case_id),
       ], { actor: 'scheduler', action: 'task.access.cutoff', subject: task.id, detail: { case: task.case_id, at: task.access_cutoff_at, zone: task.access_cutoff_zone } })
     } catch (error) {

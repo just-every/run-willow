@@ -670,6 +670,12 @@
       "name": "core-0109_scheduled_access_cutoff.sql",
       "sha256": "ecd38ba54fec025610f96fe260249d3aec7ba8126e8c9df2dbdfb0655d56f7c2",
       "sql": "ALTER TABLE wl_case_tasks ADD COLUMN access_cutoff_at INTEGER;\nALTER TABLE wl_case_tasks ADD COLUMN access_cutoff_zone TEXT;\n\nCREATE INDEX wl_case_tasks_access_cutoff ON wl_case_tasks(access_cutoff_at)\n  WHERE status = 'open' AND superseded_at IS NULL AND access_cutoff_at IS NOT NULL;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "core-0110_access_cutoff_arming.sql",
+      "sha256": "fd76bebd19b86622cd70558b9a6ff64490e769fd90404a403c142f6d4df0b650",
+      "sql": "ALTER TABLE wl_case_tasks ADD COLUMN access_cutoff_armed INTEGER NOT NULL DEFAULT 0 CHECK (access_cutoff_armed IN (0, 1));\n\n-- Preserve pending cutoffs on an in-place upgrade. Archive transfers pause them.\nUPDATE wl_case_tasks SET access_cutoff_armed = 1\n  WHERE status = 'open' AND superseded_at IS NULL AND access_cutoff_at IS NOT NULL;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

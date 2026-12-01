@@ -259,8 +259,9 @@ export async function caseDetail(env: Bindings, actor: Actor, id: string) {
       id: task.id, assetRow: task.record_row_id, title: task.title, assignee: task.assignee, dueDate: task.due_date, evidenceRequired: !!task.evidence_required,
       system: task.system, action: task.action, status: task.status, evidence: evidenceVisible.get(task.id) ? task.evidence : null,
       completedAt: task.completed_at, mine: answersFor(actor, task, caseRow), failure: task.failure, blockedBy: await blockedBy(env, task),
-      accessCutoff: task.access_cutoff_at ? {
+      accessCutoff: task.access_cutoff_at && (task.status === 'open' || task.completed_by === 'scheduler') ? {
         at: task.access_cutoff_at as number, zone: task.access_cutoff_zone as string, needsReview: task.id === scheduledTask?.id && cutoffNeedsReview,
+        paused: task.status === 'open' && !task.access_cutoff_armed,
       } : null,
       canScheduleCutoff: !!cutoffZone && canScheduleCutoff(task, caseRow) && (!scheduledTask || scheduledTask.id === task.id),
     }))),

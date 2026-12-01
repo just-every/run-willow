@@ -10,6 +10,7 @@ export async function enabledArchive(records) {
       if (item.table === 'wl_connections') return { ...item, row: { ...item.row, notices: 1, oidc: 1, model: 'restore-proof-model' } }
       if (item.table === 'wl_ai_settings') return { ...item, row: { ...item.row, enabled: 1, policies: 1, workflows: 1, provider_retention: 'standard', consent_version: 'synthetic-willow-16804' } }
       if (item.table === 'ik_door_settings') return { ...item, row: { ...item.row, enabled: 1 } }
+      if (item.table === 'wl_case_tasks' && item.row.access_cutoff_at && item.row.status === 'open') return { ...item, row: { ...item.row, access_cutoff_armed: 1 } }
       return item
     }))))
   const rows = parts.flatMap(part => part.items).filter(item => item.kind === 'row')

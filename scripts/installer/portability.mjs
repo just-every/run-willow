@@ -9,6 +9,7 @@ const pauseConnections = (table, row) => {
  if (table === 'wl_sign_reviews') return {...row,used_at:row.used_at??Date.now()};
  if (table === 'wl_sign_requests' && ['sent','viewed'].includes(row.state)) return {...row,state:'voided',closure_reason:'restored',revision:row.revision+1};
  if (table === 'wl_sign_cohorts') return {...row,future_joiners:0,notify:0,stopped_at:row.stopped_at??Date.now()};
+ if (table === 'wl_case_tasks' && row.access_cutoff_armed === 1) return { ...row, access_cutoff_armed: 0 };
  if (table === 'wl_okta_reviews') return { ...row, status: row.status === 'verified' ? 'verified' : 'closed' };
  if (table === 'wl_okta_settings') return { ...row, enabled: 0 };
  if (table === 'wl_ai_settings') return { ...row, enabled: 0, policies: 0, workflows: 0, provider_retention: 'unapproved', consent_version: '' };
@@ -35,6 +36,7 @@ export default {
   agent_door_agents:{revoked:[1]},
   wl_sign_cohorts: { future_joiners:[0],notify:[0] },
   wl_sign_requests: { state:['signed','declined','expired','voided','withdrawn'] },
+  wl_case_tasks: { access_cutoff_armed: [0] },
   wl_okta_settings: { enabled: [0] },
   wl_okta_reviews: { status: ['verified','closed'] },
   wl_ai_settings: { enabled: [0], policies: [0], workflows: [0], provider_retention: ['unapproved'], consent_version: [''] },
@@ -54,6 +56,7 @@ export function willowPortability() {
   async import(context) {
    const result = await transfer.import(context);
    context.store.report('Owner reauthorization required for notices, OIDC, model connections, policy answers, workflow assistance, Okta account work and Business imports. Review provider handling and consent in Connections, relink identity and enable Business imports in Import settings when ready. Privileged workflow steps need fresh signoffs. Unsigned signature requests and cohort enrollment remain stopped; reissue requires fresh review and consent.');
+   context.store.report('Restored Willow sign-in cutoffs are paused. The scheduled time is retained in the leaver case for HR to review before scheduling again.');
    return { ...result, ownerReauthorizationRequired: [...ownerReauthorizationRequired] };
   },
  };
