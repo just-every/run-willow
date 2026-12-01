@@ -238,12 +238,16 @@ export async function prepareMoveIn(env: Bindings, input: Input, namespace: Impo
 
   // What already exists in Willow: native people (duplicate conflicts), earlier imports, settings to map onto.
   const existingPeople = await all(env, 'SELECT id, legal_name, work_email, employee_number, origin FROM wl_people')
-  const existingUnits = async (kind: 'department' | 'location') => new Map(
-    (await all(env, `SELECT id, name, origin FROM wl_${kind}s ORDER BY origin, id`))
-      .filter(row => row.origin === 'native' || row.id !== targetIds[kind](row.name))
-      .map(row => [row.name.toLowerCase(), row.id]),
+  type UnitKind = 'department' | 'location'
+  const loadUnits = async (kind: UnitKind) => new Map(
+    (await all<{ id: string; name: string; origin: string }>(env, `SELECT id, name, origin FROM wl_${kind}s ORDER BY origin, id`))
+      .map(row => [row.name.toLowerCase(), row]),
   )
-  const nativeDepartments = await existingUnits('department'), nativeLocations = await existingUnits('location')
+  const units = { department: await loadUnits('department'), location: await loadUnits('location') }
+  const unavailableUnit = (kind: UnitKind, name: string) => {
+    const unit = units[kind].get(name.toLowerCase())
+    return unit && unit.id !== targetIds[kind](name) ? unit : null
+  }
   const policies = await all(env, "SELECT p.id, p.name, (SELECT v.id FROM wl_policy_versions v WHERE v.policy_id = p.id AND v.status = 'approved' ORDER BY v.version DESC LIMIT 1) AS version FROM wl_leave_policies p")
   const categories = new Map((await all(env, 'SELECT id, name FROM wl_doc_categories')).map(row => [row.name.toLowerCase(), row.id]))
   const claimed = new Map((await all(env, "SELECT p.target_kind, p.target_id, p.record_json FROM ik_provenance p JOIN ik_jobs j ON j.id = p.job_id WHERE p.destination = ? AND p.reversed = 0 AND j.namespace = ?", destination, namespace)).map(row => [`${row.target_kind}:${row.target_id}`, JSON.parse(row.record_json).sourceIdentity as string]))
@@ -287,11 +291,14 @@ export async function prepareMoveIn(env: Bindings, input: Input, namespace: Impo
       const payload = source.payload as any
       if (source.kind === 'department' || source.kind === 'location') {
         const name = payload.name as string
-        if ((source.kind === 'department' ? nativeDepartments : nativeLocations).has(name.toLowerCase())) return { effects: [], unmapped: [{ reason: `uses the existing Willow ${source.kind} ${name}` }] }
-        const id = targetIds[source.kind](name)
-        if (conflict(source.kind, id, source)) return { effects: [], unmapped: [{ reason: 'already imported earlier' }] }
-        create[source.kind === 'department' ? 'departments' : 'locations'].push(name)
-        return { effects: [effect(source.kind, id, source.kind === 'department' ? { name } : { name, timezone: employer.timezone })] }
+        const kind = source.kind
+        const existing = unavailableUnit(kind, name)
+        if (existing) return { effects: [], unmapped: [{ reason: existing.origin === 'native'
+          ? `uses the existing Willow ${kind} ${name}` : `${kind} "${name}" belongs to another import source` }] }
+        const id = targetIds[kind](name)
+        if (conflict(kind, id, source)) return { effects: [], unmapped: [{ reason: 'already imported earlier' }] }
+        create[kind === 'department' ? 'departments' : 'locations'].push(name)
+        return { effects: [effect(kind, id, kind === 'department' ? { name } : { name, timezone: employer.timezone })] }
       }
       if (source.kind === 'person' || source.kind === 'employment') {
         const row = rows[payload.row - 2]!
@@ -339,11 +346,18 @@ export async function prepareMoveIn(env: Bindings, input: Input, namespace: Impo
         const typeText = row.field('employmentStatus').toLowerCase()
         const type = /full/.test(typeText) ? 'full_time' : /part/.test(typeText) ? 'part_time' : /casual/.test(typeText) ? 'casual' : /contract|fixed|temp/.test(typeText) ? 'fixed_term' : 'unknown'
         if (type === 'unknown') unknown(label, `employment type ("${row.field('employmentStatus') || 'blank'}")`)
-        const departmentName = row.field('department'), locationName = row.field('location')
-        const departmentId = departmentName ? nativeDepartments.get(departmentName.toLowerCase()) ?? targetIds.department(departmentName) : null
-        const locationId = locationName ? nativeLocations.get(locationName.toLowerCase()) ?? targetIds.location(locationName) : null
-        if (!departmentId) unknown(label, 'department')
-        if (!locationId) unknown(label, 'location')
+        const resolveUnit = (kind: UnitKind) => {
+          const name = row.field(kind)
+          if (name) {
+            const existing = unavailableUnit(kind, name)
+            if (!existing) return targetIds[kind](name)
+            if (existing.origin === 'native') return existing.id
+            attention.push({ location: at(source), reason: `${kind} "${name}" belongs to another import source; set it in Willow` })
+          }
+          unknown(label, kind)
+          return null
+        }
+        const departmentId = resolveUnit('department'), locationId = resolveUnit('location')
         const manager = managerKey(row)
         const managerReference = row.field('managerEmail') || row.field('supervisorEId') || row.field('reportsTo')
         if (managerReference && !manager) attention.push({ location: at(source), reason: `manager "${managerReference}" has no accepted row in this export; set it in Willow` })
@@ -356,7 +370,7 @@ export async function prepareMoveIn(env: Bindings, input: Input, namespace: Impo
         else if (amount && /^\d+(\.\d+)?$/.test(amount) && payType === 'hourly' && (!per || per === 'hour')) pay = { basis: 'hourly', amountCents: Math.round(Number(amount) * 100), currency }
         else unknown(label, rate || payType ? `pay ("${[rate, payType, per].filter(Boolean).join(' ')}" is not a yearly salary or hourly rate)` : 'pay')
         return { effects: [effect('period', periodId, {
-          person: personOf.get(key)!, startDate: start, endDate: end, endReason: end ? `Ended before the move to Willow (from ${provider})` : null, employmentType: type, payrollId: null,
+          person: personOf.get(key)!, startDate: start, endDate: end, endReason: end ? (rippling ? 'End date imported from Rippling' : 'Ended before the move to Willow (from BambooHR)') : null, employmentType: type, payrollId: null,
           terms: { id: hex(`${periodId}:terms`), jobTitle: row.field('jobTitle'), departmentId, locationId, managerPersonId: manager ? targetIds.person(manager) : null, scheduleId, reason: `Imported from ${provider}`, status: 'active' },
           pay,
         })] }

@@ -21,7 +21,7 @@ export const RIPPLING_COLUMNS: Record<string, string[]> = {
   legalName: ['employeelegalfullname', 'legalfullname', 'employeefullname', 'employee'],
   firstName: ['legalfirstname', 'employeefirstname', 'firstname'],
   lastName: ['legallastname', 'employeelastname', 'lastname'],
-  preferredName: ['preferredname'],
+  preferredName: ['preferredname', 'preferredfirstname'],
   workEmail: ['workemail'],
   homeEmail: ['personalemail'],
   mobilePhone: ['phonenumber', 'mobilephone', 'personalphonenumber'],
@@ -34,5 +34,5 @@ export const RIPPLING_COLUMNS: Record<string, string[]> = {
   jobTitle: ['title', 'jobtitle'],
   department: ['department'],
   location: ['worklocation', 'location'],
-  managerEmail: ['managerworkemail', 'manageremail'],
+  managerEmail: ['managerworkemail', 'managersworkemail', 'manageremail'],
 }

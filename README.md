@@ -136,12 +136,11 @@ use the local sign-in steps above and [Getting started](docs/getting-started.md)
 
 ## Moving in
 
-The first move-in kit reads a BambooHR employee report (CSV or Excel, by
-BambooHR's documented field names), a time-off balance CSV and a documents ZIP.
-The preview writes nothing; apply is bound to the reviewed preview; balances
-arrive as proposals to sign off; undo removes an untouched import and refuses
-once anything was built on it. See [IMPORTING.md](IMPORTING.md) and the
-[cutover checklist](FIELD-AUTHORITY.md#cutover-checklist).
+Move in reads BambooHR employee reports, time-off balances and documents, and
+Rippling employee grid reports downloaded as CSV. The owner reviews the preview
+and applies it. Balances arrive as proposals to sign off, and undo removes an
+untouched import. [Export and upload instructions](docs/move-in.md) ·
+[Import protocol](IMPORTING.md) · [Cutover checklist](FIELD-AUTHORITY.md#cutover-checklist)
 
 ## Documents
 
