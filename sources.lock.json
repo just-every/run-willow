@@ -710,7 +710,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "26029871919848bc031b7efd064e1c4cca1152fe50f12bb1512d2955fa0651c6",
+      "sha256": "6304cd26f6c5541fafec8f664e1ef278682fcf759e0d286e0173b4823b918a50",
       "executable": false
     },
     "agent-surface.json": {
@@ -746,7 +746,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "148b15207a95d3eee4430305d240ebbbc1a693196055fe4197f5913439843ef2",
+      "sha256": "16febb1ce0b19340f7126c27317ca2302bb59be9d203005412934454035028d4",
       "executable": false
     },
     "DEMO.md": {
@@ -5578,7 +5578,7 @@
       "executable": false
     },
     "src/willow/movein/door.ts": {
-      "sha256": "4237dbe34a273310d9b5b36cc6cf9b8d57ccb6b6ecf537c1cea8ac8db3081a34",
+      "sha256": "1f82c2a1450fea35d186f85c40e78a4dd2ae15b1d5d95cc4a999067722bf0909",
       "executable": false
     },
     "src/willow/movein/forms.ts": {
@@ -5826,7 +5826,7 @@
       "executable": false
     },
     "src/willow/retention/erasure.ts": {
-      "sha256": "76ba0d2f30a809755051a8b2f96f6f5a2fb93e4bd78416c14853c3527d4a6815",
+      "sha256": "6d282eba730cfb34409fee4b5f6a256c7fd5202c7a2c2f5a1fa8934dc0eed9c9",
       "executable": false
     },
     "src/willow/retention/excluded.ts": {
@@ -6518,7 +6518,7 @@
       "executable": false
     },
     "tests/willow/fixtures/rippling-employee-report.csv": {
-      "sha256": "58fd39f8cf98290b26931baab133c2fbd1451610f5adb70eeaf9372c9a44fc75",
+      "sha256": "52a03211c63c08dc27e8b21254b0176f0b563cadca933bc094ead10d05dcdf90",
       "executable": false
     },
     "tests/willow/flows.mjs": {
@@ -6538,7 +6538,7 @@
       "executable": false
     },
     "tests/willow/import-door.mjs": {
-      "sha256": "568b8e12317702dc2feebba7c3a09dae2773d356835e7e61fc29ef2db7c98268",
+      "sha256": "6abf481e1452e79a51062a42fab07941924e81ceba8161824fc7e95be5b66ac1",
       "executable": false
     },
     "tests/willow/import-transport.mjs": {
@@ -6790,7 +6790,7 @@
       "executable": false
     },
     "tests/willow/retention-import.mjs": {
-      "sha256": "1e5a8242811e65f20bf231d04065c435c2f276474e358783e4ca7a5334076dfd",
+      "sha256": "a30173efaba2e5a80090b3478f8243aec9957de8df3b7543293c4a4534f042d2",
       "executable": false
     },
     "tests/willow/retention-payroll.mjs": {

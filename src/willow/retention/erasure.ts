@@ -122,7 +122,7 @@ export const BUSINESS_SEQUENCE = "COALESCE((SELECT MAX(seq) FROM wl_audit WHERE 
 export interface Plan { sequence: number; view: Awaited<ReturnType<typeof previewErasure>>; subject: Subject; person: { id: string; legal_name: string; preferred_name: string | null; work_email: string | null; employee_number: string | null }; member: { id: string; email: string } | null; context: Context }
 
 /** Classifies every store for one person without writing; the preview and the execution share it. */
-export async function planErasure(env: Bindings, actor: Actor, personId: string) {
+export async function planErasure(env: Bindings, actor: Actor, personId: string, includePreviewAudit = false) {
   await requireNoAgentCustody(env)
   requireOwner(actor)
   const person = await one<{ id: string; legal_name: string; preferred_name: string | null; work_email: string | null; employee_number: string | null; created_at: number }>(env, 'SELECT id, legal_name, preferred_name, work_email, employee_number, created_at FROM wl_people WHERE id = ?', personId)
@@ -158,6 +158,9 @@ export async function planErasure(env: Bindings, actor: Actor, personId: string)
   for (const store of [...STORES, ...AUTHORED_STORES]) {
     if (CATEGORY_SIGNATURE_STORES.has(store.id) && !['signature_files', 'signature_reviews'].includes(store.id)) continue
     const measured = await measure(env, store, subject, zone)
+    // The preview itself creates an audit row. Count it in the preview so
+    // the first read of an imported person does not invalidate its own digest.
+    if (includePreviewAudit && store.id === 'audit') measured.rows++
     if (!measured.rows) continue
     staged.push({ store, measured })
     if (typeof store.kind === 'object' && measured.record && measured.record > (latest.get(store.kind.class) ?? '')) latest.set(store.kind.class, measured.record)
@@ -230,7 +233,7 @@ export async function planErasure(env: Bindings, actor: Actor, personId: string)
 }
 
 export async function previewErasure(env: Bindings, actor: Actor, personId: string) {
-  const { view } = await planErasure(env, actor, personId)
+  const { view } = await planErasure(env, actor, personId, true)
   await auditRead(env, actor.id, 'erasure.preview', personId, { digest: view.digest, blockers: view.blockers.length })
   return view
 }

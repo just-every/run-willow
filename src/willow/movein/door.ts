@@ -60,7 +60,7 @@ async function uploadedSource(env: Bindings, key: string, namespace: ImportSourc
   const locations = new Map(prepared.records.map(record => [
     canonicalJson([record.kind, record.sourceId]), `${record.location.artifact} row ${record.location.row}`,
   ]))
-  return {...source,preview:prepared.preview,locations}
+  return {...source,namespace,preview:prepared.preview,locations}
 }
 
 export async function importDoorResponse(request: Request, env: Bindings): Promise<Response | null> {
@@ -111,9 +111,14 @@ export async function importDoorResponse(request: Request, env: Bindings): Promi
       limits: {maxBytes:40_000_000,maxRecords:100_000,maxRecordBytes:40_000_000} }
     if (grant) {
       if (!env.RER_OWNER_CLAIM_PUBLIC_KEYS) return Response.json({error:'not_found'}, {status:404})
-      return createImportDoorHandler({ ...runtime, installationId:key, source,
+      const response = await createImportDoorHandler({ ...runtime, installationId:key, source,
         claim: {issuer:env.RER_OWNER_CLAIM_ISSUER ?? '',installationId:env.RER_OWNER_CLAIM_INSTALLATION_ID ?? '',
           appOrigin:env.AUTH_ORIGIN,expectedEmail:env.OWNER_EMAIL,publicKeys:JSON.parse(env.RER_OWNER_CLAIM_PUBLIC_KEYS)} })(request)
+      const draft = prepared as Awaited<ReturnType<typeof uploadedSource>> | null
+      if (response?.ok && path.endsWith('/plan') && draft?.namespace === 'rippling') {
+        return Response.json({ ...(await response.json() as object), gaps: draft.preview.gaps }, { headers: response.headers })
+      }
+      return response
     }
     // The closures are filled only after authenticating the owner; Base then rechecks SQL authority.
     insist(isImportSource(namespace), 'unknown_import_source')

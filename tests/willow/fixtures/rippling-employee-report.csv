@@ -3,12 +3,12 @@ Employee ID,Employee,Employee Number,Preferred Name,Work Email,Personal Email,Ph
 94,Zoë Dvořák,00094,Zoë,ZOE@northbank.example,zoe@personal.example,,,1992-09-17,2020-02-29,,Active,Full-time,"Lead ""People Systems"" Engineer",People,Oakland,ADRI@NORTHBANK.EXAMPLE,Systems,US-CA,Different report title,US-OR
 95,李 美琳,00095,,meilin@northbank.example,,,,,2021-03-12,,Active,Part-time,People Analyst,people,Oakland,adri@northbank.example,,US-CA,,US-CA
 96,Amira Haddad,00096,,amira@northbank.example,,,,,2020-08-17,2024-08-30,Terminated,Full-time,Account Manager,Operations,Seattle,,,US-WA,,US-WA
-97,Nicolás Ortiz,00097,,,,,,,2023-06-01,,Active,,Coordinator,,,missing@northbank.example,,,,
+97,Nicolás Ortiz,00097,,,,,,,2023-06-01,,Active,,Coordinator,,,missing@northbank.example,,US-CA,,US-CA
 98,Yuki Tanaka,00098,,yuki@northbank.example,,,,,2027-01-11,,Hired,Full-time,Project Manager,Operations,Seattle,,,US-WA,,US-WA
 99,Isabelle Moreau,00099,,isabelle@northbank.example,,,,,2022-10-01,,Active,Contractor,Designer,Brand,Remote,,,FR-IDF,,FR-IDF
 100,Kwame Osei,00100,,kwame@northbank.example,,,,not-a-date,2022-04-11,,Active,Full-time,Accountant,Finance,Oakland,adri@northbank.example,,US-CA,,US-CA
 101,Aoife O’Malley,00101,,aoife@northbank.example,,,,,2021-07-01,,Active,Full-time,Service Manager,Operations,Seattle,,,US-WA,,US-WA
-102,Ravi Shankar,00102,,ravi@northbank.example,,,,,2023-01-09,,Active,Full-time,Support Specialist,Operations,Seattle,,,US-WA,,US-WA
+102,Ravi Shankar,00102,,ravi@northbank.example,,,,,2023-01-09,,Active,Full-time,Support Specialist,Operations,Seattle,,,,,
 94,Duplicate Record,00494,,duplicate@northbank.example,,,,,2022-01-01,,Active,Full-time,Engineer,Reject This Department,Oakland,,,US-CA,,US-CA
 103,Morgan Ellis,00103,,morgan@northbank.example,,,,,2025-02-30,,Active,Full-time,Specialist,Reject This Department,Oakland,,,US-CA,,US-CA
 104,Avery Smith,00104,,avery@northbank.example,,,,,2020-12-12,,Terminated,Full-time,Crew Lead,Reject This Department,Seattle,,,US-WA,,US-WA
