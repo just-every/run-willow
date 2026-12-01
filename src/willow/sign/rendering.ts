@@ -1,7 +1,35 @@
+import { PDFDocument, StandardFonts } from 'pdf-lib'
 import type { Bindings } from '../../auth.server'
 import type { Actor } from '../actor'
-import { insist, type Row } from '../core'
+import { insist, now, type Row } from '../core'
 import { personView } from '../profile'
+import { store } from '../files'
+import type { Input } from '../input'
+import { bytes, draw } from './custody'
+
+export async function renderFields(env: Bindings, source: { sha256: string; size: number }, fields: Row[], values: Record<string, string>, filename: string) {
+ const pdf = await PDFDocument.load(await bytes(env, source.sha256, source.size)).catch(() => null)
+ insist(pdf && pdf.getPageCount() > 0, 'signature_pdf_invalid')
+ const font = await pdf.embedFont(StandardFonts.Helvetica)
+ for (const field of fields) {
+  insist(field.page <= pdf.getPageCount(), 'signature_page_missing')
+  draw(pdf.getPage(field.page - 1), font, values[field.kind], field)
+ }
+ return store(env, { filename, bytes: await pdf.save() })
+}
+
+export async function renderSignature(env: Bindings, source: { sha256: string; size: number }, fields: Row[], signer: number, input: Input) {
+ const values: Record<string, string> = {
+  signature: input.text('name', { max: 100 }),
+  initial: input.text('initial', { optional: true, max: 16 }),
+  text: input.text('text', { optional: true, max: 160 }),
+  date: new Date(now()).toISOString().slice(0, 10),
+ }
+ const placements = fields.filter(field => field.signer === signer && Object.hasOwn(values, field.kind))
+ insist(placements.every(field => values[field.kind]), 'signature_field_required')
+ return { values, stored: await renderFields(env, source, placements, values, 'signing-review.pdf') }
+}
+
 
 export async function mergeValues(env:Bindings,actor:Actor,person:string,fields:Row[]) {
  const view=await personView(env,actor,person) as any

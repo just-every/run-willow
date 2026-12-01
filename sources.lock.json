@@ -5930,7 +5930,7 @@
       "executable": false
     },
     "src/willow/sign/payloads.ts": {
-      "sha256": "fac99ec34a63a331377c671997c5a046f592095574a7a5892f3bc5d7b16ea4c9",
+      "sha256": "d50682f03dac97ca7ae10cce25ab0748d0de0991eaeb644cadebc057fdbcb9b1",
       "executable": false
     },
     "src/willow/sign/recipients.ts": {
@@ -5938,7 +5938,7 @@
       "executable": false
     },
     "src/willow/sign/rendering.ts": {
-      "sha256": "80293372c9226ff7e844ff52c8e3e71e473eb94318629d89d59a785150b0ef9e",
+      "sha256": "b9a063b2643e3e1f8b2d5b8d8bf3785647a6818540ec482a5173a8ff7beefe4e",
       "executable": false
     },
     "src/willow/sign/requests.ts": {

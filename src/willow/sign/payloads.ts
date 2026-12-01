@@ -1,12 +1,12 @@
 import { eligibleSource } from './source'
-import { PDFDocument, StandardFonts } from 'pdf-lib'
 import type { Bindings } from '../../auth.server'
 import type { Actor } from '../actor'
 import { all, auditRead, commit, guard, insist, newId, now, one, sha256Hex, stmt, type Row } from '../core'
 import type { Input } from '../input'
-import { serve, store } from '../files'
-import { CONSENT, SEQUENCE, bytes, draw, pending, readable, rowFor, session } from './custody'
+import { serve } from '../files'
+import { CONSENT, SEQUENCE, bytes, pending, readable, rowFor, session } from './custody'
 import { signatureRequest } from './requests'
+import { renderSignature } from './rendering'
 
 export async function prepareSignature(env:Bindings,actor:Actor,input:Input) {
  input.only(['request','revision','digest','name','initial','text','returnTo'])
@@ -17,14 +17,8 @@ export async function prepareSignature(env:Bindings,actor:Actor,input:Input) {
  insist(pending(row)&&row.expires_at>now(),'signature_closed',409)
  insist(detail.canSign,'signature_order',403)
  insist(input.integer('revision')===row.revision&&input.text('digest',{max:64})===row.rendered_sha256,'signature_changed',409)
- const values={signature:input.text('name',{max:100}),initial:input.text('initial',{optional:true,max:16}),text:input.text('text',{optional:true,max:160}),date:new Date(now()).toISOString().slice(0,10)}
- const pdf=await PDFDocument.load(await bytes(env,row.rendered_sha256,row.rendered_size)),font=await pdf.embedFont(StandardFonts.Helvetica)
- for(const field of detail.fields.filter((f:Row)=>f.signer===detail.signer&&['signature','initial','date','text'].includes(f.kind))) {
-  const value=values[field.kind as keyof typeof values]
-  insist(value,'signature_field_required')
-  draw(pdf.getPage(field.page-1),font,value,field)
- }
- const stored=await store(env,{filename:'signing-review.pdf',bytes:await pdf.save()}),id=newId()
+ const { values, stored } = await renderSignature(env, { sha256: row.rendered_sha256, size: row.rendered_size }, detail.fields, detail.signer, input)
+ const id = newId()
  const review=await one(env,'SELECT snapshot FROM wl_sign_reviews WHERE id=?',row.cohort)
  const approvedDigest=row.approved_sha256??JSON.parse(review!.snapshot).recipients.find((r:Row)=>r.id===row.person_id)?.sha256
  insist(approvedDigest,'signature_approved_bytes_missing',409)
