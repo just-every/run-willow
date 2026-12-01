@@ -48,7 +48,7 @@ try {
   const webhook=await webhookResponse.json()
   await api('webhook.approve',{webhook:webhook.data.id,consent:true})
   const taxTemplate = await publishTemplate(h, owner, {
-    kind: 'joiner', name: 'US tax onboarding', taskTitle: ['Complete federal W-4'],
+    kind: 'joiner', name: 'Tax onboarding for Quinn', taskTitle: ['Complete federal W-4'],
     taskAssignee: ['employee'], taskAction: ['federal_w4'],
   })
   const quinn = await f.join('quinn', { template: taxTemplate.id }), q = quinn.person
@@ -99,7 +99,7 @@ try {
   await api('connections.notices', { enabled: true })
   const leave = await h.api('leave.request', quinnCookie, { account: quinnAccount, startDate: day(3), endDate: day(3), reason: 'synthetic-willow-5' })
   await api('leave.decide', { request: leave.id, decision: 'approve' })
-  const signing = await retentionSignatures(h, owner, s, { person: q, cookie: quinnCookie }, directory)
+  const signing = await retentionSignatures(h, owner, f, { person: q, cookie: quinnCookie }, directory)
   const leaver = await api('leaver.start', { period: quinn.period, template: f.templates.leaver, endDate: day(-1), reason: 'Resigned' })
 
   // Before any decision: every blocker is named and nothing can be confirmed.

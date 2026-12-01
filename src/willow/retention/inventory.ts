@@ -41,7 +41,7 @@ const MEMBER_ROWS = (table: string, column: string): Store => ({ id: `${table}:$
 const cls = (key: ClassKey): Kind => ({ class: key })
 const s = (id: string, table: string, label: string, kind: Kind, from: string, extra: Partial<Store> = {}): Store => ({ id, table, label, kind, from: `${table} t WHERE ${from}`, ...extra })
 const W4_VERSIONS = `(SELECT id FROM wl_w4_versions WHERE case_id IN ${CASES})`
-const W4_WORK = `t.source IN (SELECT 'w4-receipt:' || id FROM wl_w4_versions WHERE id IN ${W4_VERSIONS})`
+const W4_WORK = `t.source IN (SELECT 'w4-receipt:' || id FROM wl_w4_versions WHERE case_id IN ${CASES})`
 const W4_RETENTION = 'Until the related employment tax due and payment dates are confirmed'
 
 export const STORES: Store[] = [

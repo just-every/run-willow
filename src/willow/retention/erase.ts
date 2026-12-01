@@ -93,7 +93,7 @@ export async function moveRows(env: Bindings, rowTargets: RowTarget[], ids: Map<
     if (target.item.disposition === 'retained' || target.item.disposition === 'held') {
       const columns = (await all<{ name: string; type: string }>(env, `PRAGMA table_info(${target.table})`)).filter(column => column.name !== 'token_hash')
       // SQLite JSON objects cannot contain BLOBs. Keep their exact bytes as hex in restricted custody.
-      const values = columns.map(({ name, type }) => `'${name}', ${type === 'BLOB' ? `hex(t.${name})` : `t.${name}`}`)
+      const values = columns.map(({ name, type }) => `'${name}', ${type === 'BLOB' ? `CASE WHEN t.${name} IS NOT NULL THEN hex(t.${name}) END` : `t.${name}`}`)
       statements.push(stmt(env, `INSERT INTO wl_retained_records (erasure_id, store, table_name, class, rule, expiry, hold_id, row_json, created_at)
         SELECT ?2, ?3, ?4, ?5, ?6, ?7, ?8, json_object(${values.join(', ')}), ?9 FROM ${target.table} t WHERE ${meta.rowid ? 't.rowid' : `json_array(${meta.pk.map(column => `t.${column}`).join(', ')})`} IN (SELECT value FROM json_each(?1))`,
         JSON.stringify(list), erasureId, target.id, target.table, target.item.class, target.item.rule, target.item.expiry, target.item.hold, at))

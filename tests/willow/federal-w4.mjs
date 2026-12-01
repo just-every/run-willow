@@ -96,7 +96,7 @@ export async function federalW4(h, { owner, payroll, manager, other, managerPers
   for (const response of [await metadata(employee), await h.api('audit', owner), await h.api('cases/' + joiner.case, manager)]) {
     assert.doesNotMatch(JSON.stringify(response), /900-12-3456|42 Invented Avenue/)
   }
-  return { case: joiner.case, employee, versions: [first.id, current.id], privateValues: [ssn, address] }
+  return { case: joiner.case, employee, template: upgrade.id, versions: [first.id, current.id], privateValues: [ssn, address] }
 }
 
 export async function download(h, path, cookie) {

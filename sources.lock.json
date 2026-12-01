@@ -5828,7 +5828,7 @@
       "executable": false
     },
     "src/willow/retention/erase.ts": {
-      "sha256": "16cc59edc0ed5e3779c93ecfedc4bc49a74b73c64f9894891e2564e5160ff3ea",
+      "sha256": "a475a62143085a044e809ab7fb42619c0b2ad40c42a76914cead710efbfae363",
       "executable": false
     },
     "src/willow/retention/erasure.ts": {
@@ -5852,7 +5852,7 @@
       "executable": false
     },
     "src/willow/retention/inventory.ts": {
-      "sha256": "faec44d835cbe22d6a7e4602ec1875f423a4699f6ae27d9da687965c8b8a3c4b",
+      "sha256": "7305da157cf299ea8c81ffa0396e13b89d2801ae53fcbace340286c3adc9e183",
       "executable": false
     },
     "src/willow/retention/journal.d.ts": {
@@ -6540,7 +6540,7 @@
       "executable": false
     },
     "tests/willow/federal-w4.mjs": {
-      "sha256": "22668595400c6fb15bcbce2ac3f9792034b5aae5a61b3b8e0515ce1eded6ec58",
+      "sha256": "0d210e0c20ebc4b685d567f97e47e27e6e6213051d8ad5a52b1468481ce3dbf1",
       "executable": false
     },
     "tests/willow/fixtures.mjs": {
@@ -6792,7 +6792,7 @@
       "executable": false
     },
     "tests/willow/restore-access.mjs": {
-      "sha256": "7053b287e2aa9b346721aa7bd82d874ccab13069a4c8385a044603e52184418d",
+      "sha256": "df8df1ff58d135b2283d19cc4c37b53268ffdef232f06b48e9326f5c64bdaba5",
       "executable": false
     },
     "tests/willow/restore-archive-fixture.mjs": {
@@ -6824,11 +6824,11 @@
       "executable": false
     },
     "tests/willow/retention-signatures.mjs": {
-      "sha256": "f39041641d59b3dde6344ede1fd347102b841342b5bb3c44e0f7bec9ceed1ef9",
+      "sha256": "a3aa0c831333f0a62b89ea328b9607c85a16d81eb31e97bca1ca3303dfdbc206",
       "executable": false
     },
     "tests/willow/retention.mjs": {
-      "sha256": "4ba79f6733710a52934183587f5c76be2eb0aef0a0af1833b3a8cd71574da17e",
+      "sha256": "4c034a5f0cd3827c9b172280abe383cbeca10e3e8112a154cd7ce7127ec2bed0",
       "executable": false
     },
     "tests/willow/self-service-browser.mjs": {
@@ -6888,7 +6888,7 @@
       "executable": false
     },
     "tests/willow/work-followup.mjs": {
-      "sha256": "59eb631f8b7cd66f8d8788fec37d01b545144f3bb905d07389848a809578377a",
+      "sha256": "ed2b7819fa700f62f1b9d4e4fa66051ac74c32c0f80d16ad2ff2c50b2719b42a",
       "executable": false
     },
     "tests/willow/workflow-signing.mjs": {
