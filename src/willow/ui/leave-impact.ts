@@ -47,7 +47,7 @@ export async function leaveImpactPage(env: Bindings, actor: Actor, url: URL, id:
   const body = h`${back}<h1>${title}</h1>
     <section class="card"><h2>Draft version ${review.draftVersion}</h2><p>${review.draftSummary}</p><p>Allowed negative balance is ${amount(review.negativeLimitMinutes)}.</p>
     <p>Projection for ${dateRange(review.from, review.through)}. Reviewed ${review.periodCount} employment periods.</p>
-    <p>Signed-off accounts use recorded balances, dated leave use and their assigned versions. The proposed column models applying the draft to unposted dates in this range. Periods without a signed-off account start at zero for this estimate. Vested balances exclude pending reservations.</p>
+    <p>Signed-off accounts use recorded balances, dated leave use and their assigned versions. The proposed column models applying the draft to unposted dates in this range. For a switch from manual accrual to scheduled credits, the preview credits earlier unposted days before the switch. Periods without a signed-off account start at zero for this estimate. Vested balances exclude pending reservations.</p>
     <p>New accounts use the latest approved version. Existing accounts keep their assigned versions and ledger entries.</p>
     ${review.people.length ? table(['Employee and employment period', 'Current policy', 'Draft policy'], review.people.map(person => [
       h`<strong>${person.name}</strong><br>${TYPE_LABELS[person.employmentType] ?? person.employmentType}<br>

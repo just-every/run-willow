@@ -710,7 +710,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "450d3d5f6b4a856ea0f5a30a55444dfdd4b3a15bec1e789744d913027555e230",
+      "sha256": "95be5ffe6bd36c5ba34f9abb463b1dbb6adc42bda7e8cc0683dfc91c479066d5",
       "executable": false
     },
     "agent-surface.json": {
@@ -746,7 +746,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "05ac47119b6a4bb393388e92d06d19e5622a55cf2f34ac13e2c4712379b44a0f",
+      "sha256": "e0374a6b929cec0a5421caa3d9bb2ee4244e1331972341bb5a90356052dc8c45",
       "executable": false
     },
     "DEMO.md": {
@@ -5438,7 +5438,7 @@
       "executable": false
     },
     "src/willow/leave-policy/impact.ts": {
-      "sha256": "614623b8fba9eff6eb5e9b40bd7bb62b3c2fdcc2f6b86e12d5475a1f6c6152e1",
+      "sha256": "e285c2f24a9968d56d808648b692083a433d7d080d037b95d7b5108976f9829c",
       "executable": false
     },
     "src/willow/leave-policy/index.ts": {
@@ -6130,7 +6130,7 @@
       "executable": false
     },
     "src/willow/ui/leave-impact.ts": {
-      "sha256": "4fa821a8bd7064ad6586e61951cfc13439bef1ddd9f6a090c687a7781630688d",
+      "sha256": "0b2a6fa036463b5ed0e6c8098af680ddb57c0919cc8a83f24aa4e62d9bad1d03",
       "executable": false
     },
     "src/willow/ui/leave-policy.ts": {
@@ -6554,7 +6554,7 @@
       "executable": false
     },
     "tests/willow/journey.mjs": {
-      "sha256": "4bf86786c1b05bf5f11c04ebb81244859aeb908e2858e478098ed6859459e058",
+      "sha256": "1d0e67cf17e94d574001753f84ed119831c931feb2f217b76ef94c13f369e6d0",
       "executable": false
     },
     "tests/willow/leave-policies-browser.mjs": {
@@ -6750,7 +6750,7 @@
       "executable": false
     },
     "tests/willow/policy-impact.mjs": {
-      "sha256": "5a88d433cc0a65cb33a9a4720cab1a8c3e2d241075745ca146f91af0b773edf7",
+      "sha256": "0ff3f754f999a5532d358fd5cda406ec534d43b41eb6b17ce1863c42b6cb56d2",
       "executable": false
     },
     "tests/willow/publish-template.mjs": {

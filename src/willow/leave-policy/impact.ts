@@ -49,6 +49,7 @@ function project(context: PolicyContext, period: ImpactPeriod, current: Version 
   from: string, through: string, startingLedger: LedgerRow[], startingPools: CarryoverPool[]) {
   const first = period.start_date > from ? period.start_date : from
   const last = period.end_date && period.end_date < through ? period.end_date : through
+  const lastBaselineDay = addDays(first, -1)
   const accrued = period.opening_status === 'approved' ? period.accrued_through : null
   const unposted = accrued ? addDays(accrued, 1) : first
   const backlog = Boolean(accrued && daysBetween(accrued, from) > 366)
@@ -90,14 +91,17 @@ function project(context: PolicyContext, period: ImpactPeriod, current: Version 
       if (date >= first) carryover.push(...result.carryoverEvents.map(event => ({ ...event, date })))
     } else {
       legacyFraction += legacyEarnedMinutes(version.weeks, rate.weeklyMinutes)
-      if (date === last || date === addDays(first, -1)) {
-        post(date, 'accrual', Math.round(legacyFraction), '')
+      // A manual legacy accrual rounds once per range. Close that range early
+      // only when structured rules take over and need the resulting balance.
+      if (date === last || (date === lastBaselineDay && candidate?.rules)) {
+        post(date, 'accrual', Math.max(0, Math.round(legacyFraction + state.pending_minutes)), '')
         legacyFraction = 0
+        state.pending_minutes = 0
       }
     }
   }
-  if (!backlog && (current || candidate) && period.opening_status === 'approved') {
-    const result = settleCarryoverPools(through, (candidate ?? current)!.id, ledger, pools, post)
+  if (!backlog && candidate && pools.length) {
+    const result = settleCarryoverPools(through, candidate.id, ledger, pools, post)
     carryover.push(...result.events.map(event => ({ ...event, date: through })))
   }
   const pool = pools.find(pool => pool.year === through.slice(0, 4))
@@ -157,7 +161,11 @@ export async function policyImpact(env: Bindings, id: string, from: string, thro
     const startingPools = poolsByAccount.get(period.account_id ?? '') ?? []
     const { policyVersion: baseline, ...current } = project(context, period, currentVersion, currentVersion, from, through, startingLedger, startingPools)
     const { policyVersion: proposedVersion, ...proposed } = project(context, period, currentVersion, draft, from, through, startingLedger, startingPools)
-    const issues = [...new Set([...current.timeline, ...proposed.timeline].flatMap(span => span.reason === 'missing_terms' || span.reason === 'missing_schedule' ? [span.reason] : []))]
+    const issues = [...new Set([...current.timeline, ...proposed.timeline].flatMap(span => {
+      if (span.reason === 'missing_terms') return ['missing_terms']
+      if (span.reason === 'missing_schedule' || (span.eligible && !span.scheduleId)) return ['missing_schedule']
+      return []
+    }))]
     if (current.accrualMinutes === null) issues.push('accrual_backlog')
     if (JSON.stringify(current) === JSON.stringify(proposed) && !issues.length) return []
     return [{

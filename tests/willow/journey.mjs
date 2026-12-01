@@ -85,6 +85,8 @@ async function journey(width, ownerOpen, employeeOpen, persona) {
   await policy.getByLabel('Policy text').fill('Four weeks of scheduled hours per year of service.')
   await policy.getByRole('button').click(); await saved(owner)
   await owner.getByRole('button', { name: 'Preview PTO impact', exact: true }).last().click()
+  await owner.getByRole('heading', { name: `PTO impact preview for Annual leave${suffix}`, exact: true }).waitFor()
+  await shot(owner, 'pto-impact')
   await owner.getByRole('button', { name: 'Approve reviewed version', exact: true }).click(); await saved(owner)
   const template = async (kind, name, task, assignee, system, action) => {
     const form = inForm(owner, 'template.create')

@@ -120,4 +120,30 @@ export async function policyImpactProof(h, cookie, ids, today, addDays) {
   assert.equal((await hr('account.open', { ...newAccount, cutoverDate: rehireDate }, 409)).error, 'policy_not_eligible')
   const opened = await hr('account.open', { ...newAccount, cutoverDate: addDays(rehireDate, 2) })
   assert.equal((await leave())[2].accounts.find(row => row.id === opened.id).policy.versionId, version)
+
+  const legacy = await hr('policy.write', { name: 'Legacy PTO', summary: 'Round one manual accrual range', accrualWeeks: '0.04' })
+  await approvePolicy(owner, legacy.id)
+  const legacyAccount = await account(hourly, legacy.policy, '0', addDays(from, -3))
+  const legacyDraft = await hr('policy.write', { policy: legacy.policy, summary: 'Increase the weekly allowance', accrualWeeks: '0.3' })
+  const legacyReview = find(await hr('policy.preview', { version: legacyDraft.id, from, through: rehireDate }), hourly)
+  const legacyAccrual = await hr('leave.accrue', { account: legacyAccount, through: rehireDate })
+  assert.equal(legacyAccrual.minutes, 1, 'The legacy engine rounds once for the full unposted range')
+  assert.equal(legacyReview.current.vestedMinutes, legacyAccrual.minutes, 'Preview matches the legacy engine when unposted days precede the review')
+  assert.equal(legacyReview.proposed.vestedMinutes, 2, 'The draft rate applies only to days in the review')
+
+  const unscheduled = await join('Casey No Schedule', 'pto-no-schedule', { scheduleId: '' })
+  const departing = await join('Robin Leaving', 'pto-leaving')
+  await owner('leaver.start', { period: departing.period, endDate: rehireDate, reason: 'Season ended', template: ids.leaverTemplate })
+  const hoursDraft = await hr('policy.write', { name: 'Hours-based PTO', summary: 'Fixed hours with carryover expiry', accrualWeeks: '0', rules: {
+    ...rules, tiers: [{ afterMonths: 0, allowance: { unit: 'hours', amount: 365 } }], carryover: { capMinutes: 120, expiresOn: '01-02' },
+  } })
+  const hoursReview = await hr('policy.preview', { version: hoursDraft.id, from, through })
+  const missing = find(hoursReview, unscheduled)
+  assert.equal(missing.proposed.timeline[0].eligible, true, 'A fixed allowance can accrue with no working schedule')
+  assert.deepEqual(missing.issues, ['missing_schedule'], 'HR sees that the schedule needed to book leave is missing')
+  const ending = find(hoursReview, departing).proposed
+  const decemberCredit = Math.round(earned(365 * 60, 1, year))
+  assert.deepEqual(ending.carryover.map(event => [event.event, event.carryoverMinutes ?? event.expiredMinutes]),
+    [['clamp', decemberCredit], ['expiry', decemberCredit]], 'Projected carryover expires after the last day of employment')
+  assert.equal(ending.vestedMinutes, ending.accrualMinutes - decemberCredit)
 }
