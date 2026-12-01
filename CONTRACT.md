@@ -704,6 +704,8 @@ Employees and managers have scoped absence/holiday calendars with employer-defin
 
 Hourly workers clock in and out and record breaks from the web, the companion apps (MOBILE-001) or a shared kiosk, with any employer location rule shown before use; punches made offline queue on the device and revalidate on reconnect. Workers submit corrections and approved timesheets; managers publish shifts, manage availability/swaps and compare planned versus worked hours. US work-state overtime/break rules are employer-reviewed and versioned; edits preserve originals and require approval before payroll handoff. Deputy connections reconcile roster, shifts, approved hours and absences using explicit source authority; schedule changes feed PTO quotes without overwriting an approved payroll period.
 
+For the current web clock, shifts belong to the employer-local Monday–Sunday week in which they start. Submission requires a current direct manager with Willow access. A worker who submits before the week ends confirms their final shift, since submission freezes the punches and total and closes that week's clock. Only the current direct manager may approve.
+
 **Acceptance evidence:** Publish a week of shifts, clock in and out from a phone (one punch made offline and synced later) and correct a missed break, approve a swap/timesheet and send hours to payroll. Compare Deputy and Willow roster/leave/time, create an overtime mismatch and resolve it; denied/late edits cannot silently change approved payroll.
 
 ### Connected payroll and benefits

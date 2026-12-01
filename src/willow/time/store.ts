@@ -42,10 +42,26 @@ export const HOURLY = `EXISTS (${TIME_DAY} SELECT 1 FROM ${ACTIVE_TERMS}
   JOIN wl_term_pay pay ON pay.term_id = current.id
   WHERE current.person_id = ? AND p.start_date <= ${DAY} AND pay.pay_basis = 'hourly')`
 
-const DIRECT_REPORTS = `${TIME_DAY} SELECT current.person_id FROM ${ACTIVE_TERMS}
-  WHERE current.manager_person_id = ? AND p.start_date <= ${DAY}`
+const CURRENT_MANAGERS = `SELECT current.person_id, current.manager_person_id FROM ${ACTIVE_TERMS}
+  WHERE p.start_date <= ${DAY} AND EXISTS (
+    SELECT 1 FROM wl_periods manager
+    WHERE manager.person_id = current.manager_person_id
+      AND manager.start_date <= ${DAY} AND (manager.end_date IS NULL OR manager.end_date >= ${DAY})
+  )`
+
+const DIRECT_REPORTS = `${TIME_DAY} SELECT person_id FROM (${CURRENT_MANAGERS}) WHERE manager_person_id = ?`
 
 export const DIRECT_REPORT = `? IN (${DIRECT_REPORTS})`
+
+export const SUBMISSION_MANAGER = `EXISTS (${TIME_DAY} SELECT 1 FROM (${CURRENT_MANAGERS}) reports
+  JOIN wl_members m ON m.person_id = reports.manager_person_id AND m.status = 'active'
+  LEFT JOIN wl_agent_people b ON b.member_id = m.id
+  JOIN oa_operators o ON o.id = b.operator_id OR (b.operator_id IS NULL AND lower(o.email) = m.email)
+  WHERE reports.person_id = ? AND o.status IN ('active', 'invited'))`
+
+export async function hasSubmissionManager(env: Bindings, date: string, person: string) {
+  return (await one<{ allowed: number }>(env, `SELECT ${SUBMISSION_MANAGER} AS allowed`, date, person))?.allowed === 1
+}
 
 export async function mayClockIn(env: Bindings, person: string, date: string) {
   return (await one<{ allowed: number }>(env, `SELECT ${HOURLY} AS allowed`, date, person))?.allowed === 1
@@ -118,6 +134,8 @@ export async function timesheet(env: Bindings, actor: Actor, id: string) {
   const sheet = own ?? team
   insist(sheet, 'not_found', 404)
   const shifts = shiftsOf(sheet)
+  const readyToSubmit = !!own && sheet.status === 'draft' && !sheet.clock_open
+  const managerAvailable = readyToSubmit && await hasSubmissionManager(env, actor.today, sheet.person_id)
   return {
     ...project(sheet),
     name: team?.name,
@@ -127,8 +145,12 @@ export async function timesheet(env: Bindings, actor: Actor, id: string) {
     workedMs: sheet.worked_ms ?? total(shifts),
     submittedAt: sheet.submitted_at,
     approvedAt: sheet.approved_at,
-    maySubmit: !!own && sheet.status === 'draft' && !sheet.clock_open,
+    maySubmit: managerAvailable,
+    needsManager: readyToSubmit && !managerAvailable,
+    needsFinalShiftConfirmation: managerAvailable && weekHasNotEnded(sheet, now()),
     mayCorrect: !!own && sheet.status === 'draft',
     mayApprove: !!team && sheet.status === 'submitted',
   }
 }
+
+export const weekHasNotEnded = (sheet: Sheet, at: number) => today(sheet.timezone, at) <= addDays(sheet.week_start, 6)

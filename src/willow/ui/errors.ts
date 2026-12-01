@@ -6,6 +6,8 @@ const ERRORS: Record<string, string> = {
   break_not_open: 'Start a break before you end it.',
   break_already_open: 'End your current break before starting another one or clocking out.',
   timesheet_locked: 'This timesheet was submitted and its punches and total are locked.',
+  timesheet_manager_required: 'Ask HR to assign a current manager with Willow access before you submit this timesheet.',
+  timesheet_final_shift_required: 'Confirm that you have worked your final shift this week before submitting.',
   close_shift_first: 'End any open break and clock out before continuing.',
   invalid_punch_order: 'Keep punches in time order and enter a time that has already passed.',
   punch_week_changed: 'Adjust the clock-in time within this timesheet’s week.',

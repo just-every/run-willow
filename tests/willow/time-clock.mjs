@@ -6,8 +6,6 @@ export async function timeClockProof(h, cookie, ids, startDate) {
     template: ids.joinerTemplate, legalName: 'Robin Shift Manager', workEmail: 'robin-clock@example.com',
     startDate, employmentType: 'full_time', jobTitle: 'Shift manager',
   })
-  await h.api('access.give', cookie.owner, { person: managerPerson.person })
-  const manager = await h.signIn('robin-clock@example.com', { requested: true })
   const worker = await h.api('joiner.start', cookie.owner, {
     template: ids.joinerTemplate, legalName: 'Toni Hourly', workEmail: 'toni-clock@example.com',
     startDate, employmentType: 'part_time', jobTitle: 'Shift associate',
@@ -39,7 +37,6 @@ export async function timeClockProof(h, cookie, ids, startDate) {
 
   assert.equal((await h.api('time.punch', employee, { kind: 'clock-in' }, 409)).error, 'shift_already_open')
   assert.equal((await h.api('time.submit', employee, await fields(), 409)).error, 'close_shift_first')
-  await h.api(detail, manager, undefined, 404)
   await submit('time.punch', employee, { ...await fields(), kind: 'start-break' }, clockPage)
   assert.match(await page(clockPage, employee), /<button[^>]*>End break<\/button>/)
   assert.equal((await punch('clock-out', 409)).error, 'break_already_open')
@@ -55,8 +52,18 @@ export async function timeClockProof(h, cookie, ids, startDate) {
   const rest = interval.end - interval.start
   assert.ok(rest > 0)
   assert.equal(draft.workedMs, gross - rest)
+  assert.equal(draft.maySubmit, false)
+  assert.equal((await h.api('time.submit', employee, { ...await fields(), finalShift: true }, 409)).error, 'timesheet_manager_required')
+  assert.deepEqual(await read(), draft)
+  await h.api('access.give', cookie.owner, { person: managerPerson.person })
+  const manager = await h.signIn('robin-clock@example.com', { requested: true })
+  await h.api(detail, manager, undefined, 404)
   assert.match(await page(sheetPage, employee), /<button[^>]*>Submit to manager<\/button>/)
-  await submit('time.submit', employee, await fields(), sheetPage)
+  if ((await read()).needsFinalShiftConfirmation) {
+    assert.equal((await h.api('time.submit', employee, await fields(), 409)).error, 'timesheet_final_shift_required')
+    assert.equal((await read()).status, 'draft')
+  }
+  await submit('time.submit', employee, { ...await fields(), finalShift: 'yes' }, sheetPage)
 
   const submitted = await read(manager)
   assert.equal(submitted.status, 'submitted')

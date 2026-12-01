@@ -75,8 +75,10 @@ export async function timesheetPage(env: Bindings, actor: Actor, id: string, url
   <p><strong>${duration(sheet.workedMs)}</strong></p>
   ${sheet.submittedAt ? h`<p>Submitted ${stamp(sheet.submittedAt)}.</p>` : ''}
   ${sheet.approvedAt ? h`<p>Approved ${stamp(sheet.approvedAt)}.</p>` : ''}
-  ${sheet.maySubmit ? h`<p>Submit after your final shift of the week. Submission locks the punches and total for review.</p>
-    ${form('time.submit', path, revision, 'Submit to manager')}` : ''}
+  ${sheet.needsManager ? h`<p>Ask HR to assign a current manager with Willow access before you submit this timesheet.</p>` : ''}
+  ${sheet.maySubmit ? h`<p>Submission locks the punches and total for review.</p>
+    ${form('time.submit', path, [revision, sheet.needsFinalShiftConfirmation ? h`<p>Submitting now closes the clock for the rest of this week.</p>
+      <label class="check"><input type="checkbox" name="finalShift" value="yes" required> I’ve worked my final shift this week.</label>` : ''], 'Submit to manager')}` : ''}
   ${sheet.mayApprove ? form('time.approve', path, revision, 'Approve timesheet') : ''}
 </section>`, { current: ROOT, url })
 }

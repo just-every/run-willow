@@ -4,8 +4,9 @@ import { commit, guard, insist, newId, now, one, stmt } from '../core'
 import { today } from '../dates'
 import type { Input } from '../input'
 import {
-  DIRECT_REPORT, HOURLY, mayClockIn, openSheet, ownSheet, revisionFence, sessionFence,
-  shiftsOf, teamSheet, total, weekOf, type Sheet, type Shift,
+  DIRECT_REPORT, HOURLY, SUBMISSION_MANAGER, hasSubmissionManager, mayClockIn,
+  openSheet, ownSheet, revisionFence, sessionFence, shiftsOf, teamSheet, total, weekOf,
+  weekHasNotEnded, type Sheet, type Shift,
 } from './store'
 
 const PUNCHES = ['clock-in', 'start-break', 'end-break', 'clock-out'] as const
@@ -124,16 +125,21 @@ export async function correctPunch(env: Bindings, actor: Actor, input: Input) {
 }
 
 export async function submitSheet(env: Bindings, actor: Actor, input: Input) {
-  input.only(['sheet', 'revision', 'returnTo'])
+  input.only(['sheet', 'revision', 'finalShift', 'returnTo'])
   const sheet = await ownSheet(env, actor, input.text('sheet'))
   insist(sheet.status === 'draft', 'timesheet_locked', 409)
   expectRevision(sheet, input)
   insist(!sheet.clock_open, 'close_shift_first', 409)
+  const at = now()
+  const date = today(await employerZone(env), at)
+  insist(await hasSubmissionManager(env, date, sheet.person_id), 'timesheet_manager_required', 409)
+  insist(!weekHasNotEnded(sheet, at) || input.flag('finalShift'), 'timesheet_final_shift_required', 409)
   const workedMs = total(shiftsOf(sheet))
   await commit(env, [
     sessionFence(env, actor),
+    guard(env, 'timesheet_manager_required', SUBMISSION_MANAGER, date, sheet.person_id),
     revisionFence(env, sheet),
-    stmt(env, "UPDATE wl_timesheets SET status = 'submitted', worked_ms = ?, submitted_at = ?, revision = revision + 1 WHERE id = ?", workedMs, now(), sheet.id),
+    stmt(env, "UPDATE wl_timesheets SET status = 'submitted', worked_ms = ?, submitted_at = ?, revision = revision + 1 WHERE id = ?", workedMs, at, sheet.id),
   ], { actor: actor.id, action: 'time.submit', subject: sheet.id, detail: { person: sheet.person_id, workedMs } })
   return { id: sheet.id, workedMs }
 }
