@@ -19,11 +19,18 @@ let origin, restored
 let server, destination, browser
 const modelBindings = { OKTA_ORG_URL:'https://synthetic-willow-16803.okta.com',OKTA_API_TOKEN:'synthetic-willow-16804', MODELS_ENDPOINT: 'https://api.openai.com/v1/chat/completions', MODELS_KEY: 'synthetic-willow-16800' }
 let sourceNotices = 0, restoredNotices = 0, modelCalls = 0
+let preboardingLink
 const questionCanary='synthetic-willow-'+randomUUID(), providerCanary='synthetic-willow-'+randomUUID()
 const provider = side => async request => {
   if (new URL(request.url).hostname === 'api.sendgrid.com') {
     const body = await request.json()
     if (body.subject === 'Willow: an update is ready') { if (side === 'source') sourceNotices++; else restoredNotices++ }
+    if (body.subject === 'Willow: your preboarding packet') {
+      assert.equal(side, 'source', 'restore does not resend preboarding mail')
+      const link = body.content[0].value.match(/https?:[^\s"<>]+\/preboarding\/[A-Za-z0-9_-]+/)
+      assert.ok(link, 'the personal mailbox received the invitation')
+      preboardingLink = new URL(link[0]).pathname
+    }
     return new Response(null, { status: 202 })
   }
   if(new URL(request.url).hostname==='synthetic-willow-16100.example.com')return new Response(null,{status:204})
@@ -123,6 +130,15 @@ try {
   const api = apiAt(origin)
   const f = await fixture({ api, signIn: (email,options) => server.signIn(email,options) }, owner)
   const { staff: s } = f
+  const packetType = await api('preboarding.packetType', s.hr.cookie, { role: 'Warehouse lead', workState: 'WA', requiredFields: ['phone'] })
+  const packet = await api('preboarding.send', s.hr.cookie, { name: 'Preboarding Restore', email: 'preboarding@example.com', packetType: packetType.id })
+  assert.equal(packet.delivery.status, 'accepted')
+  assert.ok(preboardingLink)
+  assert.equal((await server.raw(preboardingLink, { body: { step: 'contacts', phone: '206-555-0160' } })).status, 200)
+  const reviewBefore = await api(`preboarding/${packet.id}`, s.hr.cookie)
+  await api('preboarding.contacts.decide', s.hr.cookie, { packet: packet.id, revision: reviewBefore.revision, decision: 'return', correction: 'Please confirm your area code.' })
+  const contactBefore = await api(`preboarding/${packet.id}`, s.hr.cookie)
+  const packetTypesBefore = await api('preboarding/packet-types', s.hr.cookie)
   const signingState=await signingRestoreSource(server,owner,s)
   const signatureDefinitions=await api('signature-templates',owner)
   const policyFollowup=await api('policy.escalate',s.employee.cookie,{})
@@ -212,6 +228,10 @@ try {
   assert.ok(!header.tables.some(t => /^oa_/.test(t.name)), 'auth credentials, sessions and tokens excluded')
   const items = records.filter(r => r.kind === 'part').flatMap(r => r.items)
   assert.deepEqual(items.filter(item => item.table === 'wl_company_holidays').map(item => item.row), [holiday])
+  assert.ok(!data.includes(Buffer.from(preboardingLink)), 'archive bytes exclude the invitation link')
+  const archivedPacket = items.find(item => item.table === 'wl_preboard_packets' && item.row.id === packet.id).row
+  assert.ok(!Object.hasOwn(archivedPacket, 'portal_hash'), 'archive rows exclude preboarding bearer authority')
+  assert.ok(!/^[a-f0-9]{64}$/.test(archivedPacket.token_hash), 'archive rows replace the historical bearer digest')
   assert.ok(!items.some(item => ['wl_api_credentials', 'wl_api_credential_limits','wl_oauth_tokens','wl_oauth_codes','wl_oauth_refresh','wl_webhooks','wl_webhook_deliveries'].includes(item.table)), 'Credential custody and limits have no archived rows')
   for (const table of ['wl_eeo_answers', 'wl_eeo_recorded', 'wl_contractor_status']) assert.ok(items.some(item => item.table === table), `EEO-001: ${table} is in the owner archive`)
   // ROLE-001: portable authority is the exact union of direct and assigned grants.
@@ -230,6 +250,7 @@ try {
   assert.ok(items.some(item => item.table === 'ik_door_revoked_keys' && item.row.kid === 'restore-revoked-key'), 'DATA-001: permanent key revocation is portable')
   server = await harness({persistTo:join(source,'.wrangler/state'),port:sourcePort,bindings:modelBindings,provider:provider('source')})
   const sourceOwner = await server.signIn('owner@example.com')
+  assert.equal((await server.raw(preboardingLink)).status, 200, 'export leaves the original invitation working')
   const sourceConnections = await api('connections', sourceOwner)
   assert.equal((await api('ai-controls',sourceOwner)).settings.enabled,1,'Export leaves source assistant consent enabled')
   assert.equal((await api(`ai-workflows/${workflow.id}`,sourceOwner)).approvals[0].approvals.length,1,'Export leaves source signoffs unchanged')
@@ -290,6 +311,12 @@ try {
   assert.deepEqual(restoredQuote.days.map(({ date, minutes, holiday }) => [date, minutes, holiday]), [
     [leaveDates.startDate, 480, undefined], [leaveDates.endDate, 0, holiday.name],
   ])
+  assert.equal((await destination.raw(preboardingLink)).status, 404, 'the source invitation cannot open contact details in its restore')
+  assert.equal((await destination.raw(preboardingLink, { body: { step: 'contacts', phone: '206-555-0161' } })).status, 404, 'the source invitation cannot modify restored contact details')
+  assert.deepEqual(await after(`preboarding/${packet.id}`, newOwner), contactBefore, 'the submitted details, revision and correction survive restore')
+  assert.deepEqual(await after('preboarding/packet-types', newOwner), packetTypesBefore, 'role and work state requirements survive restore')
+  const restoredPacket = (await after('preboarding', newOwner)).find(row => row.id === packet.id)
+  assert.equal(restoredPacket.linkAvailable, false, 'HR sees that the restored link needs replacement')
   await signingRestoreProof(destination,newOwner,htmlEmployee,signingState)
   assert.deepEqual(await after('signature-templates',newOwner),signatureDefinitions,'Native template versions, exact digests, placements and historical approvals survive the actual CLI restore')
   await after('signature-templates',owner,undefined,401)

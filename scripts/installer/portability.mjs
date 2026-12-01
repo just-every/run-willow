@@ -25,9 +25,14 @@ export default {
  // Door grants record consumed nonces: retain replay protection, permanent
  // revoked keys, approvals and custody; pause only Business enablement.
  excludeTables: ['wl_agent_installation_owner','wl_agent_people','bs_team','wl_sign_payloads','wl_identity_token_health','wl_api_credentials','wl_api_credential_limits','wl_oauth_tokens','wl_oauth_codes','wl_oauth_refresh','wl_webhooks','wl_webhook_deliveries','wl_ai_workflow_step_approvals'],
+ secretColumns: { wl_preboard_packets: ['portal_hash'] },
  buckets: { files: { prefix: 'sha256/' } },
  requiredConfiguration: ['OWNER_EMAIL', 'SESSION_SECRET', 'SETUP_TOKEN', 'AUTH_ORIGIN', 'MAIL_PROVIDER', 'MAIL_FROM'],
- exportRow: pauseConnections,
+ exportRow(table, row) {
+  // Upgraded packets still have an immutable historical digest in this column.
+  if (table === 'wl_preboard_packets') return { ...row, token_hash: row.id.padEnd(64, '-') };
+  return pauseConnections(table, row);
+ },
  importSafety: {
   agent_door_state:{envelope:[null],local_document:[null],local_revision:[0],local_paused:[1]},
   agent_door_approvals:{state:['executed','refused','expired','rejected']},

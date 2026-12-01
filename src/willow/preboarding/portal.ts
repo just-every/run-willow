@@ -6,6 +6,7 @@ import { RULE_VERSION } from '../eeo/forms'
 import { projection, type AnswerRow } from '../eeo/self'
 import { parseEeoSubmission } from '../eeo/submission'
 import { contractorStatus } from '../retention/settings'
+import { contactStep, contactValues } from './contacts'
 import { activeGuard, authorityGuard, packetById, packetByToken, portalToday, SOURCE, type PacketRow } from './store'
 
 const COLUMNS = `sequence, recorded_at, recorded_on, race_ethnicity, sex, form_version,
@@ -19,14 +20,16 @@ async function historyFor(env: Bindings, packetId: string) {
     sourceSequence: row.sequence, contractorForms: row.contractor_forms ? JSON.parse(row.contractor_forms) : null }))
 }
 
-/** Public portal read: the bearer authorizes this packet's EEO and nothing else. */
+/** The bearer authorizes only the hire's own invitation. */
 export async function packetSelf(env: Bindings, token: string) {
   const packet = await packetByToken(env, token), date = await portalToday(env)
   const history = await historyFor(env, packet.id)
   const contractor = (await contractorStatus(env, date)).contractor
+  const step = contactStep(packet)
+  const contacts = step ? { ...step, ...await contactValues(env, packet) } : null
   await commit(env, [activeGuard(env, packet)], { actor: `preboarding:${packet.id}`, action: 'preboarding.self.read', subject: packet.id })
   return { packet: { id: packet.id, name: packet.name, expiresOn: packet.expires_on, expiresAt: packet.expires_at },
-    current: history[0] ?? null, history, recorded: [],
+    current: history[0] ?? null, history, recorded: [], contacts,
     form: { version: 2 as const, ruleVersion: RULE_VERSION, contractor } }
 }
 

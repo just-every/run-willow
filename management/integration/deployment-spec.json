@@ -670,6 +670,18 @@
       "name": "core-0109_company_holidays.sql",
       "sha256": "a37baf826d5c9ea993d015e74e918e77358828f44c7ba98c91aab18238288467",
       "sql": "-- One calendar of employer-local dates per Willow installation.\nCREATE TABLE wl_company_holidays (\n  date TEXT PRIMARY KEY NOT NULL,\n  name TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "core-0110_preboarding_contacts.sql",
+      "sha256": "fee0ec8cb8b1a5b186c3c0ea3742bf00c91291daee8aa942c681650df4ed0f0a",
+      "sql": "CREATE TABLE wl_preboard_packet_types (\n  id TEXT PRIMARY KEY,\n  role TEXT NOT NULL COLLATE NOCASE,\n  work_state TEXT NOT NULL,\n  required_fields TEXT NOT NULL,\n  UNIQUE (role, work_state)\n);\n\n-- Each invitation keeps the requirements in effect when it was sent.\n-- Existing invitations have no contact step and keep their EEO-only behavior.\nCREATE TABLE wl_preboard_contacts (\n  packet_id TEXT PRIMARY KEY REFERENCES wl_preboard_packets(id),\n  role TEXT NOT NULL,\n  work_state TEXT NOT NULL,\n  required_fields TEXT NOT NULL,\n  status TEXT NOT NULL DEFAULT 'awaiting' CHECK (status IN ('awaiting', 'submitted', 'returned', 'approved')),\n  revision INTEGER NOT NULL DEFAULT 0,\n  details TEXT,\n  correction TEXT,\n  updated_at INTEGER NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "core-0111_preboarding_link_authority.sql",
+      "sha256": "2ec3b16912d2de5936455ef55b78b511db45098db7e8b32c06be5a1eebe58c17",
+      "sql": "-- Preserve already-issued links on upgrade. The archive excludes portal_hash,\n-- so restoring a packet preserves its work without restoring the bearer link.\nALTER TABLE wl_preboard_packets ADD COLUMN portal_hash TEXT CHECK (length(portal_hash) = 64);\nUPDATE wl_preboard_packets SET portal_hash = token_hash WHERE status = 'active';\nCREATE UNIQUE INDEX wl_preboard_portal_hash ON wl_preboard_packets(portal_hash) WHERE portal_hash IS NOT NULL;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

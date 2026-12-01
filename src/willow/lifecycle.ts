@@ -113,7 +113,9 @@ export async function prepareJoiner(env: Bindings, actor: Actor, input: Input) {
     statements = created.statements
   }
   const packetId = input.text('preboardingPacket', {optional:true,max:100})
-  const preboarding = packetId ? await promotePacketStatements(env,actor,packetId,personId) : []
+  const preboarding = packetId ? await promotePacketStatements(env, actor, packetId, personId, {
+    rehire: !!existing, suppliedPrivateFields: PRIVATE_FIELDS.some(field => input.has(field)),
+  }) : []
   const period = await startPeriodStatements(env, actor, input, personId, employer.currency)
   const custom = await customValueStatements(env, actor, personId, customValuesInput(input), period.start, { requireAll: true })
   const opened = await caseStatements(env, actor, template, personId, period.periodId, period.start, period.terms.managerPersonId, await workflowContext(env, period.terms, period.type))

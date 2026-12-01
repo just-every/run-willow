@@ -15,7 +15,7 @@ export async function movePreboarding(env: Bindings, stores: PreboardStore[], er
   for (const store of stores) {
     if (store.item.disposition === 'held' || store.item.disposition === 'retained') {
       const columns = (await all<{ name: string }>(env, `PRAGMA table_info(${store.table})`))
-        .map(row => row.name).filter(name => name !== 'token_hash')
+        .map(row => row.name).filter(name => name !== 'token_hash' && name !== 'portal_hash')
       for (const hold of store.holds.length ? store.holds : [null]) {
         statements.push(stmt(env, `INSERT INTO wl_retained_records
           (erasure_id, store, table_name, class, rule, expiry, hold_id, row_json, created_at)

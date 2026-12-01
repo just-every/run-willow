@@ -25,7 +25,8 @@ export async function retention(env: Bindings, actor: Actor, asOf = actor.today)
   return {
     tableVersion: TABLE_VERSION, classes: Object.entries(CLASSES).map(([key, value]) => ({ key, ...value })), adopted: await adoption(env),
     contractor: await contractorStatus(env, actor.today),
-    workStates: (await all<{ state: string }>(env, 'SELECT DISTINCT work_state AS state FROM wl_locations WHERE work_state IS NOT NULL ORDER BY work_state')).map(row => row.state),
+    workStates: (await all<{ state: string }>(env, `SELECT work_state AS state FROM wl_locations WHERE work_state IS NOT NULL
+      UNION SELECT work_state FROM wl_preboard_contacts ORDER BY state`)).map(row => row.state),
     states: await stateRules(env), holds: await holds(env),
     mappings: {
       documentCategories: (await all<{ id: string; name: string }>(env, 'SELECT id, name FROM wl_doc_categories ORDER BY name')).map(row => ({ ...row, class: label('document_category', row.id) })),

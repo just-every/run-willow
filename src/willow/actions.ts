@@ -22,7 +22,7 @@ import { writeCompensationRecord } from './compensation/records'
 import { editJobField } from './job-write'
 import { proposeDocument } from './document-write'
 import { editOtherPersonal } from './levels/other-personal'
-import { createPacket, withdrawPacket } from './preboarding'
+import { createPacket, decideContacts, savePacketType, withdrawPacket } from './preboarding'
 import { inviteApplicant, revokeApplicantInvitation, closeApplication } from './eeo-applicants'
 import { createHiringOpening, setHiringTeam, addHiringCandidate, moveHiringCandidate, scoreHiringCandidate, addHiringResume } from './hiring'
 import { previewLevel, applyLevel } from './levels/actions'
@@ -89,6 +89,7 @@ export const actions: Record<string, Handler> = {
   'ai.configure': configureAi, 'ai.policy.include': includeAiPolicy, 'policy.answer': policyAnswer,
   'webhook.register':registerWebhook,'webhook.disable':disableWebhook,'webhook.approve':approveWebhook,'webhook.replay':replayWebhook,'webhook.run':runWebhooksNow,
   'preboarding.send': createPacket, 'preboarding.withdraw': withdrawPacket,
+  'preboarding.packetType': savePacketType, 'preboarding.contacts.decide': decideContacts,
   'hiring.selfId.invite': inviteApplicant, 'hiring.selfId.withdraw': revokeApplicantInvitation, 'hiring.close': closeApplication,
   'hiring.opening': createHiringOpening, 'hiring.team': setHiringTeam, 'hiring.candidate': addHiringCandidate, 'hiring.move': moveHiringCandidate, 'hiring.scorecard': scoreHiringCandidate, 'hiring.resume': addHiringResume,
   'level.preview': previewLevel, 'level.apply': applyLevel,

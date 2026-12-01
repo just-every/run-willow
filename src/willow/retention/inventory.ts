@@ -104,6 +104,7 @@ export const STORES: Store[] = [
   s('protected_absences', 'wl_protected_absences', 'Protected-leave absences', cls('protected_leave'), `t.case_id IN ${PCASES}`, { ms: 't.recorded_at' }),
   s('protected_certs', 'wl_protected_certifications', 'Protected-leave certifications', cls('protected_leave'), `t.case_id IN ${PCASES}`, { ms: 't.uploaded_at', blob: 't.size' }),
   s('preboard_eeo', 'wl_preboard_eeo_answers', 'Preboarding self-identification answers', cls('eeo'), 't.packet_id IN (SELECT id FROM wl_preboard_packets WHERE linked_person_id = ?1)', {ms:'t.recorded_at'}),
+  s('preboard_contacts', 'wl_preboard_contacts', 'Preboarding contact details and review', cls('personnel'), 't.packet_id IN (SELECT id FROM wl_preboard_packets WHERE linked_person_id = ?1)', {ms:'t.updated_at'}),
   s('preboard_packets', 'wl_preboard_packets', 'Preboarding invitations', 'erase', 't.linked_person_id = ?1', {ms:'t.created_at'}),
   s('preboard_identities', 'wl_preboard_identities', 'Preboarding contact identity', 'erase', 't.id IN (SELECT identity_id FROM wl_preboard_packets WHERE linked_person_id = ?1)', {ms:'t.created_at'}),
   s('applicant_eeo', 'wl_applicant_eeo_answers', 'Application self-identification answers', cls('eeo'), `t.application_id IN ${APPS}`, {ms:'t.recorded_at'}),
@@ -210,6 +211,7 @@ export const DYNAMIC = [...AGENT_CUSTODY,'wl_documents', 'wl_document_versions',
 /** Tables that hold no person's data, each with its reason. The preview refuses when a table is in neither list. */
 const NONE = (reason: string, ...tables: string[]): [string, string][] => tables.map(table => [table, reason])
 export const OUT_OF_SCOPE = new Map<string, string>([
+  ...NONE('role and work-state packet definitions contain requirements only', 'wl_preboard_packet_types'),
   ...NONE('Private erasure HMAC key and value-free source tombstones; installation archives preserve the fence', 'wl_retention_import_secret', 'wl_erased_import_keys', 'wl_import_erasure_fences'),
   ...NONE('employer configuration', 'wl_okta_settings', 'wl_ai_handbooks', 'wl_ai_handbook_versions', 'wl_ai_handbook_approvals', 'wl_ai_handbook_inclusions', 'wl_ai_settings', 'wl_employer', 'wl_connections', 'wl_import_door', 'wl_payroll_layout', 'wl_work_policy', 'wl_locations', 'wl_departments', 'wl_divisions', 'wl_legal_entities', 'wl_schedules', 'wl_doc_categories'),
   ...NONE('employer configuration', 'wl_company_holidays'),

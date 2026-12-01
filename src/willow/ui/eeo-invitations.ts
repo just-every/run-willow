@@ -2,15 +2,18 @@
 import { DISCLOSURES } from '../eeo/forms'
 import type { EeoRevision } from '../eeo/types'
 import { eeoFields, eeoHistoryRow, HISTORY_HEADERS } from './eeo'
-import { h, page, table } from './html'
+import { h, page, table, type Html } from './html'
 import type { Actor } from '../actor'
 
 type Invitation = { current: EeoRevision | null; history: EeoRevision[]; expiresAt: number; form: { contractor: boolean }; phase?: 'pre-offer'|'post-offer' }
-export function invitationPage(kind: 'preboarding'|'applicant', data: Invitation, path: string, url: URL) {
+export function invitationPage(kind: 'preboarding'|'applicant', data: Invitation, path: string, url: URL, contacts?: Html) {
  const applicant = kind === 'applicant'
  const disclosures = applicant ? DISCLOSURES.slice(0,2) : DISCLOSURES
- const response = page('Voluntary self-identification', null, h`<h1>Voluntary self-identification</h1>
- <p>${applicant ? 'This is a separate step for one submitted application. Answering does not affect selection. Your hiring team never sees your answers.' : 'This invitation opens only your own voluntary EEO answers. HR sees that this step is done whether you answer or decline.'}</p>
+ const title = contacts ? 'Your preboarding packet' : 'Voluntary self-identification'
+ const response = page(title, null, h`<h1>${title}</h1>
+ ${contacts ?? ''}
+ ${contacts ? h`<h2>Voluntary self-identification</h2>` : ''}
+ <p>${applicant ? 'This is a separate step for one submitted application. Answering does not affect selection. Your hiring team never sees your answers.' : 'HR sees that voluntary self-identification is done whether you answer or decline.'}</p>
  <ul>${disclosures.map(text=>h`<li>${text}</li>`)}</ul>
  <p>Invitation expires ${new Date(data.expiresAt).toISOString()}. ${applicant ? `${data.phase === 'pre-offer' ? 'Pre-offer' : 'Post-offer'} invitation.` : 'When employment starts, your answers become your employee EEO record unchanged.'}</p>
  <section class="card"><h2>Your answers</h2><p>Choose “I do not wish to self-identify” to decline. Each save keeps a new version of your answers.</p>
