@@ -7,6 +7,7 @@ import { formatInstant } from '../dates'
 import { iconPaths, type IconName } from '../../ui/icon-paths'
 import { sentence } from './labels'
 import { describeError } from './errors'
+import { managesTexasNewHires, TEXAS_NEW_HIRES_PATH } from '../texas-new-hires'
 export { describeError } from './errors'
 
 export const esc = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]!))
@@ -39,6 +40,7 @@ const NAV: NavItem[][] = [[
   { href:'/app/reports/library',label:'Report library',icon:'chart',show:actor=>can(actor,'reports.read')||hasScopedGrant(actor,'reports.read')||actor.reports.size>0||actor.reportGrants.some(grant=>grant.reports.some(id=>id.startsWith('builtin-'))) },
   { href: '/app/reports', label: 'Reports', icon: 'chart', show: actor => can(actor, 'reports.read') || hasScopedGrant(actor, 'reports.read') || actor.reports.size > 0 },
   { href: '/app/preboarding', label: 'Preboarding', icon: 'checklist', show: actor => can(actor,'people.manage') },
+  { href: TEXAS_NEW_HIRES_PATH, label: 'Texas new-hire reporting', icon: 'document', show: managesTexasNewHires },
   { href: '/app/proposals', label: 'Proposals', icon: 'sparkle', show: actor => can(actor, 'people.manage') },
   { href: '/app/eeo/self', label: 'Voluntary self-ID', icon: 'people', show: actor => !!actor.personId },
   { href: '/app/eeo/person', label: 'EEO compliance', icon: 'shield', show: actor => actor.permissions.has('eeo.individual') || actor.scoped.some(grant => grant.permissions.has('eeo.individual')) },

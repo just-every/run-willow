@@ -1,4 +1,5 @@
 import { proposalInstructionsPage } from './ui/proposal-instructions'
+import { texasNewHirePage, texasNewHiresPage } from './ui/texas-new-hires'
 import { confirmation, consumeConfirmation } from './flash'
 import { signatureTemplateSettings } from './ui/signature-templates'
 import { signaturePayloadFile } from './sign/payloads'
@@ -300,6 +301,8 @@ const pages: Record<string, Page> = {
   leave: (env, actor, _request, url) => leavePage(env, actor, url),
   request: (env, actor, _request, url, id) => requestPage(env, actor, id, url),
   settings: (env, actor, _request, url) => settingsPage(env, actor, url),
+  texasNewHires: (env, actor, _request, url) => texasNewHiresPage(env, actor, url),
+  texasNewHire: (env, actor, _request, url, id) => texasNewHirePage(env, actor, id, url),
   access: (env, actor, request, url) => accessPage(env, actor, request, url),
   payroll: (env, actor, _request, url) => payrollPage(env, actor, url),
   batchFile: (env, actor, _request, _url, id) => batchFile(env, actor, id),

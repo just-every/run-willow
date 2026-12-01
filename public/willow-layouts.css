@@ -142,3 +142,17 @@ ul.cases { list-style: none; padding: 0; }
 .preview-facts > dt { font-weight: 600; margin-top: .75rem; }
 .preview-facts > dd { margin: .25rem 0 .75rem; }
 .preview-facts ul { padding-inline-start: 1.25rem; }
+
+.texas-hire-print section { margin: 24px 0; }
+.texas-hire-print strong { display: block; }
+@media print {
+  body:has(.texas-hire-print) { background: white; color: black; }
+  .shell:has(.texas-hire-print) { min-height: 0; background: none; }
+  .shell:has(.texas-hire-print) .rail,
+  .texas-hire-print .back,
+  .texas-hire-print .print-instructions { display: none; }
+  .shell:has(.texas-hire-print) main { max-width: none; margin: 0; padding: 0; }
+  .texas-hire-print h1 { margin-top: 0; font-size: 26pt; }
+  .texas-hire-print section { break-inside: avoid; }
+  .texas-hire-print input { border: 0; border-bottom: 1px solid black; border-radius: 0; background: white; color: black; }
+}

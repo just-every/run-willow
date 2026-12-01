@@ -1,4 +1,5 @@
 import { audit } from './audit'
+import { texasNewHire, texasNewHires } from './texas-new-hires'
 import { webhookList } from './webhooks'
 import { trainingHome } from './training'
 import { signatureRequests,signatureRequest } from './sign/requests'
@@ -119,6 +120,8 @@ export const views: Record<string, View> = {
   changeRequests: (env, actor) => changeRequests(env, actor),
   changeRequest: (env, actor, _request, id) => changeRequest(env, actor, id),
   work: workList,
+  texasNewHires,
+  texasNewHire: (env, actor, _request, id) => texasNewHire(env, actor, id),
   progress: (env, actor, _request, _id, url) => progress(env, actor, url.searchParams.get('select') ?? ''),
   connections:(env,actor)=>actor.owner?connections(env,actor):connectionOverview(env,actor),
   payrollLayout: layoutView,

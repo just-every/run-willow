@@ -62,6 +62,7 @@ export const STORES: Store[] = [
   s('terms', 'wl_terms', 'Employment terms and pay-rate history', cls('payroll'), `t.period_id IN ${PER}`, { ms: 't.recorded_at' }),
   s('pay', 'wl_term_pay', 'Compensation on each terms version', cls('payroll'), `t.term_id IN ${TERMS}`),
   s('entities', 'wl_period_entities', 'Legal-entity assignment of each period', cls('payroll'), `t.period_id IN ${PER}`, { ms: 't.set_at' }),
+  s('texas_new_hire_receipts', 'wl_texas_new_hire_receipts', 'Texas new-hire filing receipts', cls('personnel'), `t.period_id IN ${PER}`, { ms: 't.recorded_at' }),
   s('leave_accounts', 'wl_leave_accounts', 'Leave accounts', cls('payroll'), `t.period_id IN ${PER}`, { ms: 't.created_at' }),
   s('leave_ledger', 'wl_ledger', 'Leave ledger entries', cls('payroll'), `t.account_id IN ${ACC}`, { ms: 't.recorded_at' }),
   s('leave_requests', 'wl_leave_requests', 'Time-off requests and decisions', cls('payroll'), 't.person_id = ?1', { ms: 't.requested_at' }),
@@ -175,6 +176,7 @@ export const STORES: Store[] = [
 
 // Rows another person's records keep: the person's attribution is replaced by the erasure label.
 export const AUTHORED: [string, string][] = [
+  ['wl_texas_new_hire_receipts', 'recorded_by'],
   ['wl_sign_cohorts','initiator'], ['wl_sign_cohorts','hr_member'], ['wl_sign_payloads','member_id'], ['wl_sign_events','member_id'], ['wl_sign_requests','hr_member'], ['wl_sign_reviews','actor'], ['wl_sign_templates','recorded_by'], ['wl_sign_template_approvals','approved_by'],
   ['wl_okta_accounts','linked_by'], ['wl_okta_reviews','actor'], ['wl_okta_settings','approved_by'],
   ['wl_ai_policy_escalations','resolved_by'],

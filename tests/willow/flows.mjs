@@ -431,6 +431,67 @@ try {
     await h.api(`preview?member=${ids.patMember}&person=${ids.sam}`, cookie.mia, undefined, 403)
   })
 
+  await check('US-002 Texas new-hire reporting', async () => {
+    const texas = (await h.api('location.create', cookie.hana, { name: 'Austin', timezone: 'America/Chicago', workState: 'TX' })).id
+    const entity = await h.api('entity.create', cookie.hana, { name: 'Willow Austin LLC' })
+    const otherEntity = await h.api('entity.create', cookie.hana, { name: 'Willow Services LLC' })
+    const startDate = '2024-02-19', dueDate = '2024-03-10'
+    const hire = await h.api('joiner.start', cookie.hana, {
+      template: ids.joinerTemplate, legalName: 'Devon Brooks', startDate, employmentType: 'full_time',
+      jobTitle: 'Account Executive', locationId: texas, managerPersonId: ids.mia,
+    })
+    ids.texasPeriod = hire.period
+    const list = 'texas-new-hires', api = `${list}/${hire.period}`
+    const detail = `/app/${api}`, print = `${detail}?print=1`
+    const source = `texas-new-hire:${hire.period}`
+    const work = async who => (await h.api('work', cookie[who])).items.find(item => item.source === source)
+    assert.equal((await h.api('me', cookie.mia)).manages.includes(hire.person), true)
+    assert.deepEqual((await h.api(list, cookie.hana)).map(row => row.id), [hire.period])
+    assert.equal((await h.api(api, cookie.hana)).legalEntity, null)
+    assert.equal((await work('hana')).progress, 'Awaiting legal entity')
+    assert.equal((await h.raw(print, { cookie: cookie.hana })).status, 409)
+    const assignment = await h.submit('period.entity', cookie.hana, { period: hire.period, entity: entity.id }, `/app/${list}`)
+    assert.equal(assignment.searchParams.get('notice'), 'Saved.')
+    const pending = await h.api(api, cookie.hana)
+    assert.deepEqual(pending.legalEntity, entity)
+    assert.deepEqual([pending.startDate, pending.dueDate, pending.status, pending.receipt], [startDate, dueDate, 'pending', null])
+    assert.equal((await work('hana')).dueDate, dueDate)
+    const page = await h.raw(detail, { cookie: cookie.hana })
+    assert.equal(page.status, 200)
+    assert.ok((await page.text()).includes(`href="${print}"`))
+    const printable = await h.raw(print, { cookie: cookie.hana })
+    assert.equal(printable.status, 200)
+    const html = await printable.text()
+    for (const value of ['Devon Brooks', 'Willow Austin LLC', 'Feb 19, 2024', 'Mar 10, 2024', 'name="fein"', 'name="ssn"']) {
+      assert.ok(html.includes(value), value)
+    }
+    assert.ok(!html.includes('<form'), 'filing fields stay on the print page')
+    const receipt = { period: hire.period, revision: pending.revision, receipt: 'SYNTHETIC-TX-RECEIPT-157' }
+    for (const route of [`/app/${list}`, detail, print, `/api/willow/${list}`, `/api/willow/${api}`]) {
+      assert.equal((await h.raw(route, { cookie: cookie.mia })).status, 404)
+    }
+    await h.api('texasNewHire.receipt', cookie.mia, receipt, 403)
+    await h.api('texasNewHire.receipt', cookie.hana, { ...receipt, receipt: '  ' }, 400)
+    assert.equal((await h.api(api, cookie.hana)).status, 'pending')
+    assert.equal((await work('hana')).progress, 'Awaiting filing receipt')
+    assert.equal(await work('mia'), undefined)
+    await h.api('period.entity', cookie.hana, { period: hire.period, entity: otherEntity.id })
+    await h.api('texasNewHire.receipt', cookie.hana, receipt, 409)
+    receipt.revision = (await h.api(api, cookie.hana)).revision
+    const saved = await h.submit('texasNewHire.receipt', cookie.hana, receipt, detail)
+    assert.equal(saved.searchParams.get('notice'), 'Saved.')
+    await h.api('period.entity', cookie.hana, { period: hire.period, entity: entity.id })
+    const filed = await h.api(api, cookie.hana)
+    assert.deepEqual([filed.status, filed.legalEntity, filed.receipt.reference], ['filed', otherEntity, receipt.receipt])
+    assert.ok((await (await h.raw(detail, { cookie: cookie.hana })).text()).includes(receipt.receipt))
+    assert.equal(await work('hana'), undefined)
+    await h.api('texasNewHire.receipt', cookie.hana, receipt, 409)
+    await h.api(api, cookie.mia, undefined, 404)
+    const audit = await h.api('audit', cookie.hana)
+    assert.ok(audit.some(event => event.action === 'texasNewHire.receipt' && event.subject === hire.person))
+    assert.ok(!JSON.stringify(audit).includes(receipt.receipt), 'receipt contents stay in the restricted filing record')
+  })
+
   await check('WIL-03', async () => {
     // ROLE-001: preserve the exact legacy combinations in named levels before
     // crawling every registered door. No preset substitution or extra grants.
@@ -467,6 +528,10 @@ try {
     const values = { signaturePayloadFile:['unknown-payload'],signatureReviewFile:['unknown-review'],signatureRequest:['unknown-signature'],signatureFile:['unknown-signature'], aiWorkflow:['unknown-workflow'], builtinReport:['builtin-headcount','builtin-payroll','builtin-i9-documents'],builtinReportCsv:['builtin-headcount','builtin-payroll','builtin-i9-documents'],builtinReportXlsx:['builtin-headcount','builtin-payroll','builtin-i9-documents'],eeoPreboarding: [eeoPacket.id], eeoApplicant: [eeoApplication.id], eeoPerson: [ids.sam, ids.lee], erasureReceipt: ['unknown-receipt'], eeoRun: ['unknown-run'], eeoRunPeople: ['unknown-run'], eeoRunAggregate: ['unknown-run'], hiringOpening: ['unknown-opening'], hiringApplication: ['unknown-application'], levelReview: ['unknown-review'], performanceCycle: ['unknown-review'], performanceFile: ['unknown-review'], surveyPlan: ['unknown-plan'], surveyCsv: ['unknown-survey'], survey: ['unknown-survey'], surveyResults: ['unknown-survey'], compensationCycle: ['unknown-cycle'], companyFile: ['unknown-shared-file'], protectedCase: ['unknown-protected'], protectedDetail: ['unknown-protected','unknown-protected?certificate=1'], customReport: [selectedReport.id], customReportCsv: [selectedReport.id], customReportXlsx: [selectedReport.id], selfChange: ['unknown-self-change'], modelDraft: ['unknown-proposal'], changeRequest: ['unknown-request'], change: ['unknown-request', 'unknown-request?attachment=unknown'], person: [...people, 'me'], context: [...people, 'me'], case: cases, leave: requests, batch: ids.batches, proposal: ids.proposals, request: requests, batchFile: ids.batches, document: versions }
     const fill = (pattern, name) => {
       const base = pattern.replace(/^\^|\$$/g, '').replace(/\\\./g, '.')
+      if (name === 'texasNewHire') {
+        const path = base.replace('([\\w-]+)', ids.texasPeriod)
+        return base.startsWith('/app/') ? [path, `${path}?print=1`] : [path]
+      }
       if (name === 'employeeBundle') return ['self', 'team', 'organization'].map(scope => `${base}?scope=${scope}&fields=name,phone,payAmount,payrollId&history=employment,leave,lifecycle,documents`)
       if (name === 'employeeCsv' || name === 'employeeXlsx') return ['self', 'team', 'organization'].map(scope => `${base}?scope=${scope}&fields=name,phone,payAmount,payrollId` )
       if (name === 'preview') return memberIds.flatMap(member => [ids.sam, ids.lee].map(person => `preview?member=${member}&person=${person}`))

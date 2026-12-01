@@ -1,4 +1,5 @@
 import { savePerformanceEntry } from './performance/entries'
+import { recordTexasNewHireReceipt } from './texas-new-hires'
 import { auditedSigning } from './sign/action-audit'
 import { prepareSignature } from './sign/payloads'
 import { previewWorkflowSignatures, issueWorkflowSignatures, verifyWorkflowSignatures } from './workflow-signing'
@@ -150,6 +151,7 @@ export const actions: Record<string, Handler> = {
   'department.division': (env, actor, input) => setDepartmentDivision(env, actor, input),
   'entity.create': (env, actor, input) => createLegalEntity(env, actor, input),
   'period.entity': (env, actor, input) => setPeriodEntity(env, actor, input),
+  'texasNewHire.receipt': recordTexasNewHireReceipt,
   'schedule.create': (env, actor, input) => createSchedule(env, actor, input),
   'category.create': (env, actor, input) => createCategory(env, actor, input),
   'member.permissions': (env, actor, input, request) => setPermissions(env, actor, input, request),
