@@ -326,6 +326,67 @@ try {
     ids.batches = [draft.id, next.id]
   })
 
+  await check('BENEFITS-002', async () => {
+    const path = '/app/payroll/deductions'
+    const read = (who, query = '') => h.api(`payroll/deductions${query}`, cookie[who])
+    const approve = 'benefits.deduction.approve', open = 'payroll.deduction.review', record = 'payroll.deduction.record'
+    const initial = { person: ids.sam, code: 'HEALTH', effectiveFrom: addDays(today, -10), amount: '25.00' }
+    await h.api(approve, cookie.pat, initial, 403)
+    await h.api(approve, cookie.ivan, initial, 403)
+    await h.api('payroll/deductions', cookie.mia, undefined, 403)
+    assert.equal((await h.raw(path, { cookie: cookie.sam })).status, 403)
+    const { id: rule } = await h.api(approve, cookie.hana, initial)
+    const periodStart = addDays(today, -6), periodEnd = today
+    const query = '?' + new URLSearchParams({ rule, periodStart, periodEnd })
+    const before = (await read('pat', query)).preview
+    assert.equal(before.expectedCents, 2500)
+
+    const change = { ...initial, effectiveFrom: addDays(periodStart, 3), amount: '50.00' }
+    const approved = await h.submit(approve, cookie.hana, change, path)
+    assert.equal(approved.searchParams.get('notice'), 'Saved.')
+    const { preview } = await read('pat', query)
+    assert.equal(preview.currency, 'AUD')
+    assert.equal(preview.expectedCents, 3929)
+    assert.deepEqual(preview.segments, [
+      { from: periodStart, days: 3, amountCents: 2500 },
+      { from: change.effectiveFrom, days: 4, amountCents: 5000 },
+    ])
+    const body = { rule, periodStart, periodEnd, fingerprint: preview.fingerprint }
+    await h.api(open, cookie.hana, body, 403)
+    await h.api(open, cookie.pat, { ...body, fingerprint: before.fingerprint }, 409)
+    const nativePreview = await h.raw(path + query, { cookie: cookie.pat })
+    assert.equal(nativePreview.status, 200)
+    assert.match(await nativePreview.text(), /Expected deduction 39\.29 AUD/)
+    const opened = await h.submit(open, cookie.pat, body, path)
+    assert.equal(opened.searchParams.get('notice'), 'Saved.')
+    const [queued] = (await read('pat')).reviews
+    assert.equal(queued.status, 'awaiting_preview')
+    assert.equal((await h.api(open, cookie.pat, body)).id, queued.id, 'retry uses the same review')
+    const mismatch = { review: queued.id, revision: queued.revision, reference: 'payroll-preview-1', amount: '25.00' }
+    await h.api(record, cookie.hana, mismatch, 403)
+    const first = await h.api(record, cookie.pat, mismatch)
+    const [assigned] = (await read('pat')).reviews
+    assert.equal(assigned.status, 'mismatch')
+    assert.equal(assigned.expectedCents, 3929)
+    assert.equal(assigned.observations[0].amountCents, 2500)
+    assert.equal(assigned.assignee.id, ids.patMember)
+    assert.deepEqual((await read('hana')).reviews, [])
+    const reviewPage = await h.raw(path, { cookie: cookie.pat })
+    assert.match(await reviewPage.text(), /Open mismatch/)
+
+    await h.api(record, cookie.pat, { ...mismatch, revision: assigned.revision, amount: '39.29' }, 409)
+    await h.api(record, cookie.pat, { ...mismatch, reference: 'payroll-preview-stale', amount: '39.29' }, 409)
+    await h.api(record, cookie.pat, { ...mismatch, revision: assigned.revision, reference: 'payroll-preview-2', amount: '35.00' })
+    const [stillOpen] = (await read('pat')).reviews
+    assert.equal(stillOpen.status, 'mismatch')
+    const corrected = { ...mismatch, revision: stillOpen.revision, reference: 'payroll-preview-3', amount: '39.29' }
+    assert.equal((await h.submit(record, cookie.pat, corrected, path)).searchParams.get('notice'), 'Saved.')
+    assert.equal((await h.api(record, cookie.pat, mismatch)).observation, first.observation, 'a replay preserves the latest evidence')
+    const [matched] = (await read('pat')).reviews
+    assert.equal(matched.status, 'matched')
+    assert.deepEqual(matched.observations.map(row => row.amountCents), [3929, 3500, 2500])
+  })
+
   await check('WIL-12', async () => {
     const end = addDays(today, 14)
     const leaver = await h.api('leaver.start', cookie.hana, { period: ids.leePeriod, endDate: end, reason: SECRET.endReason, template: ids.leaverTemplate })

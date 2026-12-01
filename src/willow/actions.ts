@@ -63,7 +63,8 @@ import type { Input } from './input'
 import { accrue, adjust, approveOpening, approvePolicy, cancelLeave, correctLeave, createPolicy, decideLeave, openAccount, requestLeave, withdrawLeave } from './leave'
 import { completeCase, completeTask, createTemplate, scheduleMover, startJoiner, startLeaver } from './lifecycle'
 import { importAccess, bulkGiveAccess, configureDefaultAccess, endAccess, giveAccess, setPermissions } from './members'
-import { acknowledgeBatch, createBatch, discardBatch, exportBatch } from './payroll'
+import { acknowledgeBatch, createBatch, discardBatch, exportBatch, openDeductionReview, recordDeductionObservation } from './payroll'
+import { approveDeductionRule } from './benefits/deductions'
 import { cancelTerms, setPayrollId, updatePerson } from './people'
 import { decideProposal, propose } from './proposals'
 
@@ -203,6 +204,9 @@ export const actions: Record<string, Handler> = {
   'payroll.discard': (env, actor, input) => discardBatch(env, actor, input),
   'payroll.export': (env, actor, input) => exportBatch(env, actor, input),
   'payroll.acknowledge': (env, actor, input) => acknowledgeBatch(env, actor, input),
+  'benefits.deduction.approve': approveDeductionRule,
+  'payroll.deduction.review': openDeductionReview,
+  'payroll.deduction.record': recordDeductionObservation,
   'proposal.create': (env, actor, input) => propose(env, actor, input),
   'proposal.decide': (env, actor, input) => decideProposal(env, actor, input),
 }

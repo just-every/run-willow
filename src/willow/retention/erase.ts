@@ -96,9 +96,9 @@ export async function moveRows(env: Bindings, rowTargets: RowTarget[], ids: Map<
         SELECT ?2, ?3, ?4, ?5, ?6, ?7, ?8, json_object(${columns.map(column => `'${column}', t.${column}`).join(', ')}), ?9 FROM ${target.table} t WHERE ${meta.rowid ? 't.rowid' : `json_array(${meta.pk.map(column => `t.${column}`).join(', ')})`} IN (SELECT value FROM json_each(?1))`,
         JSON.stringify(list), erasureId, target.id, target.table, target.item.class, target.item.rule, target.item.expiry, target.item.hold, at))
     }
-    // Peer awards and shared signing records stay live with anonymized attribution.
+    // Peer awards, assigned reviews and shared signing records stay live with anonymized attribution.
     // Holds preserve the original in restricted custody before that redaction.
-    if (target.id !== COMPENSATION_AUTHORSHIP && !(target.id.startsWith('wl_sign_') || ['signature_reviews', 'signature_cohorts'].includes(target.id) || target.table === 'wl_sign_reviews')) deletions.push(stmt(env, `DELETE FROM ${target.table} WHERE ${where}`, JSON.stringify(list)))
+    if (target.id !== COMPENSATION_AUTHORSHIP && target.id !== 'deduction_review_assignee' && !(target.id.startsWith('wl_sign_') || ['signature_reviews', 'signature_cohorts'].includes(target.id) || target.table === 'wl_sign_reviews')) deletions.push(stmt(env, `DELETE FROM ${target.table} WHERE ${where}`, JSON.stringify(list)))
   }
   // A preview blob can be evidence for several categories. Copy every applicable
   // retained use before deleting its one live file row.

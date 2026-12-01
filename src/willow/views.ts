@@ -52,7 +52,7 @@ import { readablePolicies, approvals, leaveDetail, policies, quote } from './lea
 import { caseDetail, myTasks, templates } from './lifecycle'
 import { members, visibilityPreview } from './members'
 import { importJobs } from './movein/bamboohr'
-import { batchDetail, batches } from './payroll'
+import { batchDetail, batches, payrollDeductions } from './payroll'
 import { directory, personView } from './profile'
 import { directoryFilters, filterDirectory, organizationChart } from './organization'
 import { API_DOORS, match } from './doors'
@@ -149,6 +149,7 @@ export const views: Record<string, View> = {
   approvals: (env, actor) => approvals(env, actor),
   quote: (env, actor, _request, _id, url) => quote(env, actor, query(url)),
   payroll: (env, actor) => batches(env, actor),
+  payrollDeductions: (env, actor, _request, _id, url) => payrollDeductions(env, actor, url),
   batch: (env, actor, _request, id) => batchDetail(env, actor, id),
   reports: (env, actor, _request, _id, url) => summary(env, actor, url),
   proposals: (env, actor) => proposals(env, actor),

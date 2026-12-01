@@ -46,6 +46,13 @@ const ERRORS: Record<string, string> = {
   employee_number_taken: 'That employee number already belongs to another person.',
   invalid_column_heading: 'Each column heading must contain 1–60 printable characters and cannot start with =, +, - or @. Symbols such as # are allowed.',
   payroll_calculation_changed: 'Payroll calculation rules changed after this draft was prepared. Discard it and prepare a fresh batch.',
+  invalid_deduction_code: 'Use a deduction code made up of letters, digits, dots, underscores or hyphens. Start with a letter or digit.',
+  invalid_deduction_amount: 'Enter an amount with up to two decimal places. Approved rule amounts must be zero or greater.',
+  deduction_date_taken: 'An approved rule already starts on this date for this person and code.',
+  no_deduction_rules_for_period: 'No approved rule applies to this deduction in the selected period.',
+  deduction_currency_changed: 'This period spans rules in different currencies and needs a manual review.',
+  deduction_preview_changed: 'The approved rules changed. Preview the deduction again before opening a review.',
+  deduction_reference_taken: 'That preview reference already has a different amount. Use the corrected preview’s reference or version.',
   internal_error: 'Willow could not finish this request. Reload the page and check its current status before trying again. If the problem continues, contact your administrator.',
 }
 

@@ -35,6 +35,7 @@ const NAV: NavItem[][] = [[
   { href: '/app/leave', label: 'Leave', icon: 'calendar', show: () => true },
   { href: '/app/people?view=organization', label: 'Organization chart', icon: 'org', show: () => true },
   { href: '/app/payroll', label: 'Payroll', icon: 'wallet', show: actor => can(actor, 'payroll.handoff') && can(actor, 'pay.read') },
+  { href: '/app/payroll/deductions', label: 'Benefit deductions', icon: 'wallet', show: actor => can(actor, 'people.manage') && !(can(actor, 'payroll.handoff') && can(actor, 'pay.read')) },
   { href:'/app/reports/custom',label:'Saved reports',icon:'chart',show:actor=>actor.reportGrants.some(grant=>grant.reports.some(id=>!id.startsWith('builtin-')))&&!can(actor,'reports.read')&&!hasScopedGrant(actor,'reports.read')&&actor.reports.size===0 },
   { href:'/app/reports/library',label:'Report library',icon:'chart',show:actor=>can(actor,'reports.read')||hasScopedGrant(actor,'reports.read')||actor.reports.size>0||actor.reportGrants.some(grant=>grant.reports.some(id=>id.startsWith('builtin-'))) },
   { href: '/app/reports', label: 'Reports', icon: 'chart', show: actor => can(actor, 'reports.read') || hasScopedGrant(actor, 'reports.read') || actor.reports.size > 0 },

@@ -76,6 +76,7 @@ import { importErrorPage } from './ui/movein-error'
 import { directoryPage, personPage } from './ui/people'
 import { accessPage, customFieldsPage, employerPage, settingsPage } from './ui/settings'
 import { auditPage, batchPage, payrollPage, proposalPage, proposalsPage, reportsPage } from './ui/work'
+import { payrollDeductionsPage } from './ui/benefit-deductions'
 import { PAGE_DOORS, INVITATION_DOORS, PUBLIC_API_DOORS, match } from './doors'
 import { route } from './views'
 import { connectionsPage } from './ui/connections'
@@ -302,6 +303,7 @@ const pages: Record<string, Page> = {
   settings: (env, actor, _request, url) => settingsPage(env, actor, url),
   access: (env, actor, request, url) => accessPage(env, actor, request, url),
   payroll: (env, actor, _request, url) => payrollPage(env, actor, url),
+  payrollDeductions: (env, actor, _request, url) => payrollDeductionsPage(env, actor, url),
   batchFile: (env, actor, _request, _url, id) => batchFile(env, actor, id),
   batch: (env, actor, _request, url, id) => batchPage(env, actor, id, url),
   reports: (env, actor, _request, url) => reportsPage(env, actor, url),
