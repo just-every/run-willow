@@ -4,7 +4,8 @@ import { all, insist, one, stmt } from './willow/core'
 import { addDays } from './willow/dates'
 import { configureEmployer, createCategory, createDepartment, createLocation, createSchedule } from './willow/employer'
 import { Input } from './willow/input'
-import { approveOpening, approvePolicy, createPolicy, openAccount, requestLeave } from './willow/leave'
+import { approveOpening, createPolicy, openAccount, requestLeave } from './willow/leave'
+import { approvePolicy, previewPolicy } from './willow/leave-policy/review'
 import { completeCase, completeTask, createTemplate, scheduleMover, startJoiner, startLeaver } from './willow/lifecycle'
 import { addDocument } from './willow/documents'
 import { previewTemplate, publishTemplate } from './willow/workflow-review'
@@ -90,7 +91,10 @@ export async function seedDemo(env: Bindings, { ownerEmail, now }: { ownerEmail:
   return { id: version.policy }
  })
  const draft = await one<{id: string}>(env, "SELECT id FROM wl_policy_versions WHERE policy_id = ? AND status = 'draft'", policy.id)
- if (draft) await approvePolicy(env, actor, input({ version: draft.id }))
+ if (draft) {
+  const review = await previewPolicy(env, actor, input({ version: draft.id }))
+  await approvePolicy(env, actor, input({ version: draft.id, review: review.id }))
+ }
  for (let i = 0; i < 9; i++) {
   const record = records[i]
   const account = (await one<{id: string}>(env, 'SELECT id FROM wl_leave_accounts WHERE period_id = ? AND policy_id = ?', record.period, policy.id)) ?? await openAccount(env, actor, input({ period: record.period, policy: policy.id, cutoverDate: addDays(date, -30), openingHours: String(84 + i * 6), note: 'Sample opening balance reviewed at the monthly cutover.' }))

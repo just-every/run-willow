@@ -1,3 +1,4 @@
+import { approvePolicy } from './approve-policy.mjs'
 // LEAVE-001: complete policy engine and protected-leave acceptance through public Worker doors.
 import assert from 'node:assert/strict'
 import { mkdtemp,rm } from 'node:fs/promises'
@@ -34,7 +35,7 @@ try {
  await as(s.hr.cookie,'policy.approve',{version:p.id},403)
  const salaried=await join('Isabel Rivera',{workEmail:'isabel@example.com',startDate:'2024-01-01',locationId:ca})
  await api('account.open',{period:salaried.period,policy:p.policy,cutoverDate:'2024-12-29',openingHours:'10',note:'Not yet approved'},409)
- await api('policy.approve',{version:p.id})
+ await approvePolicy(api, p.id)
  const a=await account(salaried,p,'2024-12-29')
  await api('leave.accrue',{account:a,through:'2024-12-31'})
  assert.equal((await record(salaried.person,a)).balanceMinutes,720,'LEAVE-001 leap-year proration before service tier')
@@ -51,7 +52,7 @@ try {
  const variants={...rules,tiers:[{afterMonths:0,allowance:{unit:'weeks',amount:52}}],capMinutes:10000,carryover:{capMinutes:null,expiresOn:null},locations:[{locationId:ca,reviewNote:'CA policy reviewed by employer',tiers:[{afterMonths:0,allowance:{unit:'days',amount:365,dayMinutes:240}}],capMinutes:10000,carryover:{capMinutes:null,expiresOn:null}},{locationId:tx,reviewNote:'TX policy reviewed by employer',tiers:[{afterMonths:0,allowance:{unit:'weeks',amount:365/7}}],capMinutes:10000,carryover:{capMinutes:null,expiresOn:null}}]}
  // Use a whole annual allowance for a separately reconciled weekly conversion.
  variants.locations[1].tiers[0].allowance.amount=52
- const vp=await policy('Reviewed hourly and state variants',variants);await api('policy.approve',{version:vp.id})
+ const vp=await policy('Reviewed hourly and state variants',variants);await approvePolicy(api, vp.id)
  const hourly=await join('Mateo Brooks',{workEmail:'mateo@example.com',startDate:'2025-01-01',locationId:ca,payBasis:'hourly',payAmount:'25.00'})
  const va=await account(hourly,vp,'2025-01-01','0')
  const beforeTransfer=await api('mover.schedule',{period:hourly.period,effectiveFrom:'2025-01-03',locationId:tx,scheduleId:short,reason:'Reviewed transfer and shorter schedule'})
@@ -73,7 +74,7 @@ try {
  assert.equal(JSON.stringify((await record(hourly.person,va)).calculations),preserved)
  await api('leave.override.decide',{override:proposed.id,decision:'approve'},409)
  // Carryover is consumed first, and a late reversal cannot resurrect expired minutes.
- const cp=await policy('Carryover consumption',{...rules,capMinutes:null,carryover:{capMinutes:600,expiresOn:'01-03'}});await api('policy.approve',{version:cp.id})
+ const cp=await policy('Carryover consumption',{...rules,capMinutes:null,carryover:{capMinutes:600,expiresOn:'01-03'}});await approvePolicy(api, cp.id)
  const caa=await account(salaried,cp,'2024-12-29')
  await api('leave.accrue',{account:caa,through:'2025-01-01'})
  const used=await api('leave.request',{account:caa,startDate:'2025-01-02',endDate:'2025-01-02'})
@@ -85,16 +86,16 @@ try {
  assert.equal((await record(salaried.person,caa)).balanceMinutes,600,'LEAVE-001 late reversal settles expired carryover without resurrection')
  // Cadence, cap, unpaid rules and eligibility all use the same reviewed native policy path.
  const mp=await policy('Monthly sick days',{...rules,kind:'sick',tiers:[{afterMonths:0,allowance:{unit:'days',amount:365,dayMinutes:60}}],cadence:'monthly',capMinutes:100,carryover:{capMinutes:null,expiresOn:null}})
- await api('policy.approve',{version:mp.id});const ma=await account(hourly,mp,'2025-01-01','0')
+ await approvePolicy(api, mp.id);const ma=await account(hourly,mp,'2025-01-01','0')
  await api('leave.accrue',{account:ma,through:'2025-01-30'});assert.equal((await record(hourly.person,ma)).balanceMinutes,0)
  await api('leave.accrue',{account:ma,through:'2025-01-31'});assert.equal((await record(hourly.person,ma)).balanceMinutes,100,'LEAVE-001 month-end cadence caps credit')
- const unpaid=await policy('Unpaid',{...rules,kind:'unpaid',tiers:[{afterMonths:0,allowance:{unit:'hours',amount:0}}]});await api('policy.approve',{version:unpaid.id})
+ const unpaid=await policy('Unpaid',{...rules,kind:'unpaid',tiers:[{afterMonths:0,allowance:{unit:'hours',amount:0}}]});await approvePolicy(api, unpaid.id)
  const ua=await account(hourly,unpaid,'2025-01-01','0');await api('leave.accrue',{account:ua,through:'2025-01-02'});assert.equal((await record(hourly.person,ua)).balanceMinutes,0)
- const ineligible=await policy('Waiting period',{...rules,eligibility:{employmentTypes:['full_time'],waitingDays:30}});await api('policy.approve',{version:ineligible.id})
+ const ineligible=await policy('Waiting period',{...rules,eligibility:{employmentTypes:['full_time'],waitingDays:30}});await approvePolicy(api, ineligible.id)
  await api('account.open',{period:hourly.period,policy:ineligible.policy,cutoverDate:'2025-01-02',openingHours:'0',note:'Waiting'},409)
  await policy('Invalid expiry',{...rules,carryover:{capMinutes:20,expiresOn:'02-30'}}).then(()=>assert.fail('LEAVE-001 invalid date accepted'),error=>assert.match(error.message,/400/))
  // Year-end cadence flushes earned partial service at an inclusive termination date.
- const annual=await policy('Annual earned policy',{...rules,tiers:[{afterMonths:0,allowance:{unit:'hours',amount:365}}],cadence:'annual',capMinutes:null,carryover:{capMinutes:null,expiresOn:null}});await api('policy.approve',{version:annual.id})
+ const annual=await policy('Annual earned policy',{...rules,tiers:[{afterMonths:0,allowance:{unit:'hours',amount:365}}],cadence:'annual',capMinutes:null,carryover:{capMinutes:null,expiresOn:null}});await approvePolicy(api, annual.id)
  const aa=await account(hourly,annual,'2025-01-01','0');await api('leave.accrue',{account:aa,through:'2025-01-30'});assert.equal((await record(hourly.person,aa)).balanceMinutes,0)
  await api('leaver.start',{period:hourly.period,endDate:'2025-01-31',reason:'End of assignment',template:templates.leaver})
  await api('leave.accrue',{account:aa,through:'2025-02-28'});assert.equal((await record(hourly.person,aa)).balanceMinutes,1800,'LEAVE-001 end date flushes 30 earned days and stops')
@@ -113,7 +114,7 @@ try {
  assert.equal((await record(rehired.person,rehireAccount)).balanceMinutes,60,'LEAVE-001 service tier restarts with the new employment period')
  assert.deepEqual(await record(salaried.person,a),formerAccount,'LEAVE-001 rehire does not reuse former account')
  // Real restart: the scheduler catches only completed employer-local days, once per cursor.
- const rp=await policy('Restart-safe daily',{...rules,tiers:[{afterMonths:0,allowance:{unit:'hours',amount:365}}],capMinutes:null,carryover:{capMinutes:null,expiresOn:null}});await api('policy.approve',{version:rp.id})
+ const rp=await policy('Restart-safe daily',{...rules,tiers:[{afterMonths:0,allowance:{unit:'hours',amount:365}}],capMinutes:null,carryover:{capMinutes:null,expiresOn:null}});await approvePolicy(api, rp.id)
  const ra=await account(s.employee,rp,day(-3),'0')
  await tick(today);const after=await record(s.employee.person,ra)
  assert.equal(after.balanceMinutes,120,'LEAVE-001 scheduler completes yesterday, not today')

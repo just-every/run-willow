@@ -1,3 +1,4 @@
+import { approvePolicy } from './approve-policy.mjs'
 // FLOW-002: real Worker, storage, scheduler, pages and forms; mail alone is a network-edge fake.
 import assert from 'node:assert/strict'
 import { publishTemplate } from './publish-template.mjs'
@@ -149,7 +150,7 @@ try {
  const policy=await api('policy.write',{name:'Draft review',summary:'Employer-reviewed policy',accrualWeeks:'2',negativeLimitHours:'0'})
  assert.ok((await list()).items.some(w=>w.source===`policy:${policy.id}`))
  // A separately approved policy supplies a real opening-balance review.
- await api('policy.approve',{version:policy.id})
+ await approvePolicy(api, policy.id)
  const balance=await api('account.open',{period:s.managerb.period,policy:policy.policy,cutoverDate:today,openingHours:'0',note:'Cutover'})
  assert.ok((await list()).items.some(w=>w.source===`opening:${balance.id}`))
  const category=await api('category.create',{name:'Policy receipts',subjectReads:true,acknowledgement:true})

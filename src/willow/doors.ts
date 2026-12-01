@@ -32,6 +32,7 @@ export const API_DOORS: [string, string][] = [
   ['^work$', 'work'], ['^connections$', 'connections'], ['^payroll-layout$', 'payrollLayout'], ['^model-drafts$', 'modelDrafts'], ['^model-drafts/([\\w-]+)$', 'modelDraft'],
   ['^progress$', 'progress'], ['^me$', 'me'], ['^permissions$', 'permissions'], ['^settings$', 'settings'], ['^members$', 'members'], ['^preview$', 'preview'],
   ['^people$', 'people'], ['^organization$', 'organization'], ['^people/([\\w-]+)$', 'person'], ['^context/([\\w-]+)$', 'context'], ['^templates$', 'templates'], ['^cases/([\\w-]+)$', 'case'],
+  ['^policy-reviews/([\\w-]+)$', 'policyReview'],
   ['^tasks$', 'tasks'], ['^policies$', 'policies'], ['^leave/([\\w-]+)$', 'leave'], ['^approvals$', 'approvals'], ['^quote$', 'quote'],
   ['^payroll$', 'payroll'], ['^payroll/([\\w-]+)$', 'batch'], ['^reports$', 'reports'], ['^proposals$', 'proposals'], ['^proposals/([\\w-]+)$', 'proposal'],
   ['^import-settings$', 'importSettings'], ['^imports$', 'imports'], ['^audit$', 'audit'],
@@ -40,6 +41,7 @@ export const API_DOORS: [string, string][] = [
 export const PAGE_DOORS: [string, string][] = [
   ['^/app/proposals/instructions$', 'proposalInstructions'],
   ['^/app/training$', 'training'], ['^/app/settings/training$', 'training'],
+  ['^/app/settings/leave-reviews/([\\w-]+)$', 'leaveImpact'],
   ['^/app/settings/signatures$','signatureTemplateSettings'],
   ['^/app/signature-payloads/([\\w-]+)\\.pdf$','signaturePayloadFile'],
   ['^/app/signature-reviews/([\\w-]+)$','signatureReviewFile'],

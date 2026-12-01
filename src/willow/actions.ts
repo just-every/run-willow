@@ -1,3 +1,4 @@
+import { approvePolicy, previewPolicy } from './leave-policy/review'
 import { savePerformanceEntry } from './performance/entries'
 import { auditedSigning } from './sign/action-audit'
 import { prepareSignature } from './sign/payloads'
@@ -60,7 +61,7 @@ import type { Actor } from './actor'
 import { acknowledge, addDocument } from './documents'
 import { configureEmployer, createCategory, createDepartment, createDivision, createLegalEntity, createLocation, createSchedule, setDepartmentDivision, setPeriodEntity } from './employer'
 import type { Input } from './input'
-import { accrue, adjust, approveOpening, approvePolicy, cancelLeave, correctLeave, createPolicy, decideLeave, openAccount, requestLeave, withdrawLeave } from './leave'
+import { accrue, adjust, approveOpening, cancelLeave, correctLeave, createPolicy, decideLeave, openAccount, requestLeave, withdrawLeave } from './leave'
 import { completeCase, completeTask, createTemplate, scheduleMover, startJoiner, startLeaver } from './lifecycle'
 import { importAccess, bulkGiveAccess, configureDefaultAccess, endAccess, giveAccess, setPermissions } from './members'
 import { acknowledgeBatch, createBatch, discardBatch, exportBatch } from './payroll'
@@ -189,6 +190,7 @@ export const actions: Record<string, Handler> = {
   'document.add': (env, actor, input) => addDocument(env, actor, input),
   'document.acknowledge': (env, actor, input) => acknowledge(env, actor, input),
   'policy.write': (env, actor, input) => createPolicy(env, actor, input),
+  'policy.preview': previewPolicy,
   'policy.approve': (env, actor, input) => approvePolicy(env, actor, input),
   'account.open': (env, actor, input) => openAccount(env, actor, input),
   'account.approve': (env, actor, input) => approveOpening(env, actor, input),

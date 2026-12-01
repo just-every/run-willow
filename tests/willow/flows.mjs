@@ -1,3 +1,5 @@
+import { approvePolicy } from './approve-policy.mjs'
+import { policyImpactProof } from './policy-impact.mjs'
 import { auditTrailProof } from './audit-trail.mjs'
 import { sectionDoorProof } from './levels-section-doors.mjs'
 import { jobDoorProof } from './levels-job-doors.mjs'
@@ -197,8 +199,9 @@ try {
     Object.assign(ids, { annual: annual.policy, personal: personal.policy })
     await h.api('account.open', cookie.hana, { period: ids.samPeriod, policy: ids.annual, cutoverDate: addDays(today, -200), openingHours: '0', note: 'New starter' }, 409)
     await h.api('policy.approve', cookie.hana, { version: annual.id }, 403)
-    await h.api('policy.approve', cookie.owner, { version: annual.id })
-    await h.api('policy.approve', cookie.owner, { version: personal.id })
+    const ownerApi = (path, body) => h.api(path, cookie.owner, body)
+    await approvePolicy(ownerApi, annual.id)
+    await approvePolicy(ownerApi, personal.id)
     const cutover = addDays(today, -60)
     const account = await h.api('account.open', cookie.hana, { period: ids.samPeriod, policy: ids.annual, cutoverDate: cutover, openingHours: '76', note: 'Balance in the old spreadsheet at cutover' })
     ids.samAnnual = account.id
@@ -464,7 +467,9 @@ try {
     const eeoApplication = await h.api('hiring.candidate', cookie.owner, { opening: eeoOpening.id, name: 'Access Applicant', contactEmail: 'scope-applicant@example.com', source: 'Direct application' })
     await h.api('hiring.close', cookie.owner, { application: eeoApplication.id, revision: eeoApplication.revision, openingRevision: eeoOpening.revision, outcome: 'rejected' })
     const selectedReport=await h.api('report.save',cookie.owner,{definition:{name:'synthetic-willow-9701 limited report',columns:['name','jobTitle','phone','payAmount'],asOf:'today',status:'all'}})
-    const values = { signaturePayloadFile:['unknown-payload'],signatureReviewFile:['unknown-review'],signatureRequest:['unknown-signature'],signatureFile:['unknown-signature'], aiWorkflow:['unknown-workflow'], builtinReport:['builtin-headcount','builtin-payroll','builtin-i9-documents'],builtinReportCsv:['builtin-headcount','builtin-payroll','builtin-i9-documents'],builtinReportXlsx:['builtin-headcount','builtin-payroll','builtin-i9-documents'],eeoPreboarding: [eeoPacket.id], eeoApplicant: [eeoApplication.id], eeoPerson: [ids.sam, ids.lee], erasureReceipt: ['unknown-receipt'], eeoRun: ['unknown-run'], eeoRunPeople: ['unknown-run'], eeoRunAggregate: ['unknown-run'], hiringOpening: ['unknown-opening'], hiringApplication: ['unknown-application'], levelReview: ['unknown-review'], performanceCycle: ['unknown-review'], performanceFile: ['unknown-review'], surveyPlan: ['unknown-plan'], surveyCsv: ['unknown-survey'], survey: ['unknown-survey'], surveyResults: ['unknown-survey'], compensationCycle: ['unknown-cycle'], companyFile: ['unknown-shared-file'], protectedCase: ['unknown-protected'], protectedDetail: ['unknown-protected','unknown-protected?certificate=1'], customReport: [selectedReport.id], customReportCsv: [selectedReport.id], customReportXlsx: [selectedReport.id], selfChange: ['unknown-self-change'], modelDraft: ['unknown-proposal'], changeRequest: ['unknown-request'], change: ['unknown-request', 'unknown-request?attachment=unknown'], person: [...people, 'me'], context: [...people, 'me'], case: cases, leave: requests, batch: ids.batches, proposal: ids.proposals, request: requests, batchFile: ids.batches, document: versions }
+    const ptoDraft = await h.api('policy.write', cookie.hana, { policy: ids.annual, summary: 'Review access fixture', accrualWeeks: '5' })
+    const ptoReview = await h.api('policy.preview', cookie.hana, { version: ptoDraft.id, through: addDays(today, 1) })
+    const values = { policyReview: [ptoReview.id], leaveImpact: [ptoReview.id], signaturePayloadFile:['unknown-payload'],signatureReviewFile:['unknown-review'],signatureRequest:['unknown-signature'],signatureFile:['unknown-signature'], aiWorkflow:['unknown-workflow'], builtinReport:['builtin-headcount','builtin-payroll','builtin-i9-documents'],builtinReportCsv:['builtin-headcount','builtin-payroll','builtin-i9-documents'],builtinReportXlsx:['builtin-headcount','builtin-payroll','builtin-i9-documents'],eeoPreboarding: [eeoPacket.id], eeoApplicant: [eeoApplication.id], eeoPerson: [ids.sam, ids.lee], erasureReceipt: ['unknown-receipt'], eeoRun: ['unknown-run'], eeoRunPeople: ['unknown-run'], eeoRunAggregate: ['unknown-run'], hiringOpening: ['unknown-opening'], hiringApplication: ['unknown-application'], levelReview: ['unknown-review'], performanceCycle: ['unknown-review'], performanceFile: ['unknown-review'], surveyPlan: ['unknown-plan'], surveyCsv: ['unknown-survey'], survey: ['unknown-survey'], surveyResults: ['unknown-survey'], compensationCycle: ['unknown-cycle'], companyFile: ['unknown-shared-file'], protectedCase: ['unknown-protected'], protectedDetail: ['unknown-protected','unknown-protected?certificate=1'], customReport: [selectedReport.id], customReportCsv: [selectedReport.id], customReportXlsx: [selectedReport.id], selfChange: ['unknown-self-change'], modelDraft: ['unknown-proposal'], changeRequest: ['unknown-request'], change: ['unknown-request', 'unknown-request?attachment=unknown'], person: [...people, 'me'], context: [...people, 'me'], case: cases, leave: requests, batch: ids.batches, proposal: ids.proposals, request: requests, batchFile: ids.batches, document: versions }
     const fill = (pattern, name) => {
       const base = pattern.replace(/^\^|\$$/g, '').replace(/\\\./g, '.')
       if (name === 'employeeBundle') return ['self', 'team', 'organization'].map(scope => `${base}?scope=${scope}&fields=name,phone,payAmount,payrollId&history=employment,leave,lifecycle,documents`)
@@ -673,7 +678,9 @@ try {
     await transfer.request('apply',{planId:thirdPlan.planId,reviewedFingerprint:thirdPlan.fingerprint},401)
     const newOwner=await h.signIn(h.vars.OWNER_EMAIL)
     assert.equal((await h.api('people',newOwner)).length,before+5,'a revoked owner session cannot mutate a reviewed import')
+    cookie.owner = newOwner
   })
+  await check('AGENT-002', () => policyImpactProof(h, cookie, ids, today, addDays))
 } finally {
   await h.close()
 }

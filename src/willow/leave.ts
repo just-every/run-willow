@@ -2,6 +2,7 @@ import { credentialContext, credentialPersonAllowed } from './api-credentials/pr
 import { credentialFence } from './api-credentials/authenticate'
 import { validateRules, writeRuleStatement, readRules, accruePolicy, policyEligibility, calculationsFor } from './leave-policy'
 import { policyRulesInput } from './leave-policy-input'
+import { legacyEarnedMinutes } from './leave-policy/engine'
 // Flows 7, 8 and 9: owner-approved leave policies, accounts with signed-off
 // opening balances, schedule-based request calculation, routed approval and
 // reversal. The ledger is append-only: a balance is the sum of its entries,
@@ -10,7 +11,7 @@ import { policyRulesInput } from './leave-policy-input'
 // approved leave writes a reversal of the use entry. Confidential reasons
 // live in their own table and are read only with the leave_reason facet.
 import type { Bindings } from '../auth.server'
-import { can, canAbout, requireOwner, requirePermission, type Actor } from './actor'
+import { can, canAbout, requirePermission, type Actor } from './actor'
 import { scopeFence } from './levels/scope'
 import { canRequestLeave, readsLeaveField, hasLeaveBaseline, type LeaveField } from './levels/leave'
 import { liveLeaveActor, currentLeaveMember, leaveReadFields, absenceView } from './leave-projection'
@@ -45,16 +46,6 @@ export async function createPolicy(env: Bindings, actor: Actor, input: Input) {
     ...(rules ? [writeRuleStatement(env,id,rules)] : []),
   ], { actor: actor.id, action: 'policy.write', subject: id, detail: { policy: policyId, version } })
   return { id, policy: policyId, version, status: 'draft' }
-}
-
-export async function approvePolicy(env: Bindings, actor: Actor, input: Input) {
-  requireOwner(actor)
-  const id = input.text('version', { max: 100 })
-  const row = await one(env, 'SELECT * FROM wl_policy_versions WHERE id = ?', id)
-  insist(row, 'policy_not_found', 404)
-  insist(row.status === 'draft', 'already_approved', 409)
-  await commit(env, [stmt(env, "UPDATE wl_policy_versions SET status = 'approved', approved_by = ?, approved_at = ? WHERE id = ? AND status = 'draft'", actor.id, now(), id)], { actor: actor.id, action: 'policy.approve', subject: id })
-  return { id, status: 'approved' }
 }
 
 export async function policies(env: Bindings) {
@@ -132,7 +123,7 @@ export async function accrue(env: Bindings, actor: Actor, input: Input) {
   let fraction = 0
   for (let date = from; date <= last; date = addDays(date, 1)) {
     const day = await scheduleDay(env, account.period_id, date)
-    if (day) fraction += version.accrual_weeks_hundredths / 100 * day.weekly / 365
+    if (day) fraction += legacyEarnedMinutes(version.accrual_weeks_hundredths, day.weekly)
   }
   const minutes = Math.round(fraction)
   await commit(env, [
