@@ -26,6 +26,17 @@ Already have Node 22 or later? This is the alternative:
 npx -y @runeditrun/rer dev just-every/run-willow
 ```
 
+If you already cloned Willow, install the launcher without a repository
+argument and run the remaining commands from your checkout:
+
+```sh
+curl -fsSL https://runeditrun.com/install.sh | sh -s -- install
+export PATH="$HOME/.local/bin:$PATH"
+rer install
+rer setup --owner-email you@example.com
+rer dev
+```
+
 For the commands below, first put the installer’s launcher on this terminal’s
 PATH. Repeat this in each new terminal, or use `$HOME/.local/bin/rer` wherever
 these guides say `rer`:
@@ -106,8 +117,24 @@ reactivated by recovery. A Business can prepare a deploy with email off using
 Cloudflare account. With email off, the owner runs `rer signin` from the checkout
 that deployed Willow with its Cloudflare credentials. Email sign-in, invitations
 and notices require a provider. See [Deployment](OPERATIONS.md#deployment).
-Pins: Node 22.20.0 and pnpm 10.12.4, selected
-automatically. `RUN-LOCALLY.md` and `SEED-COMMAND-CONTRACT.md` are shared Base
+Willow pins Node 22.20.0 and pnpm 10.12.4. If rer cannot download either
+pin, and this computer can reach the npm registry, install both in a private
+tool directory outside the checkout and put them first on PATH:
+
+```sh
+npm install --prefix "$HOME/.local/share/willow-toolchain" --no-save node@22.20.0 pnpm@10.12.4
+export PATH="$HOME/.local/share/willow-toolchain/node_modules/.bin:$HOME/.local/bin:$PATH"
+node --version
+pnpm --version
+rer install
+```
+
+Then resume with `rer setup` and `rer dev` in your checkout. Use the pinned
+tool directory on PATH in each terminal where you run Willow. For a different
+Willow release, read its exact pins from `.node-version` and the
+`packageManager` field of `package.json`.
+
+`RUN-LOCALLY.md` and `SEED-COMMAND-CONTRACT.md` are shared Base
 references. Their captured-mail and legacy `--login` instructions are stale;
 use the local sign-in steps above and [Getting started](docs/getting-started.md).
 
