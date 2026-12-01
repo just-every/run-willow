@@ -124,6 +124,9 @@ try {
   const api = apiAt(origin)
   const f = await fixture({ api, signIn: (email,options) => server.signIn(email,options) }, owner)
   const { staff: s } = f
+  await signatureTemplateProof(server,owner,s)
+  const signingState=await signingRestoreSource(server,owner,s)
+  const signatureDefinitions=await api('signature-templates',owner)
   const texas = await f.api('location.create', { name: 'Austin', timezone: 'America/Chicago', workState: 'TX' })
   const texasEntity = await f.api('entity.create', { name: 'Restore Texas LLC' })
   const filedHire = await f.join('filed-texas-hire', { locationId: texas.id })
@@ -132,9 +135,6 @@ try {
   const { revision } = await api(texasReport, s.hr.cookie)
   await api('texasNewHire.receipt', s.hr.cookie, { period: filedHire.period, revision, receipt: 'SYNTHETIC-TX-RESTORE-RECEIPT' })
   const filedBefore = await api(texasReport, s.hr.cookie)
-  await signatureTemplateProof(server,owner,s)
-  const signingState=await signingRestoreSource(server,owner,s)
-  const signatureDefinitions=await api('signature-templates',owner)
   const policyFollowup=await api('policy.escalate',s.employee.cookie,{})
   // Native level-bound credentials are environment authority, never portable data.
   const credentialReview = await api('level.preview', owner, { kind: 'level', name: 'synthetic-willow-restore-credential', permissions: [], scope: { kind: 'everyone' } })
