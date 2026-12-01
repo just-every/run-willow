@@ -62,6 +62,7 @@ export const STORES: Store[] = [
   s('terms', 'wl_terms', 'Employment terms and pay-rate history', cls('payroll'), `t.period_id IN ${PER}`, { ms: 't.recorded_at' }),
   s('pay', 'wl_term_pay', 'Compensation on each terms version', cls('payroll'), `t.term_id IN ${TERMS}`),
   s('entities', 'wl_period_entities', 'Legal-entity assignment of each period', cls('payroll'), `t.period_id IN ${PER}`, { ms: 't.set_at' }),
+  s('timesheets', 'wl_timesheets', 'Weekly timesheets and punches', cls('payroll'), 't.person_id = ?1', { ms: 'COALESCE(t.approved_at, t.submitted_at, t.created_at)' }),
   s('leave_accounts', 'wl_leave_accounts', 'Leave accounts', cls('payroll'), `t.period_id IN ${PER}`, { ms: 't.created_at' }),
   s('leave_ledger', 'wl_ledger', 'Leave ledger entries', cls('payroll'), `t.account_id IN ${ACC}`, { ms: 't.recorded_at' }),
   s('leave_requests', 'wl_leave_requests', 'Time-off requests and decisions', cls('payroll'), 't.person_id = ?1', { ms: 't.requested_at' }),

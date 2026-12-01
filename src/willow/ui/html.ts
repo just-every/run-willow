@@ -32,6 +32,7 @@ const NAV: NavItem[][] = [[
   { href: '/app/progress', label: 'In progress', icon: 'checklist', show: () => true },
   { href: '/app/people', label: 'People', icon: 'people', show: () => true },
   { href: '/app/signatures', label: 'Signatures', icon: 'checklist', show: () => true },
+  { href: '/app/time', label: 'Time clock', icon: 'clock', show: actor => !!actor.personId },
   { href: '/app/leave', label: 'Leave', icon: 'calendar', show: () => true },
   { href: '/app/people?view=organization', label: 'Organization chart', icon: 'org', show: () => true },
   { href: '/app/payroll', label: 'Payroll', icon: 'wallet', show: actor => can(actor, 'payroll.handoff') && can(actor, 'pay.read') },

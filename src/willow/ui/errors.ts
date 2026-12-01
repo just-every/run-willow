@@ -1,5 +1,16 @@
 // Human-facing recovery guidance. API responses keep their original error codes.
 const ERRORS: Record<string, string> = {
+  hourly_clock_required: 'The clock is available to hourly employees with active employment.',
+  shift_already_open: 'You are already clocked in. Reload the time clock to see your current shift.',
+  no_open_shift: 'Clock in before you record a break or clock out.',
+  break_not_open: 'Start a break before you end it.',
+  break_already_open: 'End your current break before starting another one or clocking out.',
+  timesheet_locked: 'This timesheet was submitted and its punches and total are locked.',
+  timesheet_manager_required: 'Ask HR to assign a current manager with Willow access before you submit this timesheet.',
+  timesheet_final_shift_required: 'Confirm that you have worked your final shift this week before submitting.',
+  close_shift_first: 'End any open break and clock out before continuing.',
+  invalid_punch_order: 'Keep punches in time order and enter a time that has already passed.',
+  punch_week_changed: 'Adjust the clock-in time within this timesheet’s week.',
   stale: 'This record changed while you were working. Reload it, review the latest information and try again.',
   payroll_stale: 'The records or file mapping changed after this draft was prepared. Discard this draft, prepare a fresh batch and preview the new file before exporting.',
   payroll_preview_required: 'Preview this payroll file before exporting it. Review the columns and resolve any issues shown.',
