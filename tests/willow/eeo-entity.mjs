@@ -74,6 +74,8 @@ try {
   }
   assert.deepEqual(eastFirst.excluded.map(row => [row.person.id, row.reason]), [[contractor.person, 'contractor_1099']])
   assert.deepEqual(westFirst.excluded, [])
+  assert.ok(eastFirst.runFlags.includes('unassigned_legal_entity'))
+  assert.ok(westFirst.runFlags.includes('unassigned_legal_entity'))
   assert.deepEqual((await asHr(`${eastPath}/people`)).people.map(row => [row.id, row.workerClassification]), [[eastEmployee.person, 'w2'], [unknown.person, null]])
   assert.deepEqual((await asHr(`${westPath}/people`)).people.map(row => row.id), [westEmployee.person])
   assert.equal(eastFirst.flags.find(row => row.flag === 'unclassified_worker').count, 1)
@@ -86,10 +88,12 @@ try {
   const total = aggregate.tables.find(table => table.scope === 'company')
   assert.deepEqual([total.name, total.suppressed, total.total, total.cells], [east.name, true, null, []])
 
+  await asHr('period.entity', { period: unassigned.input.period, entity: west.id })
   await asHr('period.classification', { ...unknown.input, classification: '1099' })
   const corrected = await asHr('eeo.run', { ...dates, entity: east.id })
   const latest = await asHr(`${runs}/${corrected.id}`)
   assert.equal(latest.roster, 1)
+  assert.equal(latest.runFlags.includes('unassigned_legal_entity'), false)
   assert.equal(latest.flags.some(row => row.flag === 'unclassified_worker'), false)
   assert.deepEqual(latest.excluded.map(row => [row.person.id, row.reason]), [[contractor.person, 'contractor_1099'], [unknown.person, 'contractor_1099']])
   assert.deepEqual(await asHr(eastPath), eastFirst)

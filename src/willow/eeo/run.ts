@@ -7,17 +7,20 @@ import { can, requirePermission, type Actor } from '../actor'
 import { all, auditRead, commit, guard, insist, json, newId, now, one, stmt } from '../core'
 import { isDate } from '../dates'
 import type { Input } from '../input'
-import { JOB_CATEGORIES, SNAPSHOT_WINDOW, categoryLabel, inWindow, normalizeTitle } from './categories'
+import { SNAPSHOT_WINDOW, categoryLabel, inWindow, normalizeTitle } from './categories'
 import { RULE_VERSION } from './forms'
 import { filing } from './individual'
 import { hasFilingRace, hasFilingSex } from './rule'
 import { ANSWER_COLUMNS, projection, type AnswerRow } from './self'
-import { snapshotExcluded, snapshotPeople, snapshotPeriods, snapshotRows, type SnapshotRow } from './snapshot'
+import { hasUnassignedWorkers, snapshotExcluded, snapshotPeople, snapshotPeriods, snapshotRows, type SnapshotRow } from './snapshot'
 import { RACE_ETHNICITY, SEX } from './types'
 
 export const NO_FILING = 'no_filing_value'
 const MINIMUM_CELL_SIZE = 5
-const SOURCE_SEQUENCE = "SELECT COALESCE(MAX(seq), 0) FROM wl_audit WHERE action NOT LIKE '%.read' AND action NOT LIKE 'eeo.run.%'"
+// Native edits and Base move-in batches commit to separate journals.
+const SOURCE_VERSION = `SELECT json_array(
+  (SELECT COALESCE(MAX(seq), 0) FROM wl_audit WHERE action NOT LIKE '%.read' AND action NOT LIKE 'eeo.run.%'),
+  (SELECT COUNT(*) FROM ik_batches))`
 const NOT_FILED = 'Not filed. Use this snapshot to review your counts.'
 
 interface Run { id: string; snapshot_from: string; snapshot_to: string; rule_version: string; pay_period: string; flags_json: string; created_at: number; entity_id: string | null; entity_name: string | null }
@@ -34,7 +37,7 @@ export async function createRun(env: Bindings, actor: Actor, input: Input) {
   const from = input.text('from', { max: 10 }), to = input.text('to', { max: 10 })
   insist(isDate(from) && isDate(to) && to <= actor.today, 'invalid_snapshot')
   insist(inWindow(from, to), 'snapshot_outside_window', 400, { window: SNAPSHOT_WINDOW })
-  const source = (await one<{ seq: number }>(env, `SELECT (${SOURCE_SEQUENCE}) AS seq`))!.seq
+  const source = (await one<{ version: string }>(env, `SELECT (${SOURCE_VERSION}) AS version`))!.version
   const entityId = input.text('entity', { max: 100, optional: true }) || null
   const entity = entityId ? await one<{ id: string; name: string }>(env, 'SELECT id, name FROM wl_legal_entities WHERE id = ?', entityId) : null
   if (entityId) insist(entity, 'entity_not_found', 404)
@@ -80,10 +83,13 @@ export async function createRun(env: Bindings, actor: Actor, input: Input) {
   if (hq.size === 0) runFlags.push('headquarters_missing')
   if (hq.size > 1) runFlags.push('multiple_headquarters')
   if (!rows.length) runFlags.push('empty_roster')
+  if (entity && await hasUnassignedWorkers(env, from, to)) runFlags.push('unassigned_legal_entity')
   const batch = await one(env, 'SELECT 1 FROM wl_payroll_batches WHERE period_start = ? AND period_end = ?', from, to)
   const id = newId()
   await commit(env, [
-    guard(env, 'snapshot_source_changed', `(${SOURCE_SEQUENCE}) = ?`, source),
+    guard(env, 'stale', `(${SOURCE_VERSION}) = ? AND EXISTS (
+      SELECT 1 FROM wl_effective_permissions WHERE member_id = ? AND permission = 'eeo.individual'
+    )`, source, actor.id),
     stmt(env, 'INSERT INTO wl_eeo_runs (id, snapshot_from, snapshot_to, rule_version, pay_period, flags_json, created_by, created_at, entity_id, entity_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', id, from, to, RULE_VERSION, batch ? 'matches a recorded payroll pay period' : 'matches no recorded payroll pay period', JSON.stringify(runFlags), actor.id, now(), entityId, entity?.name ?? null),
     ...rows.map(row => stmt(env, 'INSERT INTO wl_eeo_run_rows (run_id, person_id, period_id, employment_type, worker_classification, title, category, title_map_id, location_id, establishment_map_id, race_value, race_source, sex_value, sex_source, flags_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       id, row.person_id, row.period_id, row.employment_type, row.worker_classification, row.title, row.category, row.title_map_id, row.location_id, row.establishment_map_id, row.race_value, row.race_source, row.sex_value, row.sex_source, row.flags_json)),

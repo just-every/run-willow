@@ -55,7 +55,9 @@ const ERRORS: Record<string, string> = {
 
 /** Give payroll forms the recovery guidance their source and mapping fences require. */
 export function formErrorCode(code: string, action: string): string {
-  return code === 'stale' && ['payroll.preview', 'payroll.export'].includes(action) ? 'payroll_stale' : code
+  if (code !== 'stale') return code
+  if (action === 'eeo.run') return 'snapshot_source_changed'
+  return ['payroll.preview', 'payroll.export'].includes(action) ? 'payroll_stale' : code
 }
 
 /** `conflict` names the person already holding a refused work email or employee number. */

@@ -14,6 +14,7 @@ const FLAGS: Record<string, string> = {
   declined_race: 'Declined ethnicity and race', declined_sex: 'Declined sex', missing_race: 'No ethnicity and race answer', missing_sex: 'No sex answer', no_category_in_rule_race: 'Ethnicity and race has no category in the rule version',
   no_category_in_rule_sex: 'Sex has no category in the rule version', headquarters_missing: 'No headquarters establishment', multiple_headquarters: 'More than one headquarters establishment', empty_roster: 'No one on payroll in this period',
   unclassified_worker: 'Worker classification needs review',
+  unassigned_legal_entity: 'Some workers in this period have no legal entity. Ask HR to review their assignments and then run a new snapshot.',
 }
 const flagText = (flag: string) => FLAGS[flag] ?? flag
 

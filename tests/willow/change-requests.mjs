@@ -130,6 +130,10 @@ try {
   assert.deepEqual((await as('hr', `change-requests/${cover.id}`)).steps.map(step => step.state), ['approved', 'waiting'])
 
   // Employment type (ct 19 Oct): approval ends the period the day before and opens a new period with the approved terms, in one commit.
+  const { id: entity } = await as('hr', 'entity.create', { name: 'Willow Services LLC' })
+  await as('hr', 'period.entity', { period: s.employee.period, entity })
+  const prior = (await as('hr', `people/${s.employee.person}`)).employment.find(period => period.id === s.employee.period)
+  await as('hr', 'period.classification', { period: prior.id, revision: prior.revision, classification: '1099' })
   const typeChange = await as('managera', 'change.request', { person: s.employee.person, effectiveFrom: day(90), reason: 'Moving to part time', employmentType: 'part_time' })
   assert.equal(typeChange.type, 'job')
   const typeView = await as('hr', `change-requests/${typeChange.id}`)
@@ -139,6 +143,10 @@ try {
   const ended = periods.find(p => p.id === s.employee.period), started = periods.find(p => p.id === typeDone.result.period)
   assert.equal(ended.endDate, day(89))
   assert.deepEqual([started.startDate, started.employmentType, started.payrollId], [day(90), 'part_time', ended.payrollId])
+  for (const period of [ended, started]) {
+    assert.equal(period.legalEntity?.id, entity, 'An employment-type change keeps the legal entity')
+    assert.equal(period.workerClassification, '1099', 'An employment-type change keeps the explicit worker classification')
+  }
   assert.deepEqual([started.terms.length, started.terms[0].jobTitle, started.terms[0].pay.amountCents], [1, 'Senior specialist', 9098271], 'the new period carries the approved terms')
   assert.equal((await api(`cases/${typeDone.result.case}`)).status, 'open')
   console.log('FLOW-004 change requests: passed')

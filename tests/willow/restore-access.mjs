@@ -164,6 +164,23 @@ try {
   await api('eeo.record', s.hr.cookie, { person: s.payroll.person, dimension: 'race_ethnicity', category: 'white', employmentRecord: 'synthetic-willow-restore', ruleVersion: 'eeo1-component1-2024' })
   await api('contractor.set', owner, { contractor: true, covered: true })
   const eeoBefore = [await api(`eeo/person/${s.employee.person}`, s.hr.cookie), await api(`eeo/person/${s.payroll.person}`, s.hr.cookie)]
+  const entity = { id: (await api('entity.create', owner, { name: 'Willow Restore LLC' })).id, name: 'Willow Restore LLC' }
+  const snapshotDates = { from: '2025-10-01', to: '2025-12-31', entity: entity.id }
+  const classified = []
+  for (const [name, classification] of [['restore-eeo-employee', 'w2'], ['restore-eeo-contractor', '1099']]) {
+    const worker = await f.join(name, { startDate: '2025-09-01' })
+    await api('period.entity', s.hr.cookie, { period: worker.period, entity: entity.id })
+    const { revision } = (await api(`people/${worker.person}`, s.hr.cookie)).employment.find(p => p.id === worker.period)
+    await api('period.classification', s.hr.cookie, { period: worker.period, revision, classification })
+    classified.push({ ...worker, classification })
+  }
+  const { id: snapshotId } = await api('eeo.run', s.hr.cookie, snapshotDates)
+  const snapshotPath = `eeo/runs/${snapshotId}`
+  const frozenReport = await api(snapshotPath, s.hr.cookie)
+  const frozenPeople = await api(`${snapshotPath}/people`, s.hr.cookie)
+  assert.deepEqual(frozenReport.entity, entity)
+  assert.deepEqual(frozenReport.excluded.map(entry => [entry.person.id, entry.reason]), [[classified[1].person, 'contractor_1099']])
+  assert.deepEqual(frozenPeople.people.map(person => [person.id, person.workerClassification]), [[classified[0].person, 'w2']])
   // DATA-001: restored authority must pause even when provider bindings are available.
   await api('connections.notices', owner, { enabled: true })
   await api('connections.model', owner, { model: 'restore-proof-model' })
@@ -321,10 +338,18 @@ try {
   }
   assert.deepEqual([await after(`eeo/person/${s.employee.person}`, cookies.hr), await after(`eeo/person/${s.payroll.person}`, cookies.hr)], eeoBefore, 'EEO-001: restored answers, sources, HR-recorded categories and the compliance grant read exactly as before')
   assert.equal((await after('eeo/self', cookies.employee)).form.contractor, true, 'EEO-001: the contractor setting is restored')
+  for (const worker of classified) {
+    const period = (await after(`people/${worker.person}`, cookies.hr)).employment.find(p => p.id === worker.period)
+    assert.deepEqual([period.legalEntity, period.workerClassification], [entity, worker.classification])
+  }
+  assert.deepEqual(await after(snapshotPath, cookies.hr), frozenReport, 'Restoring retains the run scope, counts, flags and exclusions')
+  assert.deepEqual(await after(`${snapshotPath}/people`, cookies.hr), frozenPeople, 'Restoring retains each frozen worker classification')
+  const restoredRun = await after('eeo.run', cookies.hr, snapshotDates)
+  assert.deepEqual([restoredRun.entity, restoredRun.roster, restoredRun.excluded], [entity, 1, 1])
   await after(`eeo/person/${s.employee.person}`, newOwner, undefined, 403)
   for (const who of ['hr', 'payroll', 'employee']) assert.ok(!/asian|white|hispanic|declined|female/i.test(await (await request(restored, '/app/exports/employees.csv?scope=organization&fields=name,workEmail,jobTitle', cookies[who])).text()), 'EEO-001: no employee export carries an EEO value')
   assert.deepEqual(self.private, before.private)
-  assert.deepEqual(self.employment, before.employment.map(({ payrollId, ...period }) => ({...period,terms:period.terms.map(({pay,...terms})=>terms)})))
+  assert.deepEqual(self.employment, before.employment.map(({ payrollId, workerClassification, ...period }) => ({...period,terms:period.terms.map(({pay,...terms})=>terms)})))
   assert.equal(self.pay,undefined,'A restored self profile still needs its explicit compensation right')
   assert.deepEqual(self.leave.accounts[0].ledger, before.leave.accounts[0].ledger)
   assert.ok(!('private' in await after(`people/${s.employee.person}`, cookies.payroll)))

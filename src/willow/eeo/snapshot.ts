@@ -2,7 +2,7 @@
 // compliance projection: no original identity, period id or free-text job title
 // leaves custody. Ordinary reports never use these readers.
 import type { Bindings } from '../../auth.server'
-import { all } from '../core'
+import { all, one } from '../core'
 
 export interface SnapshotRow {
   category: string | null; location_id: string | null; race_value: string | null; sex_value: string | null; flags_json: string
@@ -28,6 +28,15 @@ export function snapshotPeriods(env: Bindings, from: string, to: string, entity:
       CASE WHEN worker_classification = '1099' THEN 1 ELSE 0 END, start_date DESC, id DESC) AS priority
     FROM scoped
   ) SELECT id, person_id, start_date, end_date, employment_type, worker_classification, in_period FROM ranked WHERE priority = 1`, to, from, entity)
+}
+
+/** Warn of incomplete setup without exposing the people missing an assignment. */
+export function hasUnassignedWorkers(env: Bindings, from: string, to: string) {
+  return one(env, `SELECT 1 FROM wl_periods p
+    WHERE p.start_date <= ? AND (p.end_date IS NULL OR p.end_date >= ?)
+      AND p.worker_classification IS NOT '1099'
+      AND NOT EXISTS (SELECT 1 FROM wl_period_entities e WHERE e.period_id = p.id)
+    LIMIT 1`, to, from)
 }
 
 const COUNTS = ['category', 'location_id', 'race_value', 'sex_value', 'flags_json'] as const

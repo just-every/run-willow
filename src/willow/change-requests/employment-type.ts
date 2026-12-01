@@ -1,7 +1,8 @@
 // FLOW-004 employment-type changes use WIL-04's mechanics (ct, 19 October):
 // in one commit the current period ends the day before the effective date and
 // a new period with the new type starts on it, carrying the approved terms and
-// the payroll identifier; the chain's mover case opens on the new period.
+// the payroll identifier, legal entity and worker classification; the chain's
+// mover case opens on the new period.
 // Leave accounts stay with the ended period, as for any WIL-04 period.
 import type { Bindings } from '../../auth.server'
 import type { Actor } from '../actor'
@@ -31,7 +32,9 @@ export async function prepareTypeChange(env: Bindings, actor: Actor, periodId: s
   })
   const corrected = await prepareJobDates(env, actor, period, { ...(execution.startDate ? { startDate: execution.startDate } : {}), endDate: end })
   const nextEnd = 'endDate' in execution && execution.endDate ? requireDate(execution.endDate, 'invalid_endDate') : null
-  const started = await startPeriodStatements(env, actor, input, period.person_id, basePay.currency, { approved: true, endDate: nextEnd })
+  const started = await startPeriodStatements(env, actor, input, period.person_id, basePay.currency, {
+    approved: true, endDate: nextEnd, workerClassification: period.worker_classification,
+  })
   const opened = templateId ? await caseStatements(env, actor, await activeTemplate(env, templateId, 'mover'), period.person_id, started.periodId, effective, started.terms.managerPersonId, await workflowContext(env, started.terms, employmentType)) : null
   // Both organization snapshot guards must precede every write; startPeriodStatements returns its guard first.
   const [startGuard, ...startWrites] = started.statements
@@ -44,6 +47,8 @@ export async function prepareTypeChange(env: Bindings, actor: Actor, periodId: s
       ...corrected.statements,
       stmt(env, 'UPDATE wl_periods SET end_date = ?, end_reason = ?, revision = ? WHERE id = ?', end, 'Employment type change', newId(), period.id),
       ...startWrites,
+      stmt(env, `INSERT INTO wl_period_entities (period_id, entity_id, set_by, set_at)
+        SELECT ?, entity_id, set_by, set_at FROM wl_period_entities WHERE period_id = ?`, started.periodId, period.id),
       ...(opened?.statements ?? []),
     ],
     audit: { actor: actor.id, action: 'employment.type.change', subject: period.person_id, detail: { ended: period.id, started: started.periodId, from: period.employment_type, to: employmentType, case: opened?.caseId ?? null } },

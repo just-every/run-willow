@@ -170,7 +170,9 @@ export async function updatePerson(env: Bindings, actor: Actor, input: Input) {
   return { id, revision: next }
 }
 
-export async function startPeriodStatements(env: Bindings, actor: Actor, input: Input, personId: string, currency: string, { approved = false, endDate = null }: { approved?: boolean; endDate?: string | null } = {}) {
+export async function startPeriodStatements(env: Bindings, actor: Actor, input: Input, personId: string, currency: string, {
+  approved = false, endDate = null, workerClassification = null,
+}: { approved?: boolean; endDate?: string | null; workerClassification?: 'w2' | '1099' | null } = {}) {
   const start = requireDate(input.text('startDate', { max: 10 }), 'invalid_startDate')
   const type = input.text('employmentType', { max: 20 })
   insist((EMPLOYMENT_TYPES as readonly string[]).includes(type), 'invalid_employmentType')
@@ -186,7 +188,7 @@ export async function startPeriodStatements(env: Bindings, actor: Actor, input: 
       organizationGuard,
       // Periods never overlap: a rehire starts only after the previous period has ended.
       guard(env, 'period_overlap', 'NOT EXISTS(SELECT 1 FROM wl_periods WHERE person_id = ? AND (end_date IS NULL OR end_date >= ?) AND (? IS NULL OR start_date <= ?))', personId, start, endDate, endDate),
-      stmt(env, 'INSERT INTO wl_periods (id, person_id, start_date, end_date, employment_type, payroll_id, revision, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', periodId, personId, start, endDate, type, payrollId, newId(), now()),
+      stmt(env, 'INSERT INTO wl_periods (id, person_id, start_date, end_date, employment_type, payroll_id, revision, created_at, worker_classification) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', periodId, personId, start, endDate, type, payrollId, newId(), now(), workerClassification),
       ...termsStatements(env, termId, periodId, terms, pay, currency, actor.id),
     ],
   }
