@@ -50,12 +50,12 @@ theme in `src/site/` and `public/site/`.
    choose **Preview required fields** if the start date crosses a definition
    change. Then fill in the field and start the joiner. The field appears on
    the new profile according to the reader's permissions.
-3. In **Reports → Custom reports**, create a report with the new field as a
-   column. Open the report to list the values, use **Search report rows** to
-   find a displayed value, and use the CSV or XLSX links to download the
-   matches. For a select field, the report and export use the stored option
-   value. The general People directory and org chart expose standard
-   directory details only.
+3. In **Reports**, choose **Build and schedule a report** and create a
+   report with the new field as a column. Open it to list the values, use
+   **Search report rows** to find a displayed value, and use the CSV or XLSX
+   links to download the matches. For a select field, the report and export
+   use the stored option value. The general People directory and org chart
+   expose standard directory details only.
 
 Agents use `customField.define` with `{ definition: { key, label,
 classification, type, effectiveFrom, required, employeeRead, managerRead,

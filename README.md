@@ -117,9 +117,12 @@ A persona becomes someone's manager or an employee when HR records a person
 with the persona's work email (`manager@dev.localhost`, `employee@dev.localhost`)
 and presses **Give access** on that person. With `dev` already running, these
 print a fresh `RER_OPEN` for that persona and exit. The legacy `dev --login`
-flag uses the same automatic sign-in; it does not open an email outbox. Stop `dev` with
-`rer dev --stop` or Ctrl-C, and stop `preview` with
+flag uses the same automatic sign-in. Stop `dev` with `rer dev --stop`, or
+Ctrl-C if you started it with `--foreground`. Stop `preview` with
 `rer preview --stop` before build, verification or deployment dry runs.
+If a Linux container reports `Local lifecycle failed (SyntaxError)` while
+stopping, check whether the old loopback address is still reachable. Once it
+has stopped responding, repeat the stop command to clear the stale entry.
 
 ```sh
 rer verify                                   # checks, build, typecheck, email-link and flow proofs

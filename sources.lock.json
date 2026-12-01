@@ -718,7 +718,7 @@
       "executable": false
     },
     "AGENTS.consumer.md": {
-      "sha256": "9a3114141390dc9a325107aeda21af5b7d3de33dd8461090c60e82752c392973",
+      "sha256": "629a862846baf97c72f8f19204847df8ed910ee820e5c47197f8be7aff0f41ec",
       "executable": false
     },
     "AGENTS.md": {
@@ -790,7 +790,7 @@
       "executable": false
     },
     "docs/getting-started.md": {
-      "sha256": "785a8a2cfb0561a630b53017240d1fb9ef3ae15c7eec21167071608e5005ff8a",
+      "sha256": "28e19a04ae4c5a86c115e9fb9f3a29f2c7f307c309ff1d9c00e01f8398f28f08",
       "executable": false
     },
     "docs/leave.md": {
@@ -806,7 +806,7 @@
       "executable": false
     },
     "docs/people.md": {
-      "sha256": "99718e61afafee4af65d9bd6aa425058b56a04aa428a515975b0c38e297eb39c",
+      "sha256": "dfca1704782ad1585e6ede6ac9c6dcf4e94979ca739b0fe54111e70ddb83742e",
       "executable": false
     },
     "docs/proposals.md": {
@@ -826,7 +826,7 @@
       "executable": false
     },
     "examples/kettle-and-crumb/README.md": {
-      "sha256": "77c993f1803b107a8967ff00f01de78e2b426ccc55c77ce5f026e28df477f8d2",
+      "sha256": "f503fc03f68b8f79a91556b81c80bb3409e80feb98eddce2d19e560431e21de4",
       "executable": false
     },
     "examples/kettle-and-crumb/workspace.json": {
@@ -1622,7 +1622,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "2ae3c20e495fed964e5e138f94455dd027a7a3003ed7a23beaae0a8599ad5470",
+      "sha256": "87d99d01432dadf1bcc384a8cb9835b4e594eb7239a9c2e7a04c8d8b8609e448",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -1634,11 +1634,11 @@
       "executable": false
     },
     "rer-project.json": {
-      "sha256": "5f248b16fa87c60d88010e6a38cae7c6442fbc7c4eb71a56a127b7d36ee81eb0",
+      "sha256": "b9e1e00fb4fc9660e14e62dc195ed12b778a6789304414f527326ca87276650a",
       "executable": false
     },
     "rer-setup.json": {
-      "sha256": "bd6d03bffea72e5d220c5df582d2c7f99757c9ceca1864c601841462239a2c2f",
+      "sha256": "3b1b6e26a5e58085551c589a1b0fa9ffa9c6183280ada3df27d68e256d5ff42e",
       "executable": false
     },
     "RUN-LOCALLY.md": {

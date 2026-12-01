@@ -28,8 +28,8 @@ the welcome line from the branding file.
    `Wholesale dispatch` on separate lines.
 2. In **Settings → Lifecycle templates**, save **Bakery first shift** as a
    Joiner draft. Add the tasks below. Choose **Review publication**, inspect
-   the preview, then publish it. Assign a real manager when opening an
-   operational case so the manager's tasks reach their inbox.
+   the preview, then choose **Publish reviewed workflow**. Assign a real
+   manager when opening an operational case so the tasks reach their inbox.
 
    | Task | Assignee | Calendar days from start | Evidence |
    | --- | --- | --- | --- |
@@ -41,12 +41,12 @@ the welcome line from the branding file.
    **Production stream**. For a smoke test, use the two fictional joiners in
    [workspace.json](workspace.json) and today's start date. Open one resulting
    case and confirm the three assignments, dates and evidence requirements.
-4. In **Reports → Custom reports**, save **Bakery roster by production
-   stream** with Name, Job title and Production stream as columns. Use
-   **All permitted people** and `today` for the record date. Both joiners
-   should appear. Search for `dispatch`, then download the CSV or XLSX. Only
-   the wholesale match appears in those files. Clear the search to restore
-   both rows and the full totals.
+4. In **Reports**, choose **Build and schedule a report**. Save **Bakery
+   roster by production stream** with Name, Job title and Production stream
+   as columns. Use **All permitted people** and `today` for the record date.
+   Both joiners should appear. Search for `dispatch`, then download the CSV
+   or XLSX. Only the wholesale match appears in those files. Clear the search
+   to restore both rows and the full totals.
 
 [workspace.json](workspace.json) provides the same values for the existing
 API actions. Send `employer` to `employer.configure`. Add an Auckland

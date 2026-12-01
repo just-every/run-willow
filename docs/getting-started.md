@@ -55,4 +55,7 @@ Your installation's own front page shows a **Sign in** button once setup is fini
 
 ## Stop and start again
 
-Stop Willow with `rer dev --stop` (or Ctrl-C) and start it again with `rer dev`. Your records stay in the checkout's local data until you choose to reset them. Next, [set Willow up for your team](/docs/first-day).
+Stop Willow with `rer dev --stop` (or Ctrl-C if you started it with
+`rer dev --foreground`) and start it again with `rer dev`. Your records
+stay in the checkout's local data until you choose to reset them. Next,
+[set Willow up for your team](/docs/first-day).
