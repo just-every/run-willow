@@ -138,6 +138,7 @@ export async function cancelAccessCutoff(env: Bindings, actor: Actor, input: Inp
   await commit(env, [
     workflowAuthorityGuard(env, actor),
     cutoffRevisionGuard(env, caseRow),
+    guard(env, 'stale', "EXISTS(SELECT 1 FROM wl_case_tasks WHERE id=? AND status='open' AND superseded_at IS NULL AND access_cutoff_at=?)", task.id, task.access_cutoff_at),
     stmt(env, 'UPDATE wl_case_tasks SET access_cutoff_at=NULL, access_cutoff_zone=NULL WHERE id=?', task.id),
     stmt(env, 'UPDATE wl_cases SET revision=? WHERE id=?', newId(), caseRow.id),
   ], { actor: actor.id, action: 'task.access.cancel', subject: task.id, detail: { case: caseRow.id, at: task.access_cutoff_at, zone: task.access_cutoff_zone } })

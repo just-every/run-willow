@@ -377,6 +377,7 @@ try {
     await h.api('me', cookie.lee, undefined, 401)
     await tick(armed.accessCutoff.at)
     await h.api('me', cookie.lee, undefined, 401)
+    await h.api('task.access.cancel', cookie.hana, { task: access, at: armed.accessCutoff.at }, 409)
     const after = await h.api(route, cookie.hana)
     assert.deepEqual(after.tasks.map(item => [item.title, item.status]), [
       ['Disable email account', 'open'], ['Collect laptop', 'open'], ['End Willow access', 'done'],
