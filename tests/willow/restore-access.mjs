@@ -152,7 +152,11 @@ try {
   const webhook=await webhookResponse.json()
   await api('webhook.approve',owner,{webhook:webhook.data.id,consent:true})
   const customSnapshots = await archiveCustomFields(api, owner, s.employee.person)
-  const leave = await api('leave.request', s.employee.cookie, { account: s.employee.account, startDate: day(3), endDate: day(3), reason: 'RESTORE-CONFIDENTIAL' })
+  const leaveDates = { startDate: day(3), endDate: day(4) }
+  const holiday = { date: leaveDates.endDate, name: 'Company anniversary' }
+  await api('leave.holiday.save', s.hr.cookie, holiday)
+  const leave = await api('leave.request', s.employee.cookie, { account: s.employee.account, ...leaveDates, reason: 'RESTORE-CONFIDENTIAL' })
+  assert.equal(leave.minutes, 480)
   await api('leave.decide', owner, { request: leave.id, decision: 'approve' })
   await api('access.end', owner, { person: s.ended.person })
   // EEO-001: answers, an HR-recorded category, the compliance grant and the contractor setting travel in the owner archive.
@@ -207,6 +211,7 @@ try {
   for(const table of ['wl_sign_templates','wl_sign_template_approvals']) assert.ok(header.tables.some(t=>t.name===table),'Native signature definitions and approval history enter the owner archive')
   assert.ok(!header.tables.some(t => /^oa_/.test(t.name)), 'auth credentials, sessions and tokens excluded')
   const items = records.filter(r => r.kind === 'part').flatMap(r => r.items)
+  assert.deepEqual(items.filter(item => item.table === 'wl_company_holidays').map(item => item.row), [holiday])
   assert.ok(!items.some(item => ['wl_api_credentials', 'wl_api_credential_limits','wl_oauth_tokens','wl_oauth_codes','wl_oauth_refresh','wl_webhooks','wl_webhook_deliveries'].includes(item.table)), 'Credential custody and limits have no archived rows')
   for (const table of ['wl_eeo_answers', 'wl_eeo_recorded', 'wl_contractor_status']) assert.ok(items.some(item => item.table === table), `EEO-001: ${table} is in the owner archive`)
   // ROLE-001: portable authority is the exact union of direct and assigned grants.
@@ -277,6 +282,14 @@ try {
   const newOwner = await destination.signIn('owner@example.com')
   await confirm(restored, newOwner)
   const after = apiAt(restored)
+  const leaveQuery = new URLSearchParams(leaveDates)
+  await after(`leave-calendar?${leaveQuery}`, s.employee.cookie, undefined, 401)
+  assert.deepEqual((await after(`leave-calendar?${leaveQuery}`, htmlEmployee)).holidays, [holiday])
+  const restoredQuote = await after(`quote?account=${s.employee.account}&${leaveQuery}`, htmlEmployee)
+  assert.equal(restoredQuote.minutes, 480)
+  assert.deepEqual(restoredQuote.days.map(({ date, minutes, holiday }) => [date, minutes, holiday]), [
+    [leaveDates.startDate, 480, undefined], [leaveDates.endDate, 0, holiday.name],
+  ])
   await signingRestoreProof(destination,newOwner,htmlEmployee,signingState)
   assert.deepEqual(await after('signature-templates',newOwner),signatureDefinitions,'Native template versions, exact digests, placements and historical approvals survive the actual CLI restore')
   await after('signature-templates',owner,undefined,401)
@@ -330,7 +343,9 @@ try {
   const file = `/app/files/document/${employeeDoc}`
   assert.equal(await (await request(restored, file, cookies.employee)).text(), 'RESTORED-CONTRACT')
   assert.equal((await request(restored, file, cookies.payroll)).status, 404)
-  assert.equal((await after(`leave/${leave.id}`, cookies.hr)).reason, 'RESTORE-CONFIDENTIAL')
+  const restoredLeave = await after(`leave/${leave.id}`, cookies.hr)
+  assert.equal(restoredLeave.reason, 'RESTORE-CONFIDENTIAL')
+  assert.deepEqual(restoredLeave.calculation.days, restoredQuote.days)
   await after(`leave/${leave.id}`, cookies.payroll, undefined, 404)
   const paused = await after('connections', newOwner)
   assert.equal(paused.provisioning.enabled,false,'Restored runtime credentials never restore Okta consent')

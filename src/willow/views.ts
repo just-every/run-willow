@@ -48,7 +48,7 @@ import { PERMISSION_LABELS, can, requirePermission, type Actor } from './actor'
 import { WillowError, all } from './core'
 import { employer, settings } from './employer'
 import { Input } from './input'
-import { readablePolicies, approvals, leaveDetail, policies, quote } from './leave'
+import { readablePolicies, approvals, calendarRange, leaveCalendar, leaveDetail, policies, quote } from './leave'
 import { caseDetail, myTasks, templates } from './lifecycle'
 import { members, visibilityPreview } from './members'
 import { importJobs } from './movein/bamboohr'
@@ -146,6 +146,7 @@ export const views: Record<string, View> = {
   tasks: (env, actor) => myTasks(env, actor),
   policies: (env,actor) => readablePolicies(env,actor),
   leave: (env, actor, _request, id) => leaveDetail(env, actor, id),
+  leaveCalendar: (env, actor, _request, _id, url) => leaveCalendar(env, actor, ...calendarRange(url.searchParams, actor.today)),
   approvals: (env, actor) => approvals(env, actor),
   quote: (env, actor, _request, _id, url) => quote(env, actor, query(url)),
   payroll: (env, actor) => batches(env, actor),
