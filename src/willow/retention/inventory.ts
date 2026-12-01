@@ -185,7 +185,7 @@ export const AUTHORED: [string, string][] = [
   ['wl_documents', 'created_by'], ['wl_document_versions', 'uploaded_by'], ['wl_comp_bands', 'recorded_by'], ['wl_comp_cycles', 'created_by'], ['wl_comp_records', 'recorded_by'],
   ['wl_custom_field_values', 'recorded_by'], ['wl_custom_field_versions', 'recorded_by'], ['wl_custom_fields', 'recorded_by'],
   ['wl_record_row_versions', 'recorded_by'], ['wl_record_table_versions', 'recorded_by'], ['wl_record_tables', 'recorded_by'],
-  ['wl_performance_entries','author'], ['wl_training_courses', 'created_by'], ['wl_training_assignments', 'created_by'], ['wl_training_events', 'created_by'], ['wl_training_requests', 'requested_by'], ['wl_training_decisions', 'decided_by'],
+  ['wl_performance_entries','author'], ['wl_training_courses', 'created_by'], ['wl_training_assignments', 'created_by'], ['wl_training_events', 'created_by'], ['wl_training_requests', 'requested_by'], ['wl_training_decisions', 'decided_by'], ['wl_training_group_reviews', 'created_by'],
   ['wl_hiring_events', 'actor'], ['wl_goal_checkins', 'author'], ['wl_surveys', 'created_by'],
   ['wl_survey_plans', 'created_by'], ['wl_templates', 'created_by'], ['wl_saved_reports', 'created_by'], ['wl_report_versions', 'recorded_by'],
   ['wl_model_drafts', 'proposed_by'], ['wl_workflow_reviews', 'actor'], ['wl_level_reviews', 'actor'], ['wl_change_chains', 'recorded_by'],

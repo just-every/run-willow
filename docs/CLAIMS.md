@@ -88,7 +88,7 @@ Generated from CONTRACT.md. Acceptance and delivery scope remain in that source.
 | PERFORM-001 | Performance reviews, goals and feedback | done |
 | ENGAGE-001 | Engagement surveys and accountable action | done |
 | COMP-001 | Compensation bands and planning | done |
-| LEARN-001 | Training assignments and TalentLMS connection | missing |
+| LEARN-001 | Training assignments and TalentLMS connection | partial |
 | CONNECT-001 | Operable connections and attribute rules | partial |
 | REPORT-001 | Custom workforce reporting and operational dashboards | done |
 | MIGRATE-001 | Switch from each incumbent without losing history | partial |

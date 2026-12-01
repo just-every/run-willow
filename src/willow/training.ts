@@ -1,8 +1,9 @@
 import type { Bindings } from '../auth.server'
 import { actorFor, can, type Actor } from './actor'
-import { all, auditRead, commit, guard, insist, newId, now, one } from './core'
+import { all, auditRead, commit, guard, insist, newId, now, one, sha256Hex, stmt } from './core'
 import { selfChanges } from './self-service/view'
 import { addDays, requireDate } from './dates'
+import { CURRENT_TERMS } from './employment'
 import { Input } from './input'
 import { performanceMode, type PerformanceField, type PerformanceMode } from './levels/performance'
 import { performanceAuthority } from './performance/authority'
@@ -49,6 +50,99 @@ export async function createCourse(env:Bindings, actor:Actor, input:Input) {
  return {id}
 }
 const stmtCourse=(env:Bindings,id:string,title:string,self:boolean,actor:string)=>env.DB.prepare('INSERT INTO wl_training_courses VALUES(?,?,?,?,?)').bind(id,title,self?1:0,actor,now())
+
+const GROUP_PEOPLE = `WITH current_terms AS (${CURRENT_TERMS})
+ SELECT p.id,COALESCE(NULLIF(p.preferred_name,''),p.legal_name) AS name,t.job_title AS jobTitle,t.location_id AS location
+ FROM current_terms t JOIN wl_periods e ON e.id=t.period_id JOIN wl_people p ON p.id=t.person_id
+ WHERE e.start_date<=?1 AND p.id IS NOT ?2 AND t.location_id IS NOT NULL
+ AND NOT EXISTS(SELECT 1 FROM wl_erasure_requests r WHERE r.person_id=p.id AND r.receipt_id IS NOT NULL)`
+
+type GroupPerson = { id: string; name: string }
+type GroupFilters = { jobTitle: string; location: string }
+type GroupReview = GroupFilters & {
+ id: string; course: string; courseTitle: string; locationName: string; dueDate: string
+ asOf: string; rosterHash: string; appliedAt: number | null
+}
+
+export async function trainingGroupOptions(env:Bindings,actor:Actor) {
+ insist(can(actor,'people.manage'),'forbidden',403)
+ const [jobTitles,locations] = await Promise.all([
+  all<{jobTitle:string}>(env,`SELECT DISTINCT jobTitle FROM (${GROUP_PEOPLE}) ORDER BY jobTitle COLLATE NOCASE,jobTitle`,actor.today,actor.personId),
+  all<{id:string;name:string}>(env,'SELECT id,name FROM wl_locations ORDER BY name,id'),
+ ])
+ return {jobTitles:jobTitles.map(row=>row.jobTitle),locations}
+}
+
+const groupPeople = (env:Bindings,actor:Actor,filters:GroupFilters) =>
+ all<GroupPerson>(env,`${GROUP_PEOPLE} AND t.job_title=?3 AND t.location_id=?4 ORDER BY p.id`,actor.today,actor.personId,filters.jobTitle,filters.location)
+
+// Store a fingerprint of the reviewed roster so the review retains no employee names or IDs.
+const groupRosterHash = (id:string,people:GroupPerson[]) => sha256Hex(JSON.stringify([id,...people.map(person=>person.id)]))
+
+async function loadGroupReview(env:Bindings,actor:Actor,id:string) {
+ insist(can(actor,'people.manage'),'forbidden',403)
+ const review=await one<GroupReview>(env,`SELECT r.id,r.course_id AS course,c.title AS courseTitle,r.job_title AS jobTitle,
+  r.location_id AS location,l.name AS locationName,r.due_date AS dueDate,r.as_of AS asOf,
+  r.roster_hash AS rosterHash,r.applied_at AS appliedAt
+  FROM wl_training_group_reviews r JOIN wl_training_courses c ON c.id=r.course_id
+  JOIN wl_locations l ON l.id=r.location_id WHERE r.id=? AND r.created_by=?`,id,actor.id)
+ insist(review,'not_found',404)
+ return review
+}
+
+export async function trainingGroupReview(env:Bindings,actor:Actor,id:string) {
+ const {rosterHash,appliedAt,...review}=await loadGroupReview(env,actor,id)
+ if(appliedAt!==null)return {...review,status:'applied',people:[]} as const
+ const people=await groupPeople(env,actor,review)
+ if(review.asOf!==actor.today||rosterHash!==await groupRosterHash(id,people))return {...review,status:'stale',people:[]} as const
+ people.sort((a,b)=>a.name.localeCompare(b.name))
+ return {...review,status:people.length?'ready' as const:'empty' as const,people}
+}
+
+export async function previewTrainingGroup(env:Bindings,actor:Actor,input:Input) {
+ const live=await performanceAuthority(env,actor,true)
+ actor=live.actor
+ insist(can(actor,'people.manage'),'forbidden',403)
+ input.only(['returnTo','course','dueDate','jobTitle','location'])
+ const id=newId(),course=input.text('course'),dueDate=requireDate(input.text('dueDate'),'invalid_dueDate')
+ const jobTitle=input.text('jobTitle',{max:120}),location=input.text('location')
+ const [courseRow,locationRow,people]=await Promise.all([
+  one<{title:string}>(env,'SELECT title FROM wl_training_courses WHERE id=?',course),
+  one<{name:string}>(env,'SELECT name FROM wl_locations WHERE id=?',location),
+  groupPeople(env,actor,{jobTitle,location}),
+ ])
+ insist(courseRow,'course_not_found',404)
+ insist(locationRow,'location_not_found',404)
+ const rosterHash=await groupRosterHash(id,people)
+ await commit(env,[...live.guards,stmt(env,`INSERT INTO wl_training_group_reviews
+  (id,created_by,created_at,course_id,job_title,location_id,due_date,as_of,roster_hash) VALUES(?,?,?,?,?,?,?,?,?)`,
+  id,actor.id,now(),course,jobTitle,location,dueDate,actor.today,rosterHash)],
+  {actor:actor.id,action:'training.group.preview',subject:id})
+ people.sort((a,b)=>a.name.localeCompare(b.name))
+ return {id,course,courseTitle:courseRow.title,dueDate,jobTitle,location,locationName:locationRow.name,asOf:actor.today,
+  status:people.length?'ready':'empty',people,notice:'Review prepared.'}
+}
+
+export async function assignTrainingGroup(env:Bindings,actor:Actor,input:Input) {
+ const live=await performanceAuthority(env,actor,true)
+ actor=live.actor
+ input.only(['returnTo','review'])
+ const id=input.text('review'),review=await loadGroupReview(env,actor,id)
+ insist(review.appliedAt===null,'training_group_applied',409)
+ const people=await groupPeople(env,actor,review)
+ insist(review.asOf===actor.today&&review.rosterHash===await groupRosterHash(id,people),'training_group_changed',409)
+ insist(people.length,'training_group_empty',409)
+ const at=now(),assignments=people.map(person=>[newId(),person.id])
+ await commit(env,[
+  guard(env,'training_group_applied','EXISTS(SELECT 1 FROM wl_training_group_reviews WHERE id=? AND applied_at IS NULL)',id),
+  ...live.guards,
+  stmt(env,`INSERT INTO wl_training_assignments (id,person_id,course_id,due_date,created_by,created_at)
+   SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]'),?,?,?,? FROM json_each(?)`,
+   review.course,review.dueDate,actor.id,at,JSON.stringify(assignments)),
+  stmt(env,'UPDATE wl_training_group_reviews SET applied_at=? WHERE id=?',at,id),
+ ],{actor:actor.id,action:'training.group.assign',subject:id,detail:{course:review.course,count:assignments.length}})
+ return {id,status:'applied',count:assignments.length,notice:`Training assigned to ${assignments.length} ${assignments.length===1?'employee':'employees'}.`}
+}
 
 async function prepare(env:Bindings, actor:Actor, input:Input, operation:Operation, target=newId(), requireSession=true) {
  const live=await performanceAuthority(env,actor,requireSession);actor=live.actor

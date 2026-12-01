@@ -5,7 +5,7 @@ const groups = {
     'custom-fields', 'record-tables',
   ],
   'records-work': [
-    'work-followup', 'workflows', 'change-requests', 'date-alerts', 'self-service',
+    'work-followup', 'workflows', 'change-requests', 'date-alerts', 'self-service', 'training-groups',
   ],
   'records-policy': [
     'open-billing', 'custom-reports', 'leave-policies', 'company-home',

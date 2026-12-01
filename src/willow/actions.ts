@@ -11,7 +11,7 @@ import { createAiWorkflowDraft, publishAiWorkflow, workflowStepApprove, previewA
 import { configureAi } from './ai-provider'
 import { includeAiPolicy, policyAnswer } from './ai-policy'
 import { authorizeOAuth } from './api-credentials/oauth'
-import { createCourse, assignTraining, completeTraining, waiveTraining, decideTraining } from './training'
+import { createCourse, assignTraining, completeTraining, waiveTraining, decideTraining, previewTrainingGroup, assignTrainingGroup } from './training'
 import { correctReview } from './performance/corrections'
 import { registerWebhook, approveWebhook, replayWebhook, runWebhooksNow, disableWebhook } from './webhooks'
 import { approveCredential,issueCredential,rotateCredential,revokeCredential } from './api-credentials'
@@ -93,6 +93,7 @@ export const actions: Record<string, Handler> = {
   'survey.create': createSurvey, 'survey.close': closeSurvey, 'survey.respond': respondSurvey,
   'survey.plan': createActionPlan, 'survey.plan.complete': completeActionPlan, 'survey.comment.hide': hideSurveyComment,
   'training.course': createCourse, 'training.assign': assignTraining, 'training.complete': completeTraining, 'training.waive': waiveTraining, 'training.decide': decideTraining,
+  'training.group.preview': previewTrainingGroup, 'training.group.assign': assignTrainingGroup,
   'performance.entry':savePerformanceEntry, 'performance.cycle': createReviewCycle, 'performance.assign': assignReview, 'performance.respond': respondReview, 'performance.close': closeReviewCycle,
   'performance.correct': correctReview, 'performance.note': calibrateReview, 'performance.release': releaseReview, 'performance.withhold': withholdReview, 'performance.ack': acknowledgeReview, 'performance.appeal': appealReview,
   'goal.create': saveGoal, 'goal.checkin': checkinGoal, 'goal.complete': finishDevelopment,
