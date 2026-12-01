@@ -25,6 +25,18 @@ import { file, harness } from './harness.mjs'
 const h = await harness()
 const sha = value => createHash('sha256').update(value).digest('hex')
 const check = async (id, run) => { await run(); console.log(`${id} passed`) }
+
+// Access grants and revocations stay ordered. Within one grant, wait for
+// every GET in a bounded batch before changing access or closing the Worker.
+async function crawlDoors(urls, visit) {
+  const batchSize = 6
+  for (let start = 0; start < urls.length; start += batchSize) {
+    const results = await Promise.allSettled(urls.slice(start, start + batchSize).map(visit))
+    const failure = results.find(result => result.status === 'rejected')
+    if (failure) throw failure.reason
+  }
+}
+
 const zone = 'Australia/Sydney'
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(Date.now())
 const addDays = (date, days) => { const [y, m, d] = date.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10) }
@@ -601,14 +613,14 @@ try {
     }
     const seen = new Set()
     for (const [who, keys] of Object.entries(forbidden)) {
-      for (const url of urls) {
+      await crawlDoors(urls, async url => {
         const response = await h.raw(url, { cookie: cookie[who] })
         const body = await response.text()
         if (taxPdfs.has(url)) assert.equal(response.status, who === 'pat' ? 200 : 404)
         else for (const value of taxForms.privateValues) assert.ok(!body.includes(value), `${who} sees restricted W-4 data at ${url}`)
         for (const key of keys) assert.ok(!body.includes(SECRET[key]), `${who} read ${key} through ${url} (${response.status})`)
         for (const key of Object.keys(SECRET)) if (!keys.includes(key) && body.includes(SECRET[key])) seen.add(`${who}:${key}`)
-      }
+      })
     }
     // Positive control: each holder does read the values they are entitled to through some door.
     for (const expected of ['pat:salaryCents', 'hana:phone', 'hana:reason', 'hana:endReason', 'hana:docTitle', 'hana:docBytes', 'sam:phone', 'sam:reason']) assert.ok(seen.has(expected), `${expected} is readable by its holder`)
@@ -616,12 +628,12 @@ try {
     const revoke = await h.api('level.preview', cookie.owner, { kind: 'level', level: named.pat.id, name: 'Exact pat access', permissions: [] })
     assert.deepEqual(revoke.impact[0].removed.sort(), named.pat.permissions)
     await h.api('level.apply', cookie.owner, { review: revoke.id })
-    for (const url of urls) {
+    await crawlDoors(urls, async url => {
       const response = await h.raw(url, { cookie: cookie.pat })
       const body = await response.text()
       if (taxPdfs.has(url)) assert.equal(response.status, 404, 'Payroll access revocation closes existing W-4 downloads')
       for (const value of Object.values(SECRET)) assert.ok(!body.includes(value), `ROLE-001 revoked level leaked through ${url}`)
-    }
+    })
     const restore = await h.api('level.preview', cookie.owner, { kind: 'level', level: named.pat.id, name: 'Exact pat access', permissions: named.pat.permissions })
     await h.api('level.apply', cookie.owner, { review: restore.id })
     // A fine personal-field grant contributes only its field, including exports, previews and context.
@@ -630,18 +642,18 @@ try {
     const assigned=await h.api('level.preview',cookie.owner,{kind:'assignment',member:ids.miaMember,levels:[named.mia.id,fineLevel.id]})
     await h.api('level.apply',cookie.owner,{review:assigned.id})
     let sawPhone=false
-    for(const url of urls) {
+    await crawlDoors(urls, async url => {
       const response=await h.raw(url,{cookie:cookie.mia}),body=await response.text()
       for(const key of forbidden.mia.filter(key=>key!=='phone')) assert.ok(!body.includes(SECRET[key]),`Selective personal right leaked ${key} through ${url}`)
       if(body.includes(SECRET.phone)) sawPhone=true
-    }
+    })
     assert.ok(sawPhone,'Selective phone read is reachable through the public doors')
     const fineRevoke=await h.api('level.preview',cookie.owner,{kind:'level',level:fineLevel.id,name:'One personal field',permissions:[],otherFields:{phone:'none'}})
     await h.api('level.apply',cookie.owner,{review:fineRevoke.id})
-    for(const url of urls) {
+    await crawlDoors(urls, async url => {
       const response=await h.raw(url,{cookie:cookie.mia}),body=await response.text()
       for(const key of forbidden.mia) assert.ok(!body.includes(SECRET[key]),`Revoked personal field leaked ${key} through ${url}`)
-    }
+    })
     // A category-only reader can read that category without acquiring private contact,
     // compensation, confidential reasons, another category or administrative rights.
     const categoryReview=await h.api('level.preview',cookie.owner,{kind:'level',name:'One document category',permissions:[],documentCategories:{others:{[ids.medical]:'view'}},scope:{kind:'group',dimensions:{location:[ids.sydney]}}})
@@ -649,31 +661,31 @@ try {
     const categoryAssignment=await h.api('level.preview',cookie.owner,{kind:'assignment',member:ids.ivanMember,levels:[named.ivan.id,categoryLevel.id]})
     await h.api('level.apply',cookie.owner,{review:categoryAssignment.id})
     const sawCategory=new Set()
-    for(const url of urls) {
+    await crawlDoors(urls, async url => {
       const response=await h.raw(url,{cookie:cookie.ivan}),body=await response.text()
       for(const key of forbidden.ivan.filter(key=>!['docTitle','docBytes'].includes(key))) assert.ok(!body.includes(SECRET[key]),`Selective category right leaked ${key} through ${url}`)
       for(const key of ['docTitle','docBytes']) if(body.includes(SECRET[key]))sawCategory.add(key)
-    }
+    })
     assert.deepEqual([...sawCategory].sort(),['docBytes','docTitle'],'The one permitted category is actually readable')
     assert.deepEqual((await h.api('me',cookie.ivan)).permissions.sort(),named.ivan.permissions,'A category grants no additional administrative permission')
     const categoryRevoke=await h.api('level.preview',cookie.owner,{kind:'level',level:categoryLevel.id,name:'One document category',permissions:[],documentCategories:{others:{[ids.medical]:'none'}}})
     await h.api('level.apply',cookie.owner,{review:categoryRevoke.id})
-    for(const url of urls) {
+    await crawlDoors(urls, async url => {
       const body=await (await h.raw(url,{cookie:cookie.ivan})).text()
       for(const key of forbidden.ivan) assert.ok(!body.includes(SECRET[key]),`Category revocation leaked ${key} through ${url}`)
-    }
+    })
     const selectedLevel=await h.api('level.apply',cookie.owner,{review:(await h.api('level.preview',cookie.owner,{kind:'level',name:'One selected report',permissions:[],reports:[selectedReport.id],scope:{kind:'group',dimensions:{location:[ids.sydney]}}})).id})
     await h.api('level.apply',cookie.owner,{review:(await h.api('level.preview',cookie.owner,{kind:'assignment',member:ids.ivanMember,levels:[named.ivan.id,selectedLevel.id]})).id})
     assert.ok((await h.api(`custom-reports/${selectedReport.id}`,cookie.ivan)).result.rows.length>0)
-    for(const url of urls) {
+    await crawlDoors(urls, async url => {
       const body=await(await h.raw(url,{cookie:cookie.ivan})).text()
       for(const key of forbidden.ivan)assert.ok(!body.includes(SECRET[key]),`Selected report leaked ${key} through ${url}`)
-    }
+    })
     await h.api('level.apply',cookie.owner,{review:(await h.api('level.preview',cookie.owner,{kind:'level',level:selectedLevel.id,name:'One selected report',permissions:[],reports:[]})).id})
-    for(const url of urls) {
+    await crawlDoors(urls, async url => {
       const body=await(await h.raw(url,{cookie:cookie.ivan})).text()
       for(const key of forbidden.ivan)assert.ok(!body.includes(SECRET[key]),`Selected report revocation leaked ${key} through ${url}`)
-    }
+    })
     // Certify the split ROLE-001 acceptance as one otherwise empty level.
     const applyLevel=async plan=>h.api('level.apply',cookie.owner,{review:(await h.api('level.preview',cookie.owner,plan)).id})
     const unselected=await h.api('report.save',cookie.owner,{definition:{name:'synthetic-willow-9702 unselected report',columns:['name','phone','payAmount'],asOf:'today'}})
@@ -687,20 +699,20 @@ try {
     await h.api('self.decide',cookie.hana,{change:approval.id,decision:'reject',comment:'Keep the acceptance source unchanged'})
     const combinedDoors=[...urls,`/api/willow/custom-reports/${unselected.id}`,`/app/reports/custom/${unselected.id}`,`/app/reports/custom/${unselected.id}.csv`,`/app/reports/custom/${unselected.id}.xlsx`]
     const allowed=new Set()
-    for(const url of combinedDoors) {
+    await crawlDoors(combinedDoors, async url => {
       const body=await(await h.raw(url,{cookie:cookie.ivan})).text()
       for(const key of ['salary','salaryCents','reason','endReason']) assert.ok(!body.includes(SECRET[key]),`Combined level withholds ${key} through ${url}`)
       for(const key of ['phone','docTitle','docBytes']) if(body.includes(SECRET[key])) allowed.add(key)
       assert.ok(!body.includes(unselected.definition?.name??'synthetic-willow-9702 unselected report'),`Unselected report stays hidden through ${url}`)
-    }
+    })
     assert.deepEqual([...allowed].sort(),['docBytes','docTitle','phone'],'All selected facets are actually readable')
     await h.api(`custom-reports/${unselected.id}`,cookie.ivan,undefined,404)
     await h.api('self.decide',cookie.ivan,{change:approval.id,decision:'approve',comment:'No decision authority'},403)
     await applyLevel({...combinedPlan,level:combined.id,selfFields:{phone:'view'},otherFields:{phone:'none'},documentCategories:{others:{[ids.medical]:'none'}},reports:[]})
-    for(const url of combinedDoors) {
+    await crawlDoors(combinedDoors, async url => {
       const body=await(await h.raw(url,{cookie:cookie.ivan})).text()
       for(const key of forbidden.ivan) assert.ok(!body.includes(SECRET[key]),`Combined same-session revocation withholds ${key} through ${url}`)
-    }
+    })
     await h.api('self.request',cookie.ivan,{kind:'personal',person:ids.sam,field:'phone',value:'synthetic-willow-9704'},403)
     const ownerMember=(await h.api('me',cookie.owner)).id
     assert.ok((await h.api('audit',cookie.owner)).some(event=>event.action==='level.level'&&event.subject===combined.id&&event.actor===ownerMember))

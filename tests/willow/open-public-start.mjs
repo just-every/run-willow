@@ -23,9 +23,9 @@ async function run() {
   await Promise.all([mkdir(cwd), mkdir(home), writeFile(npmUser, ''), writeFile(npmGlobal, '')])
   // No ambient npm config, git credentials, provider keys, checkout overrides or
   // registry/cache overrides. HOME belongs only to this child, never this Node/browser.
-  // Keep the network transport available on runners that require a proxy.
+  // Keep proxy transport and its trusted CA available on managed runners.
   const transport = Object.fromEntries(
-    ['HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy']
+    ['HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy', 'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE']
       .filter(name => process.env[name])
       .map(name => [name, process.env[name]]),
   )

@@ -16,7 +16,7 @@ import { scopeFence } from './levels/scope'
 import { canRequestLeave, readsLeaveField, hasLeaveBaseline, type LeaveField } from './levels/leave'
 import { liveLeaveActor, currentLeaveMember, leaveReadFields, absenceView } from './leave-projection'
 import { sees } from './access'
-import { all, auditRead, commit, guard, insist, json, newId, now, one, stmt, type Row } from './core'
+import { all, auditRead, commit, guard, insist, json, newId, now, one, stmt, WillowError, type Row } from './core'
 import { addDays, daysBetween, hours, parseHours, requireDate, weekday } from './dates'
 import { WEEKDAYS } from './employer'
 import type { Input } from './input'
@@ -334,6 +334,17 @@ async function reversalStatements(env: Bindings, actor: Actor, request: Row, not
 }
 
 export async function cancelLeave(env: Bindings, actor: Actor, input: Input) {
+  try {
+    return await cancelApprovedLeave(env, actor, input)
+  } catch (error) {
+    if (!(error instanceof WillowError) || error.code !== 'access_changed') throw error
+    // A concurrent payroll export can advance the audit fence. The failed
+    // batch made no writes, so recompute authority and the reversal once.
+    return cancelApprovedLeave(env, actor, input)
+  }
+}
+
+async function cancelApprovedLeave(env: Bindings, actor: Actor, input: Input) {
   const live = await liveLeaveActor(env, actor)
   actor = live.actor
   const request = await requestRow(env, input.text('request', { max: 100 }))
