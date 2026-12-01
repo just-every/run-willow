@@ -60,10 +60,12 @@ const aliases = {
   supervisor: ['supervisoreid', 'supervisorid'],
   managerName: ['reportsto', 'reportingto', 'supervisor'],
 }
-function cellsOf(record: Pick<SourceRecord, 'payload'>): Record<string, string> {
+function payloadOf(record: Pick<SourceRecord, 'payload'>): Record<string, unknown> {
   const payload = record.payload as Record<string, unknown> | null
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return {}
-  const cells = payload.cells
+  return payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {}
+}
+function cellsOf(record: Pick<SourceRecord, 'payload'>): Record<string, string> {
+  const cells = payloadOf(record).cells
   if (!cells || typeof cells !== 'object' || Array.isArray(cells)) return {}
   return Object.fromEntries(Object.entries(cells).filter((entry): entry is [string, string] => typeof entry[1] === 'string').map(([key, value]) => [normal(key), value.trim()]))
 }
@@ -71,6 +73,8 @@ const field = (cells: Record<string, string>, names: string[]) => names.map(name
 
 /** Same source-key precedence as BambooHR's parser, independent of door namespace. */
 export function bamboohrErasureKey(record: Pick<SourceRecord, 'payload'>): string | null {
+  const resolved = payloadOf(record).employeeSourceId
+  if (typeof resolved === 'string') return resolved
   const cells = cellsOf(record), id = field(cells, aliases.id), number = field(cells, aliases.number)
   return id ? `id:${id}` : number ? `number:${number}` : null
 }
@@ -109,11 +113,13 @@ export async function selectImportErasure(env: Bindings, subject: ImportErasureS
   }
   const source = (record: SourceRecord) => {
     const cells = cellsOf(record), key = bamboohrErasureKey(record)
+    const historyManagers = payloadOf(record).historyManagerIds
     return !!key && (keys.has(key) || sha256(`willow:bamboohr:person:${key}`) === subject.personId)
       || !!employeeNumber && field(cells, aliases.number) === employeeNumber
       || emails.has(field(cells, aliases.email).toLowerCase())
       || keys.has(`id:${field(cells, aliases.supervisor)}`)
       || !!subject.legalName && field(cells, aliases.managerName) === subject.legalName
+      || Array.isArray(historyManagers) && historyManagers.some(id => keys.has(id))
   }
   const person: D1ImportPerson = {
     target: { kind: 'person', id: subject.personId },

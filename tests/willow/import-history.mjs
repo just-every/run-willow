@@ -43,11 +43,15 @@ export async function proveBamboohrHistory() {
     const uploadPage = await (await h.raw('/app/import', { cookie: owner })).text()
     assert.match(uploadPage, /name="jobHistory"/)
     assert.match(uploadPage, /name="compensationHistory"/)
+    const cyclic = { ...inputs, jobHistory: file('job-history.csv',
+      jobHistoryCsv + 'E801,2024-03-01,Engineering Manager,Platform,Perth,Sable Mora,Operations\r\n') }
+    assert.equal((await operator.plan(cyclic, { status: 409 })).error, 'manager_cycle')
     const preview = await formPreview()
     const before = await people()
     assert.ok(!before.some(person => person.name === 'Sable Mora'), 'preview leaves the directory unchanged')
     assert.match(preview.html, /6 dated source rows/)
     assert.match(preview.html, /Engineering Lead/)
+    assert.match(preview.html, /103,456\.78 per year/)
     for (const warning of [/outside the imported employment period/, /does not match an unambiguous employee/, /nonnegative yearly salary or hourly rate/, /conflicting history rows/, /Unmapped columns: Division/, /repeated history row/]) {
       assert.match(preview.html, warning)
     }
@@ -75,6 +79,21 @@ export async function proveBamboohrHistory() {
     assert.equal(repeat.planId, preview.planId)
     await applyForm(repeat)
     assert.deepEqual((await profile(sable, '2024-01-01')).employment[0].terms, terms)
+
+    const incomplete = await operator.plan({ ...inputs, compensationHistory: undefined }, { catchup: true })
+    assert.match(incomplete.rejected.map(row => row.reason).join('\n'), /omits previously imported job or compensation dates/)
+    await operator.undo(incomplete)
+    const corrected = await operator.plan({ ...inputs,
+      compensationHistory: file('compensation-history.csv', compensationHistoryCsv.replace('67,231.11', '68,231.11')),
+    }, { catchup: true })
+    assert.equal(corrected.summary.updated, 1)
+    await operator.apply(corrected)
+    assert.equal((await operator.reconcile(corrected)).ok, true)
+    const payOn = async date => (await profile(sable, date)).employment[0].terms.find(term => term.inForce).pay.amountCents
+    assert.equal(await payOn('2021-04-15'), 6823111)
+    assert.equal((await operator.undo(corrected)).job.state, 'undone')
+    assert.equal(await payOn('2021-04-15'), 6723111)
+
     assert.equal((await operator.undo(preview)).job.state, 'undone')
     assert.deepEqual(await people(), before)
 
@@ -94,6 +113,11 @@ export async function proveBamboohrHistory() {
     assert.equal(redacted.current.jobTitle, 'Engineer I')
     assert.ok(redacted.employment[0].terms.length > 1)
     assert.ok(redacted.employment[0].terms.every(term => !Object.hasOwn(term, 'pay')))
+    const managerPage = await h.raw(`/app/people/${sable}?asOf=2021-04-15`, { cookie: manager })
+    assert.equal(managerPage.status, 200)
+    const managerHtml = await managerPage.text()
+    assert.match(managerHtml, /Engineer I/)
+    assert.doesNotMatch(managerHtml, /67,?231\.11|103,?456\.78|6723111|10345678/)
     assert.equal((await h.raw('/app/import', { cookie: manager })).status, 403)
     await imports(h, manager).request('status', { planId: next.planId }, 401)
   } finally {

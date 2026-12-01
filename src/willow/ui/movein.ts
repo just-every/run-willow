@@ -11,6 +11,7 @@ import { formatDate, formatInstant } from '../dates'
 import { employer, settings } from '../employer'
 import type { Input } from '../input'
 import { policies } from '../leave'
+import { formatPay } from '../money'
 import { importJobs, prepareBamboohr } from '../movein/bamboohr'
 import { fileField, field, form, h, hidden, page, select, table, tag, type Html } from './html'
 
@@ -61,7 +62,7 @@ export async function previewPage(env: Bindings, actor: Actor, input: Input, url
 <div class="grid"><section class="card"><h2>Summary</h2><ul><li>${preview.people.active} active, ${preview.people.upcoming} upcoming and ${preview.people.former} former employment periods</li><li>${counts.effects} native records to write from ${counts.unique} source records; ${counts.rejected} source records rejected; ${counts.duplicates} repeated records collapsed</li>${preview.create.departments.length ? h`<li>New departments: ${preview.create.departments.join(', ')}</li>` : ''}${preview.create.locations.length ? h`<li>New locations: ${preview.create.locations.join(', ')}</li>` : ''}</ul><p class="muted">Each person and employment period counts separately. Departments and locations already in Willow are processed without a write. History shows the source records processed.</p></section>
 <section class="card"><h2>Balances to sign off</h2>${preview.balances.length ? table(['Person', 'Type', 'Hours', 'As of'], preview.balances.map(item => [item.person, `${item.type} → ${item.policy}`, item.hours, formatDate(item.asOf)])) : h`<p class="muted">None.</p>`}</section>
 <section class="card"><h2>Documents</h2>${preview.documents.length ? h`<ul>${preview.documents.map(item => h`<li>${item.person}: ${item.title} (${item.category})</li>`)}</ul>` : h`<p class="muted">None.</p>`}</section>
-<section class="card"><h2>Job and compensation history</h2>${preview.history.length ? h`<p>${preview.history.length} dated source rows. Changes for the same person on the same date share one employment version. Pay values are visible on the employee record according to current compensation permissions.</p>${table(['Person', 'Effective date', 'Change'], preview.history.map(item => [item.person, formatDate(item.date), item.jobTitle ?? item.kind]))}` : h`<p class="muted">None.</p>`}</section>
+<section class="card"><h2>Job and compensation history</h2>${preview.history.length ? h`<p>${preview.history.length} dated source rows. Changes for the same person on the same date share one employment version.</p>${table(['Person', 'Effective date', 'Type', 'Change'], preview.history.map(item => [item.person, formatDate(item.date), item.kind, item.pay ? formatPay(item.pay.basis, item.pay.amountCents, item.pay.currency) : item.jobTitle ?? '']))}` : h`<p class="muted">None.</p>`}</section>
 <section class="card"><h2>Record tables</h2>${preview.tables?.length ? h`<ul>${preview.tables.map(item => h`<li>${item.person}: ${item.rows} ${item.table} row(s)</li>`)}</ul>` : h`<p class="muted">None.</p>`}</section></div>
 ${preview.rejected.length ? h`<section class="card"><h2>Rejected rows</h2><ul>${preview.rejected.map(item => h`<li>${item.location}: ${item.reason}</li>`)}</ul></section>` : ''}
 ${preview.attention.length ? h`<section class="card"><h2>Needs attention</h2><ul>${preview.attention.map(item => h`<li>${item.location}: ${item.reason}</li>`)}</ul></section>` : ''}

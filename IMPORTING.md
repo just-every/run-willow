@@ -73,14 +73,14 @@ Willow accepts yearly salary and hourly rates in a nonnegative decimal
 amount with up to two decimal places. Supply a three-letter currency in its
 own column or with the rate, or Willow uses the company's currency.
 
-The preview lists mapped employees and dates, unmapped columns and rejected
+The owner's preview lists mapped employees, dates, proposed pay rates, unmapped columns and rejected
 rows. History dates must fall within the employment period in the employee
 report. Identical rows for one person and date are collapsed. Conflicting
 rows of the same kind for that date are rejected. Willow combines job and
 pay changes effective on the same date and carries each forward until its
-next change. If a person has usable history for a field group, values before
-the first date of that history are unknown. The employee report supplies the
-job or pay snapshot for field groups without usable history. Pay reads follow
+next change. If a history CSV has rows for a person, values before the first
+valid date for that kind of history are unknown. For employees with no rows
+of that kind, the employee report supplies the job or pay snapshot. Pay reads follow
 Willow's current compensation permissions, including for past dates.
 An untouched history import can be undone. For a catch-up, include all
 previously imported job and pay dates for each employment you are updating.

@@ -111,7 +111,7 @@ export type HistoryVersion = ImportedJob & {
   scheduleId: string | null
   reason: string
   status: string
-  basis: string
+  basis: ImportedPay['basis']
   amountCents: number | null
   currency: string
 }
@@ -170,15 +170,11 @@ export function historyEvents<T>(
   return events
 }
 
-/** Write a complete native snapshot on the union of job and pay dates. The
- * employee report is today's snapshot, so use it only for streams with no
- * usable history. Never backdate its current title or pay into a history gap. */
+/** Write a complete native snapshot on the union of job and pay dates. */
 export function historyTimeline(
-  period: string, start: string, scheduleId: string | null, reportJob: ImportedJob, reportPay: ImportedPay,
+  period: string, start: string, scheduleId: string | null, job: ImportedJob, pay: ImportedPay,
   jobs: Map<string, ImportedJob>, payChanges: Map<string, ImportedPay>,
 ): HistoryVersion[] {
-  let job = jobs.size ? { jobTitle: 'Unknown', departmentId: null, locationId: null, managerPersonId: null } : reportJob
-  let pay: ImportedPay = payChanges.size ? { basis: 'unknown', amountCents: null, currency: reportPay.currency } : reportPay
   return [...new Set([start, ...jobs.keys(), ...payChanges.keys()])].sort().map(effectiveFrom => {
     const nextJob = jobs.get(effectiveFrom), nextPay = payChanges.get(effectiveFrom)
     job = nextJob ?? job
