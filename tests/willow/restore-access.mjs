@@ -124,6 +124,13 @@ try {
   const api = apiAt(origin)
   const f = await fixture({ api, signIn: (email,options) => server.signIn(email,options) }, owner)
   const { staff: s } = f
+  const hiringOpening = await api('hiring.opening', s.hr.cookie, { name: 'Archive hiring review', stages: ['New', 'Offer'], members: [s.managera.member, s.managerb.member] })
+  const hiringCandidate = await api('hiring.candidate', s.managera.cookie, { opening: hiringOpening.id, name: 'Archive candidate', contactEmail: 'archive-candidate@example.test', source: 'Referral' })
+  const hiringPath = `hiring/applications/${hiringCandidate.id}`
+  const privateSave = { application: hiringCandidate.id, openingRevision: hiringOpening.revision, notes: 'Initial availability', payExpectations: 'USD 90,000 per year' }
+  await api('hiring.private', s.hr.cookie, { ...privateSave, version: 0 })
+  await api('hiring.private', s.hr.cookie, { ...privateSave, version: 1, notes: 'Corrected availability', payExpectations: 'USD 95,000 per year', reviewers: [s.managera.member] })
+  const privateBefore = (await api(hiringPath, s.hr.cookie)).privateDetails
   await signatureTemplateProof(server,owner,s)
   const signingState=await signingRestoreSource(server,owner,s)
   const signatureDefinitions=await api('signature-templates',owner)
@@ -209,6 +216,9 @@ try {
   for(const table of ['wl_sign_templates','wl_sign_template_approvals']) assert.ok(header.tables.some(t=>t.name===table),'Native signature definitions and approval history enter the owner archive')
   assert.ok(!header.tables.some(t => /^oa_/.test(t.name)), 'auth credentials, sessions and tokens excluded')
   const items = records.filter(r => r.kind === 'part').flatMap(r => r.items)
+  const hiringRows = items.filter(item => ['wl_hiring_private_versions', 'wl_hiring_private_reviewers'].includes(item.table))
+  assert.equal(hiringRows.filter(item => item.table === 'wl_hiring_private_versions').length, 2)
+  assert.deepEqual(hiringRows.filter(item => item.table === 'wl_hiring_private_reviewers').map(item => item.row.member_id), [s.managera.member])
   assert.ok(!items.some(item => ['wl_api_credentials', 'wl_api_credential_limits','wl_oauth_tokens','wl_oauth_codes','wl_oauth_refresh','wl_webhooks','wl_webhook_deliveries'].includes(item.table)), 'Credential custody and limits have no archived rows')
   for (const table of ['wl_eeo_answers', 'wl_eeo_recorded', 'wl_contractor_status']) assert.ok(items.some(item => item.table === table), `EEO-001: ${table} is in the owner archive`)
   // ROLE-001: portable authority is the exact union of direct and assigned grants.
@@ -267,6 +277,13 @@ try {
   assert.equal(report.archiveHash, legacyRecords.at(-1).archiveHash, 'DATA-001: receipt authenticates original archive bytes')
   assert.equal(report.contentHash, legacyRecords.at(-1).contentHash, 'DATA-001: original content integrity is preserved')
   assert.deepEqual(await readFile(join(target, 'exports/enabled.rer')), oldArchive, 'DATA-001: original backup bytes untouched')
+  await command(target, ['export', '--output', 'exports/restored-access.rer'])
+  const restoredArchive = await readFile(join(target, 'exports/restored-access.rer'))
+  const restoredHiringRows = []
+  for await (const record of readArchive(new ReadableStream({ start(c) { c.enqueue(restoredArchive); c.close() } }))) {
+    if (record.kind === 'part') restoredHiringRows.push(...record.items.filter(item => ['wl_hiring_private_versions', 'wl_hiring_private_reviewers'].includes(item.table)))
+  }
+  assert.deepEqual(restoredHiringRows, hiringRows, 'The importer preserves every archived private hiring field and reviewer grant')
   const targetPort = await setup(target)
   destination = await harness({persistTo:join(target,'.wrangler/state'),port:targetPort,bindings:modelBindings,provider:provider('restored')})
   restored=destination.origin
@@ -279,6 +296,12 @@ try {
   const newOwner = await destination.signIn('owner@example.com')
   await confirm(restored, newOwner)
   const after = apiAt(restored)
+  const restoredHr = await destination.signIn('hr@example.com')
+  const restoredReviewer = await destination.signIn('managera@example.com')
+  const restoredTeammate = await destination.signIn('managerb@example.com')
+  assert.deepEqual((await after(hiringPath, restoredHr)).privateDetails, privateBefore)
+  assert.deepEqual((await after(hiringPath, restoredReviewer)).privateDetails, { versions: privateBefore.versions.slice(0, 1) })
+  assert.ok(!Object.hasOwn(await after(hiringPath, restoredTeammate), 'privateDetails'))
   await signingRestoreProof(destination,newOwner,htmlEmployee,signingState)
   assert.deepEqual(await after('signature-templates',newOwner),signatureDefinitions,'Native template versions, exact digests, placements and historical approvals survive the actual CLI restore')
   await after('signature-templates',owner,undefined,401)

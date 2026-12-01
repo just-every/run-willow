@@ -3,19 +3,21 @@
 import { erasureStatements, invalidateTransfersStatements, redactionStatements } from '@runeditrun/rer/modules/portability/journal'
 import type { Bindings } from '../../auth.server'
 import { requireOwner, type Actor } from '../actor'
-import { all, commit as commitBatch, insist, newId, now, sha256Hex, stmt, WillowError } from '../core'
+import { all, commit as commitBatch, guard, insist, newId, now, sha256Hex, stmt, WillowError } from '../core'
 import type { Input } from '../input'
 import { finishBlobs, moveRows, readTargets, targets } from './erase'
-import { planErasure } from './erasure'
+import { BUSINESS_SEQUENCE, planErasure } from './erasure'
 import { closeSigningReviews } from './signatures'
 
 const SHARED = new Set(['payroll_batches'])
+const APPLICATION_CHILDREN = new Set(['resumes', 'scorecards', 'hiring_events', 'hiring_private_versions', 'application_closures', 'applicant_eeo', 'applicant_eeo_invites'])
 
 /** The expired, single-person items of one former worker, and the digest that binds them. */
 export async function purgePlan(env: Bindings, actor: Actor, personId: string) {
   requireOwner(actor)
   const plan = await planErasure(env, actor, personId)
-  const expired = plan.view.items.filter(item => item.disposition === 'erased' && item.class && !SHARED.has(item.id) && !item.id.startsWith('import_'))
+  const applicationNeeded = plan.view.items.some(item => APPLICATION_CHILDREN.has(item.id) && item.disposition !== 'erased')
+  const expired = plan.view.items.filter(item => item.disposition === 'erased' && item.class && !SHARED.has(item.id) && !item.id.startsWith('import_') && (item.id !== 'applications' || !applicationNeeded))
   const blockers = plan.view.blockers.filter(blocker => !['import_custody_unredacted', 'shared_record_unredacted'].includes(blocker.kind))
   const digest = await sha256Hex(JSON.stringify([plan.view.digest, expired.map(item => [item.id, item.rows, item.bytes]), 'purge']))
   return { plan, expired, blockers, digest }
@@ -43,6 +45,8 @@ export async function confirmPurge(env: Bindings, actor: Actor, input: Input) {
   if (blockers.length) throw new WillowError('purge_blocked', 409, blockers)
   const purgeId = newId(), at = now()
   const keep = new Set(expired.map(item => item.id))
+  if (keep.has('applications')) keep.add('applicant_eeo_invites')
+  if (keep.has('applications') || keep.has('hiring_private_versions')) keep.add('hiring_private_reviewers')
   const rowTargets = targets(plan).filter(target => keep.has(target.id.replace(/:versions$/, '')) && target.item.disposition === 'erased')
   const { subject } = plan
   const { ids, blobs } = await readTargets(env, rowTargets, [subject.personId, subject.memberId, subject.workEmail, subject.employeeNumber, subject.memberEmail])
@@ -52,6 +56,7 @@ export async function confirmPurge(env: Bindings, actor: Actor, input: Input) {
   const reviews = rowTargets.filter(target => target.table === 'wl_sign_reviews').flatMap(target => ids.get(target.id) ?? [])
   const reviewIds = reviews.length ? (await all<{ id: string }>(env, 'SELECT id FROM wl_sign_reviews WHERE rowid IN (SELECT value FROM json_each(?))', JSON.stringify(reviews))).map(row => row.id) : []
   await commitBatch(env, [
+    guard(env, 'preview_stale', `${BUSINESS_SEQUENCE} = ?`, plan.sequence),
     stmt(env, 'INSERT INTO wl_erasure_window (token) VALUES (?)', purgeId),
     stmt(env, 'PRAGMA defer_foreign_keys = on'),
     ...await moveRows(env, rowTargets, ids, purgeId, at),

@@ -15,6 +15,8 @@ const activeMember = `FROM wl_members m
 const activeAccess = "m.status='active' AND o.status='active'"
 const currentHr = `((?=1 AND o.role='owner') OR EXISTS(
  SELECT 1 FROM wl_effective_permissions WHERE member_id=m.id AND permission='people.manage'))`
+const liveSession = `EXISTS(SELECT 1 FROM oa_sessions s WHERE s.id=? AND s.operator_id=o.id
+ AND s.revoked_at IS NULL AND s.operator_version=o.version AND s.expires_at>?)`
 
 async function opening(env: Bindings, actor: Actor, id: string) {
  const row = await one<Opening>(env, 'SELECT * FROM wl_hiring_openings WHERE id=?', id)
@@ -154,11 +156,12 @@ export async function hiringApplication(env: Bindings, actor: Actor, id: string)
 
 export async function saveHiringPrivateDetails(env: Bindings, actor: Actor, input: Input) {
  requirePermission(actor, 'people.manage')
+ input.only(['application', 'openingRevision', 'version', 'notes', 'payExpectations', 'reviewers', 'returnTo'])
  const { row, opening: job } = await application(env, actor, input.text('application'))
  const version = input.integer('version', { min: 0 })!
  insist(job.revision === input.integer('openingRevision', { min: 1 }), 'stale', 409)
- const notes = input.text('notes', { optional: true, max: 4000 })
- const payExpectations = input.text('payExpectations', { optional: true, max: 500 })
+ const notes = input.text('notes', { optional: true, max: 4000 }).replace(/\r\n?/g, '\n')
+ const payExpectations = input.text('payExpectations', { optional: true, max: 500 }).replace(/\r\n?/g, '\n')
  const reviewers = input.list('reviewers')
  insist(reviewers.length <= 100 && new Set(reviewers).size === reviewers.length && reviewers.every(id => id.length <= 100), 'invalid_reviewers')
  const reviewerIds = JSON.stringify(reviewers)
@@ -169,7 +172,8 @@ export async function saveHiringPrivateDetails(env: Bindings, actor: Actor, inpu
  const at = now()
  await commit(env, [
   accessGuard(env, actor, job, true),
-  guard(env, 'access_changed', `EXISTS(SELECT 1 ${activeMember} WHERE m.id=? AND ${activeAccess} AND ${currentHr})`, actor.id, actor.owner ? 1 : 0),
+  guard(env, 'access_changed', `EXISTS(SELECT 1 ${activeMember} WHERE m.id=? AND ${activeAccess} AND ${currentHr} AND ${liveSession})`,
+   actor.id, actor.owner ? 1 : 0, actor.sessionId, at),
   guard(env, 'stale', 'EXISTS(SELECT 1 FROM wl_hiring_applications WHERE id=? AND opening_id=?)', row.id, job.id),
   guard(env, 'stale', '(SELECT COALESCE(MAX(version),0) FROM wl_hiring_private_versions WHERE application_id=?)=?', row.id, version),
   guard(env, 'stale', `(SELECT COUNT(*) ${eligible})=?`, job.id, reviewerIds, reviewers.length),
@@ -194,14 +198,14 @@ export async function hiringApplicationDetail(env: Bindings, actor: Actor, id: s
     JOIN wl_hiring_team t ON t.opening_id=r.opening_id AND t.member_id=r.member_id
     WHERE r.application_id=? AND t.member_id=m.id
    ) AS isReviewer
-   ${activeMember} WHERE m.id=? AND ${activeAccess}
+   ${activeMember} WHERE m.id=? AND ${activeAccess} AND ${liveSession}
   )
   SELECT a.isHr,o.revision AS openingRevision,v.version,v.notes,v.pay_expectations AS payExpectations,v.recorded_at AS recordedAt
   FROM wl_hiring_applications app JOIN wl_hiring_openings o ON o.id=app.opening_id CROSS JOIN authority a
   LEFT JOIN wl_hiring_private_versions v ON v.application_id=app.id
   WHERE app.id=? AND (a.isHr OR (a.isReviewer AND v.version=(
    SELECT MAX(version) FROM wl_hiring_private_versions WHERE application_id=app.id
-  ))) ORDER BY v.version DESC`, actor.owner ? 1 : 0, id, actor.id, id)
+  ))) ORDER BY v.version DESC`, actor.owner ? 1 : 0, id, actor.id, actor.sessionId, now(), id)
  if (!rows.length) return { ...candidate, privateDetails: undefined }
  const versions = rows.flatMap(({ version, notes, payExpectations, recordedAt }) =>
   version === null ? [] : [{ version, notes, payExpectations, recordedAt }])

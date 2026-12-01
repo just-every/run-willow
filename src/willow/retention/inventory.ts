@@ -34,7 +34,12 @@ const OP = '(SELECT id FROM oa_operators WHERE lower(email) = ?5)'
 const APPS = "(SELECT id FROM wl_hiring_applications WHERE ?3 <> '' AND lower(contact_email) = ?3)"
 const SELFC = '(SELECT id FROM wl_self_changes WHERE person_id = ?1)'
 const SURVEYA = '(SELECT id FROM wl_survey_answers WHERE member_id = ?2)'
-const MEMBER_ROWS = (table: string, column: string): Store => ({ id: `${table}:${column}`, table, label: `${table.replace(/^wl_/, '').replace(/_/g, ' ')} authored by the person`, kind: 'authored', from: `${table} t WHERE t.${column} = ?2${table === 'wl_comp_records' || table === 'wl_sign_requests' ? ' AND t.person_id <> ?1' : ['wl_sign_events', 'wl_sign_payloads'].includes(table) ? ' AND t.request_id NOT IN (SELECT id FROM wl_sign_requests WHERE person_id=?1)' : ''}` })
+const MEMBER_ROWS = (table: string, column: string): Store => {
+  const otherSubject = table === 'wl_comp_records' || table === 'wl_sign_requests' ? ' AND t.person_id <> ?1'
+    : ['wl_sign_events', 'wl_sign_payloads'].includes(table) ? ' AND t.request_id NOT IN (SELECT id FROM wl_sign_requests WHERE person_id=?1)'
+    : ['wl_hiring_events', 'wl_hiring_private_versions'].includes(table) ? ` AND t.application_id NOT IN ${APPS}` : ''
+  return { id: `${table}:${column}`, table, label: `${table.replace(/^wl_/, '').replace(/_/g, ' ')} authored by the person`, kind: 'authored', from: `${table} t WHERE t.${column} = ?2${otherSubject}` }
+}
 
 const cls = (key: ClassKey): Kind => ({ class: key })
 const s = (id: string, table: string, label: string, kind: Kind, from: string, extra: Partial<Store> = {}): Store => ({ id, table, label, kind, from: `${table} t WHERE ${from}`, ...extra })
@@ -100,6 +105,7 @@ export const STORES: Store[] = [
   s('resumes', 'wl_hiring_resumes', 'Resume versions', cls('personnel'), `t.application_id IN ${APPS}`, { ms: 't.uploaded_at', blob: 't.size' }),
   s('hiring_private_versions', 'wl_hiring_private_versions', 'Candidate notes and pay expectation versions', cls('personnel'), `t.application_id IN ${APPS}`, { ms: 't.recorded_at' }),
   s('hiring_private_reviewers', 'wl_hiring_private_reviewers', 'Private candidate details sharing', 'erase', `t.application_id IN ${APPS}`, { ms: 't.granted_at' }),
+  s('hiring_events', 'wl_hiring_events', 'Candidate stage timeline', cls('personnel'), `t.application_id IN ${APPS}`, { ms: 't.at' }),
   s('scorecards', 'wl_hiring_scorecards', 'Interviewer scorecards about the applicant', cls('personnel'), `t.application_id IN ${APPS}`, { ms: 't.created_at' }),
   s('doc_acks', 'wl_acknowledgements', 'Document receipts', cls('personnel'), 't.person_id = ?1', { ms: 't.at' }),
   s('protected_cases', 'wl_protected_cases', 'Protected-leave cases', cls('protected_leave'), 't.person_id = ?1', { ms: 't.created_at' }),
@@ -136,6 +142,7 @@ export const STORES: Store[] = [
   s('review_appeals', 'wl_review_appeals', 'Review appeals by the member', 'erase', 't.member_id = ?2', { ms: 't.created_at' }),
   s('review_recipients', 'wl_review_recipients', 'Review release recipients', 'erase', 't.member_id = ?2', { ms: 't.created_at' }),
   s('hiring_team', 'wl_hiring_team', 'Hiring-team memberships', 'access', 't.member_id = ?2'),
+  s('hiring_private_reviewer_access', 'wl_hiring_private_reviewers', 'Private candidate details access granted to the member', 'access', `t.member_id = ?2 AND t.application_id NOT IN ${APPS}`),
   s('notices', 'wl_notices', 'Email notice log entries to the person', 'erase', 't.recipient IN (?2, ?3, ?5)', { ms: 't.created_at' }),
   s('report_deliveries', 'wl_report_deliveries', 'Scheduled-report deliveries to the member', 'erase', 't.recipient IN (?2, ?3, ?5)', { ms: 't.created_at' }),
   s('work_deliveries', 'wl_work_deliveries', 'Work-reminder deliveries to the member', 'erase', 't.recipient IN (?2, ?3, ?5)', { ms: 't.created_at' }),
@@ -188,7 +195,7 @@ export const AUTHORED: [string, string][] = [
   ['wl_custom_field_values', 'recorded_by'], ['wl_custom_field_versions', 'recorded_by'], ['wl_custom_fields', 'recorded_by'],
   ['wl_record_row_versions', 'recorded_by'], ['wl_record_table_versions', 'recorded_by'], ['wl_record_tables', 'recorded_by'],
   ['wl_performance_entries','author'], ['wl_training_courses', 'created_by'], ['wl_training_assignments', 'created_by'], ['wl_training_events', 'created_by'], ['wl_training_requests', 'requested_by'], ['wl_training_decisions', 'decided_by'],
-  ['wl_hiring_events', 'actor'], ['wl_goal_checkins', 'author'], ['wl_surveys', 'created_by'],
+  ['wl_hiring_events', 'actor'], ['wl_hiring_private_versions', 'recorded_by'], ['wl_goal_checkins', 'author'], ['wl_surveys', 'created_by'],
   ['wl_survey_plans', 'created_by'], ['wl_templates', 'created_by'], ['wl_saved_reports', 'created_by'], ['wl_report_versions', 'recorded_by'],
   ['wl_model_drafts', 'proposed_by'], ['wl_workflow_reviews', 'actor'], ['wl_level_reviews', 'actor'], ['wl_change_chains', 'recorded_by'],
   ['wl_date_alerts', 'recorded_by'], ['wl_company_announcement_versions', 'recorded_by'], ['wl_company_file_versions', 'recorded_by'],

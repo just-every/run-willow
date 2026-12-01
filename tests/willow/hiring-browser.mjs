@@ -29,7 +29,9 @@ export async function hiringBrowser(h, s) {
     assert.ok(!new URL(p.url()).searchParams.has('error'),p.url())
    }
    const name=`Customer support specialist ${width}`
-   await hp.goto(h.origin+'/app/hiring')
+   await hp.goto(h.origin+'/app')
+   if(width===390) await hp.locator('label.menu-button').click()
+   await hp.getByRole('link',{name:'Hiring',exact:true}).click()
    await hp.getByLabel('Opening name',{exact:true}).fill(name)
    // An empty team is rejected by the action and must return to a usable form.
    const [invalidTeam] = await Promise.all([hp.waitForNavigation(),hp.getByRole('button',{name:'Create review',exact:true}).click()])
@@ -47,7 +49,9 @@ export async function hiringBrowser(h, s) {
    assert.ok(job)
    assert.equal((await op.goto(h.origin+openingPath)).status(),404)
    assert.ok(!(await op.textContent('body')).includes(name))
-   await mp.goto(h.origin+'/app/hiring')
+   await mp.goto(h.origin+'/app')
+   if(width===390) await mp.locator('label.menu-button').click()
+   await mp.getByRole('link',{name:'Hiring',exact:true}).click()
    await mp.getByRole('link',{name,exact:true}).click()
    assert.equal(new URL(mp.url()).pathname,openingPath)
    const applications=[]
@@ -99,10 +103,11 @@ export async function hiringBrowser(h, s) {
    await hp.getByLabel('Observed evidence',{exact:true}).fill('Second interview: demonstrated patient written communication.')
    await save(hp,'Record evidence')
    const notes='Confirm availability for the evening shift.'
-   const pay='USD 28–32 per hour'
+   const pay='USD 28–32 per hour\nAsk about the shift differential.'
    await hp.getByLabel('Candidate notes',{exact:true}).fill(notes)
    await hp.getByLabel('Pay expectations',{exact:true}).fill(pay)
    await save(hp,'Save private details')
+   assert.equal(await hp.getByLabel('Pay expectations',{exact:true}).inputValue(),pay)
    await mp.reload()
    assert.equal(await mp.getByRole('heading',{name:'Private candidate details'}).count(),0)
    const share=hp.locator(`input[name="reviewers"][value="${s.managera.member}"]`)

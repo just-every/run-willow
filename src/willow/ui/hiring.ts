@@ -48,14 +48,14 @@ export async function hiringApplicationPage(env: Bindings, actor: Actor, url: UR
  ${reviewers ? h`<p>HR can see all versions. Selected hiring-team members can see the current version. Clear all selections to make these details HR-only.</p>
  ${form('hiring.private',here,[hidden('application',id),hidden('version',latest?.version??0),hidden('openingRevision',details.openingRevision),
  area('Candidate notes','notes',latest?.notes??'',false),
- field('Pay expectations','payExpectations',{value:latest?.payExpectations??'',required:false,hint:'Include the currency and pay period if known.'}),
+ area('Pay expectations','payExpectations',latest?.payExpectations??'',false),
  reviewers.length ? checks('Share with', 'reviewers', reviewers.map(r=>({value:r.id,label:r.name})), reviewers.filter(r=>r.selected).map(r=>r.id)) : ''],
  'Save private details')}
  ${latest ? h`<p>Current version ${latest.version} · ${when(latest.recordedAt,zone)}</p>` : ''}
  ${details.versions.slice(1).map(v=>h`<details><summary>Version ${v.version} · ${when(v.recordedAt,zone)}</summary>
- <dl><dt>Candidate notes</dt><dd><pre>${v.notes || '—'}</pre></dd><dt>Pay expectations</dt><dd>${v.payExpectations || '—'}</dd></dl></details>`)}`
+ <dl><dt>Candidate notes</dt><dd><pre>${v.notes || '—'}</pre></dd><dt>Pay expectations</dt><dd><pre>${v.payExpectations || '—'}</pre></dd></dl></details>`)}`
  : latest ? h`<dl><dt>Candidate notes</dt><dd><pre>${latest.notes || '—'}</pre></dd>
- <dt>Pay expectations</dt><dd>${latest.payExpectations || '—'}</dd></dl>` : ''}
+ <dt>Pay expectations</dt><dd><pre>${latest.payExpectations || '—'}</pre></dd></dl>` : ''}
  </section>` : ''}
  <section class="card"><h2>Resumes</h2><p>Only HR and this opening’s current team can open these files. Uploading a correction keeps earlier versions.</p>
  ${candidate.resumes.length ? table(['Version','File','Size','Uploaded'], candidate.resumes.map(r=>[r.version,h`<a href="${here}?resume=${r.id}">${r.filename}</a>`,`${r.size} bytes`,when(r.uploaded_at,zone)])) : h`<p>No resume has been uploaded.</p>`}

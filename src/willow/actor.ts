@@ -66,6 +66,7 @@ export interface Actor {
   documentCategories: DocumentGrant[]
   otherPersonal: OtherGrant[]
   followOwnChanges: boolean
+  hiringTeamMember?: boolean
   /** ROLE-002: about-others rights from scoped levels, each with the people it reaches today. Never in `permissions`. */
   scoped: ScopedGrant[]
   today: string
@@ -86,7 +87,11 @@ export async function currentActor(env: Bindings, request: Request): Promise<Act
   if (!member) throw new WillowError('not_a_member', 403)
   if(owner)await env.DB.prepare('INSERT OR IGNORE INTO wl_agent_installation_owner(singleton,operator_id) VALUES(1,?)').bind(session.operator.id).run()
   await env.DB.prepare('INSERT OR IGNORE INTO wl_agent_people(operator_id,member_id) VALUES(?,?)').bind(session.operator.id,member.id).run()
-  return await actorFor(env, { id: member.id, email, name: member.name, owner, personId: member.person_id, sessionId: session.id })
+  const [actor, team] = await Promise.all([
+    actorFor(env, { id: member.id, email, name: member.name, owner, personId: member.person_id, sessionId: session.id }),
+    one(env, 'SELECT 1 FROM wl_hiring_team WHERE member_id=? LIMIT 1', member.id),
+  ])
+  return { ...actor, hiringTeamMember: Boolean(team) }
 }
 
 /** Builds the actor for a member: used for the signed-in member and for visibility previews. */
