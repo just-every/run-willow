@@ -75,6 +75,9 @@ export async function employerZone(env: Bindings): Promise<string> {
   return (await one<{ timezone: string }>(env, 'SELECT timezone FROM wl_employer WHERE singleton = 1'))?.timezone ?? 'UTC'
 }
 
+export const MEMBER_OPERATOR = `LEFT JOIN wl_agent_people b ON b.member_id=m.id
+  JOIN oa_operators o ON o.id=b.operator_id OR (b.operator_id IS NULL AND lower(o.email)=m.email)`
+
 export async function currentActor(env: Bindings, request: Request): Promise<Actor | null> {
   const session = await operatorAuth(env).getSession(request)
   if (!session) return null
@@ -91,9 +94,7 @@ export async function currentActor(env: Bindings, request: Request): Promise<Act
 
 /** Builds the actor for a member: used for the signed-in member and for visibility previews. */
 export async function actorFor(env: Bindings, member: { id: string; email: string; name: string; owner: boolean; personId: string | null; sessionId: string }): Promise<Actor> {
-  const admission = await one(env, `SELECT m.status, o.status AS sign_in FROM wl_members m
-    LEFT JOIN wl_agent_people b ON b.member_id=m.id
-    LEFT JOIN oa_operators o ON o.id=b.operator_id OR (b.operator_id IS NULL AND lower(o.email)=m.email) WHERE m.id = ?`, member.id)
+  const admission = await one(env, `SELECT m.status, o.status AS sign_in FROM wl_members m ${MEMBER_OPERATOR} WHERE m.id = ?`, member.id)
   insist(admission?.status === 'active' && admission.sign_in === 'active', 'access_ended', 403)
   const permissions = new Set((await all<{ permission: Permission }>(env, 'SELECT permission FROM wl_effective_permissions WHERE member_id = ?', member.id)).map(row => row.permission))
   // Ownership implies every right except EEO compliance, which the owner assigns explicitly.

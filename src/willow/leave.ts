@@ -380,9 +380,10 @@ export async function leaveDetail(env: Bindings, actor: Actor, id: string) {
   const routed = row.approver_member_id === actor.id
   const covering = !routed && approver === actor.id
   const read = leaveReadFields(actor, row.person_id)
-  const reasons = await reasonsFor(env, actor, [row])
+  const reasons = covering ? new Map<string, string>() : await reasonsFor(env, actor, [row])
   const ledger = read.ledger || routed ? await all(env, `SELECT kind, minutes, effective_date, reverses, recorded_at FROM wl_ledger WHERE request_id = ? ORDER BY ${LEDGER_ORDER}`, id) : []
-  const request = requestView(row, reasons.get(id), sees(actor, row.person_id, 'leave_reason'))
+  const request = requestView(row, reasons.get(id), !covering && sees(actor, row.person_id, 'leave_reason'))
+  if (covering && !read.requests) delete (request as Record<string, unknown>).account
   if (!read.policies && !routed) delete (request as Record<string, unknown>).policy
   if (!hasLeaveBaseline(actor, row.person_id) && !routed) { request.decisionNote = null; request.cancelNote = null }
   const calculation = json<Record<string, unknown>>(row.calculation, {})
@@ -448,7 +449,10 @@ export async function approvals(env: Bindings, actor: Actor) {
     const approver = routedLeaveApprover(row, backups)
     if (!mayDecideLeave(actor, row, approver)) return []
     const request = requestView(row, null, false)
-    if (approver === actor.id && approver !== row.approver_member_id && !readsLeaveField(actor, row.person_id, 'policies')) delete (request as Record<string, unknown>).policy
+    if (approver === actor.id && approver !== row.approver_member_id) {
+      if (!readsLeaveField(actor, row.person_id, 'policies')) delete (request as Record<string, unknown>).policy
+      if (!readsLeaveField(actor, row.person_id, 'requests')) delete (request as Record<string, unknown>).account
+    }
     return [{ ...request, name: displayName(row), routedToYou: approver === actor.id }]
   })
 }

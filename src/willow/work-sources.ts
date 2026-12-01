@@ -9,7 +9,7 @@ import { currentMembership, matchesAudience } from './company/audience'
 import { reviewsSelfChanges, handlesSelfExceptions } from './self-service/view'
 // Adapters for every shipped work source. No private values enter this projection.
 import type { Bindings } from '../auth.server'
-import { actorFor, can, canAbout, employerZone, type Actor } from './actor'
+import { actorFor, can, canAbout, employerZone, MEMBER_OPERATOR, type Actor } from './actor'
 import { readsCategory, sees } from './access'
 import { all, json, one, type Row } from './core'
 import { addDays, today } from './dates'
@@ -22,11 +22,11 @@ import { answersTask } from './date-alerts/alerts'
 import { holds } from './retention/holds'
 import { providerRequests } from './retention/providers'
 import { mayDecideLeave } from './leave'
-import { activeLeaveBackups, routedLeaveApprover } from './leave-backups'
+import { activeLeaveBackups, leaveBackupFor } from './leave-backups'
 
 export interface WorkSource {
  key: string; kind: string; title: string; path: string; due: string; preferred?: string | null
- delegatedOwner?: string
+ leaveBackup?: { window: string; owner: string; regularResponsible: (actor: Actor) => boolean }
  next: string; progress: string; personId: string | null
  visible: (actor: Actor) => boolean
  responsible: (actor: Actor) => boolean
@@ -35,7 +35,7 @@ export interface WorkSource {
 }
 
 export async function workMembers(env: Bindings) {
- const rows = await all(env, `SELECT m.id,m.email,m.name,m.person_id,o.role FROM wl_members m JOIN oa_operators o ON lower(o.email)=m.email WHERE m.status='active' AND o.status='active' ORDER BY CASE WHEN o.role='owner' THEN 0 ELSE 1 END,m.id`)
+ const rows = await all(env, `SELECT m.id,o.email,m.name,m.person_id,o.role FROM wl_members m ${MEMBER_OPERATOR} WHERE m.status='active' AND o.status='active' ORDER BY CASE WHEN o.role='owner' THEN 0 ELSE 1 END,m.id`)
  const actors: Actor[] = []
  for (const row of rows) {
   try { actors.push(await actorFor(env, { id: row.id, email: row.email, name: row.name, personId: row.person_id, owner: row.role==='owner', sessionId: '' })) } catch { /* admission changed while reading */ }
@@ -80,10 +80,11 @@ export async function workSources(env: Bindings, defaultDays: number): Promise<W
  }
  const backups = await activeLeaveBackups(env, today(zone))
  for (const r of await all(env,"SELECT * FROM wl_leave_requests WHERE status='pending'")) {
-  const approver = routedLeaveApprover(r, backups)
+  const backup = leaveBackupFor(r, backups)
+  const approver = backup?.backup ?? r.approver_member_id
   const decide = (a: Actor) => mayDecideLeave(a,r,approver)
-  const source = add('leave',r,'Review time-off request',`/app/leave/${r.id}`,r.start_date,a=>decide(a) || a.id===r.requested_by || a.personId===r.person_id,decide,approver)
-  if (approver && approver !== r.approver_member_id) source.delegatedOwner = approver
+  const source = add('leave',r,'Review time-off request',`/app/leave/${r.id}`,r.start_date,a=>decide(a) || a.id===r.requested_by || a.personId===r.person_id,decide,r.approver_member_id)
+  if (backup) source.leaveBackup = { window: backup.id, owner: backup.backup, regularResponsible: a=>mayDecideLeave(a,r,r.approver_member_id) }
  }
  for (const r of await all(env,"SELECT id,proposed_at FROM wl_proposals WHERE status='pending'")) add('proposal',r,'Review employee change',`/app/proposals/${r.id}`,deadline(r.proposed_at),hr)
  // PEOPLE-004: an alert's review task is work for its role holder who may read the date.

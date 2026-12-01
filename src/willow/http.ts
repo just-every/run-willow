@@ -322,6 +322,6 @@ function redirect(env: Bindings, target: string, key: 'notice' | 'error', value:
   location.searchParams.set(key, value)
   const headers = new Headers({ 'cache-control': 'no-store' })
   if (key === 'notice') headers.set('set-cookie', confirmation(location))
-  headers.set('location', location.pathname + location.search)
+  headers.set('location', location.pathname + location.search + location.hash)
   return new Response(null, { status: 303, headers })
 }

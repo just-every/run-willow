@@ -1,9 +1,8 @@
 import { currentCredentialPrincipal, credentialFence } from './api-credentials/authenticate'
 // Current-authority leave writes and small projections shared by the native doors.
 import type { Bindings } from '../auth.server'
-import { actorFor, type Actor } from './actor'
+import { actorFor, MEMBER_OPERATOR, type Actor } from './actor'
 import { guard, insist, one, type Row } from './core'
-import { levelSessionFence } from './levels/delegation'
 import { readsLeaveField, type LeaveField } from './levels/leave'
 
 export async function liveLeaveActor(env: Bindings, actor: Pick<Actor, 'id' | 'sessionId'>) {
@@ -12,16 +11,18 @@ export async function liveLeaveActor(env: Bindings, actor: Pick<Actor, 'id' | 's
   return {actor:current,guards:[credentialFence(env,current)]}
  }
  const snapshot = (await one<{ seq: number }>(env, 'SELECT COALESCE(MAX(seq),0) AS seq FROM wl_audit'))!.seq
- const member = await one(env, 'SELECT m.*,o.role FROM wl_members m JOIN oa_operators o ON lower(o.email)=m.email WHERE m.id=?', actor.id)
+ const member = await one(env, `SELECT m.*,o.role FROM wl_members m ${MEMBER_OPERATOR} WHERE m.id=?`, actor.id)
  insist(member, 'forbidden', 403)
  const current = await actorFor(env, { id: member.id, email: member.email, name: member.name, owner: member.role === 'owner', personId: member.person_id, sessionId: actor.sessionId })
- return { actor: current, guards: [guard(env, 'access_changed', '(SELECT COALESCE(MAX(seq),0) FROM wl_audit)=?', snapshot), levelSessionFence(env, current)] }
+ const sessionFence = guard(env, 'access_changed', `EXISTS(SELECT 1 FROM wl_members m ${MEMBER_OPERATOR} JOIN oa_sessions s ON s.operator_id=o.id
+    WHERE s.id=? AND m.id=? AND m.status='active' AND o.status='active' AND s.revoked_at IS NULL AND s.operator_version=o.version AND s.expires_at>?)`, current.sessionId, current.id, Date.now())
+ return { actor: current, guards: [guard(env, 'access_changed', '(SELECT COALESCE(MAX(seq),0) FROM wl_audit)=?', snapshot), sessionFence] }
 }
 
 /** A requester recheck uses current identity/levels, not the deciding owner's session. */
 export async function currentLeaveMember(env: Bindings, id: string) {
  if(id.startsWith('credential:'))return currentCredentialPrincipal(env,id.slice(11))
- const member = await one(env, 'SELECT m.*,o.role FROM wl_members m JOIN oa_operators o ON lower(o.email)=m.email WHERE m.id=?', id)
+ const member = await one(env, `SELECT m.*,o.role FROM wl_members m ${MEMBER_OPERATOR} WHERE m.id=?`, id)
  insist(member, 'access_ended', 403)
  return actorFor(env, { id: member.id, email: member.email, name: member.name, owner: member.role === 'owner', personId: member.person_id, sessionId: '' })
 }

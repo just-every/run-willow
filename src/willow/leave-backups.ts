@@ -1,13 +1,11 @@
 import type { Bindings } from '../auth.server'
-import { employerZone, requirePermission, type Actor } from './actor'
+import { employerZone, MEMBER_OPERATOR, requirePermission, type Actor } from './actor'
 import { all, commit, guard, insist, newId, now, one, stmt, type Row } from './core'
 import { requireDate, today } from './dates'
 import type { Input } from './input'
 import { liveLeaveActor } from './leave-projection'
 
-const ACTIVE_MEMBERS = `FROM wl_members m
-  LEFT JOIN wl_agent_people b ON b.member_id=m.id
-  JOIN oa_operators o ON o.id=b.operator_id OR (b.operator_id IS NULL AND lower(o.email)=m.email)
+const ACTIVE_MEMBERS = `FROM wl_members m ${MEMBER_OPERATOR}
   WHERE m.status='active' AND o.status='active'`
 
 export async function leaveBackups(env: Bindings, actor: Actor) {
@@ -65,20 +63,23 @@ export async function revokeLeaveBackup(env: Bindings, actor: Actor, input: Inpu
 }
 
 export async function activeLeaveBackups(env: Bindings, date: string) {
-  const rows = await all<{ approver: string; backup: string; person: string | null }>(env, `
+  const rows = await all<{ id: string; approver: string; backup: string; person: string | null }>(env, `
     WITH active AS (SELECT m.id,m.person_id ${ACTIVE_MEMBERS})
-    SELECT d.approver_member_id AS approver,m.id AS backup,m.person_id AS person
+    SELECT d.id,d.approver_member_id AS approver,m.id AS backup,m.person_id AS person
     FROM wl_leave_backups d JOIN active m ON m.id=d.backup_member_id
     WHERE d.revoked_at IS NULL AND d.start_date<=? AND d.end_date>=?`, date, date)
   return new Map(rows.map(row => [row.approver, row]))
 }
 
 /** A dated assignment only substitutes the original route, for pending decisions. */
-export function routedLeaveApprover(request: Row, backups: Awaited<ReturnType<typeof activeLeaveBackups>>): string | null {
+export function leaveBackupFor(request: Row, backups: Awaited<ReturnType<typeof activeLeaveBackups>>) {
   const backup = request.status === 'pending' ? backups.get(request.approver_member_id) : undefined
   return backup && backup.backup !== request.requested_by && backup.person !== request.person_id
-    ? backup.backup : request.approver_member_id
+    ? backup : undefined
 }
+
+export const routedLeaveApprover = (request: Row, backups: Awaited<ReturnType<typeof activeLeaveBackups>>): string | null =>
+  leaveBackupFor(request, backups)?.backup ?? request.approver_member_id
 
 /** The audited write checks that the employer-local date used to resolve the route still holds. */
 export async function leaveRoutingDateFence(env: Bindings, date: string) {

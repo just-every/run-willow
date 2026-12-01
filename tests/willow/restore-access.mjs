@@ -156,6 +156,13 @@ try {
   const customSnapshots = await archiveCustomFields(api, owner, s.employee.person)
   const leave = await api('leave.request', s.employee.cookie, { account: s.employee.account, startDate: day(3), endDate: day(3), reason: 'RESTORE-CONFIDENTIAL' })
   await api('leave.decide', owner, { request: leave.id, decision: 'approve' })
+  const window = { approver: s.managera.member, backup: s.managerb.member, startDate: day(0), endDate: day(20) }
+  const revokedBackup = await api('leave.backup.set', owner, window)
+  await api('leave.backup.revoke', owner, { backupWindow: revokedBackup.id })
+  const activeBackup = await api('leave.backup.set', owner, window)
+  const pendingLeave = await api('leave.request', s.employee.cookie, { account: s.employee.account, startDate: day(5), endDate: day(5), reason: 'RESTORE-CONFIDENTIAL' })
+  assert.equal(pendingLeave.approver, s.managerb.member)
+  const backupWindows = (await api('leave-backups', owner)).windows
   await api('access.end', owner, { person: s.ended.person })
   // EEO-001: answers, an HR-recorded category, the compliance grant and the contractor setting travel in the owner archive.
   await api('eeo.grant', owner, { member: s.hr.member, enabled: true })
@@ -209,6 +216,11 @@ try {
   for(const table of ['wl_sign_templates','wl_sign_template_approvals']) assert.ok(header.tables.some(t=>t.name===table),'Native signature definitions and approval history enter the owner archive')
   assert.ok(!header.tables.some(t => /^oa_/.test(t.name)), 'auth credentials, sessions and tokens excluded')
   const items = records.filter(r => r.kind === 'part').flatMap(r => r.items)
+  const archivedWindows = items.filter(item => item.table === 'wl_leave_backups').map(item => item.row)
+  assert.deepEqual(archivedWindows.map(row => [row.id, row.approver_member_id, row.backup_member_id, row.start_date, row.end_date, row.revoked_at !== null]).sort(), [
+    [revokedBackup.id, window.approver, window.backup, window.startDate, window.endDate, true],
+    [activeBackup.id, window.approver, window.backup, window.startDate, window.endDate, false],
+  ].sort())
   assert.ok(!items.some(item => ['wl_api_credentials', 'wl_api_credential_limits','wl_oauth_tokens','wl_oauth_codes','wl_oauth_refresh','wl_webhooks','wl_webhook_deliveries'].includes(item.table)), 'Credential custody and limits have no archived rows')
   for (const table of ['wl_eeo_answers', 'wl_eeo_recorded', 'wl_contractor_status']) assert.ok(items.some(item => item.table === table), `EEO-001: ${table} is in the owner archive`)
   // ROLE-001: portable authority is the exact union of direct and assigned grants.
@@ -312,6 +324,11 @@ try {
   }
   const allMembers = await after('members', newOwner)
   assert.equal(allMembers.find(m => m.id === s.hr.member).signIn, 'active')
+  assert.deepEqual((await after('leave-backups', newOwner)).windows, backupWindows)
+  const restoredBackup = await destination.signIn('managerb@example.com')
+  const restoredLeave = await after(`leave/${pendingLeave.id}`, restoredBackup)
+  assert.ok(restoredLeave.canDecide && !('reason' in restoredLeave))
+  assert.equal((await after('work', restoredBackup)).items.find(item => item.source === `leave:${pendingLeave.id}`).effectiveOwner, s.managerb.member)
   const self = await after(`people/${s.employee.person}`, cookies.employee)
   assert.deepEqual(self.customFields, customSnapshots.at(-1), 'DATA-001: ordinary restored employee reads the complete custom schema and value history')
   for (const snapshot of customSnapshots) {

@@ -11,6 +11,7 @@ import { commit, newId, now, stmt } from './core'
 import { addDays, today } from './dates'
 import { esc } from './ui/html'
 import { freshWork, memberUnavailable, workHistory, workPolicy, workState } from './work'
+import { effectiveWorkSchedule, workRouteRevision } from './work-approval'
 import { runDateAlerts } from './date-alerts/alerts'
 
 export async function runWorkScheduler(env: Bindings, instant=now()) {
@@ -30,7 +31,7 @@ export async function runWorkScheduler(env: Bindings, instant=now()) {
  let attempted=0
  for (const source of state.sources) {
   if(source.notificationAllowed===false)continue
-  const schedule = state.schedules.get(source.key)!
+  const schedule = effectiveWorkSchedule(source,state.members,state.schedules.get(source.key)!)
   const owner = state.members.find(a=>a.id===schedule.owner)
   const unavailable = !owner || !source.visible(owner) || await memberUnavailable(env,owner,date)
   const substitute = state.members.find(a=>a.id===schedule.substitute)
@@ -40,12 +41,12 @@ export async function runWorkScheduler(env: Bindings, instant=now()) {
   for (const [step,offset] of policy.offsets.entries()) {
    if (addDays(schedule.due_date,offset)>date) continue
    const id = newId()
-   const claim = await stmt(env,`INSERT OR IGNORE INTO wl_work_deliveries(id,source,schedule_revision,policy_revision,step,recipient,status,created_at) VALUES(?,?,?,?,?,?,'claimed',?)`,id,source.key,schedule.revision,policy.revision,offset,recipient.id,instant).run()
+   const claim = await stmt(env,`INSERT OR IGNORE INTO wl_work_deliveries(id,source,schedule_revision,policy_revision,step,recipient,status,created_at) VALUES(?,?,?,?,?,?,'claimed',?)`,id,source.key,workRouteRevision(source,schedule.revision),policy.revision,offset,recipient.id,instant).run()
    if (!claim.meta.changes) continue
    attempted++
    await workHistory(env,source.key,'scheduler',covered?'coverage.escalated':'reminder.claimed',{delivery:id,step,recipient:recipient.id},instant).run()
    let status='refused', failure:string|null='recipient_or_source_changed'
-   const fresh = await freshWork(env,source.key,recipient.id,schedule)
+   const fresh = await freshWork(env,source.key,recipient.id,schedule,source.leaveBackup?.window)
    const currentPolicy = await workPolicy(env)
    if (fresh && fresh.source.notificationAllowed!==false && currentPolicy?.revision===policy.revision && !await memberUnavailable(env,fresh.member,date)) {
     const enabled = (await connectionSettings(env))?.notices

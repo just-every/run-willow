@@ -670,6 +670,12 @@
       "name": "core-0109_leave_backups.sql",
       "sha256": "c7eac668c9d75f9d3772d05a9a8cb23b5849c08e2b1e02ab082642245b4b5600",
       "sql": "CREATE TABLE wl_leave_backups (\n  id TEXT PRIMARY KEY,\n  approver_member_id TEXT NOT NULL REFERENCES wl_members(id),\n  backup_member_id TEXT NOT NULL REFERENCES wl_members(id),\n  start_date TEXT NOT NULL,\n  end_date TEXT NOT NULL,\n  created_at INTEGER NOT NULL,\n  revoked_at INTEGER,\n  CHECK (approver_member_id <> backup_member_id),\n  CHECK (start_date <= end_date)\n);\n\nCREATE INDEX wl_leave_backups_window ON wl_leave_backups(approver_member_id, start_date, end_date) WHERE revoked_at IS NULL;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "core-0110_leave_backup_access.sql",
+      "sha256": "e37571d2113ea190e7cbeae7d838af31e07a2bf8fe916e71fb531d05e3633c4b",
+      "sql": "-- Ending access (including via a leaver task) clears dated approval authority.\nCREATE TRIGGER wl_leave_backups_end_access\nAFTER UPDATE OF status ON wl_members\nWHEN NEW.status = 'ended' AND OLD.status <> 'ended'\nBEGIN\n  UPDATE wl_leave_backups SET revoked_at = unixepoch() * 1000\n  WHERE revoked_at IS NULL AND NEW.id IN (approver_member_id, backup_member_id);\nEND;\n\nUPDATE wl_leave_backups SET revoked_at = unixepoch() * 1000\nWHERE revoked_at IS NULL AND EXISTS (\n  SELECT 1 FROM wl_members m WHERE m.status = 'ended' AND m.id IN (approver_member_id, backup_member_id)\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
