@@ -76,7 +76,8 @@ import { importErrorPage } from './ui/movein-error'
 import { directoryPage, personPage } from './ui/people'
 import { accessPage, customFieldsPage, employerPage, settingsPage } from './ui/settings'
 import { auditPage, batchPage, payrollPage, proposalPage, proposalsPage, reportsPage } from './ui/work'
-import { PAGE_DOORS, INVITATION_DOORS, PUBLIC_API_DOORS, match } from './doors'
+import { PAGE_DOORS, INVITATION_DOORS, PUBLIC_API_DOORS, PASSKEY_PATH, match } from './doors'
+import { passkeyRedirect } from './passkeys/http'
 import { route } from './views'
 import { connectionsPage } from './ui/connections'
 import { progressPage } from './ui/progress'
@@ -132,6 +133,10 @@ export async function willowResponse(request: Request, original: Bindings): Prom
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
   } catch (error) {
     const { code, status, detail } = failure(error)
+    if (code === 'passkey_required' && !api && !request.headers.has('authorization')) {
+      if (request.method === 'GET' || request.method === 'HEAD') return passkeyRedirect(url.pathname + url.search)
+      return page('Passkey required', null, h`<h1>Passkey required</h1><p>Verify your passkey before submitting this action.</p><p><a href="${PASSKEY_PATH}">Verify your passkey</a></p>`, { status })
+    }
     if (api || request.headers.has('authorization') || actor&&isCredentialActor(actor)) {
       const response=json({ error: code, ...(url.pathname === '/api/willow/policy.answer' && status !== 401 ? { limitation: 'No policy answer is available. Ask HR before relying on an entitlement or taking action.', needsHr: true, escalation: POLICY_ESCALATION_PATH } : {}), ...(detail === undefined ? {} : { detail }) }, status)
       return request.headers.has('authorization')?credentialResponse(request,response):response

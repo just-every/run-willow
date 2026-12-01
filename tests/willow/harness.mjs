@@ -34,11 +34,11 @@ async function wranglerCommand(args, env) {
   })
 }
 
-export async function harness({ bindings = {}, transientBindings = {}, provider, persistTo, port: chosenPort, scheduled = false, upgrade } = {}) {
+export async function harness({ bindings = {}, transientBindings = {}, provider, persistTo, port: chosenPort, scheduled = false, upgrade, hostname = '127.0.0.1' } = {}) {
   // The fake provider edge runs beside the real production Worker on local TLS.
   process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'
   const port = chosenPort ?? await freePort()
-  const origin = `https://127.0.0.1:${port}`
+  const origin = `https://${hostname}:${port}`
   const directory = persistTo ?? await mkdtemp(join(tmpdir(), 'willow-flows-'))
   await mkdir(directory, {recursive:true})
   const secret = () => randomBytes(32).toString('base64url')

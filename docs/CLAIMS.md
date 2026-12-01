@@ -97,7 +97,7 @@ Generated from CONTRACT.md. Acceptance and delivery scope remain in that source.
 | DATA-002 | Retention, legal holds and complete erasure | partial |
 | AUDIT-001 | Traceable HR and automation history | partial |
 | SECURITY-001 | Private-by-default HR operation and Base guarantees | partial |
-| SECURITY-002 | Native second-factor sign-in and an owner MFA policy | missing |
+| SECURITY-002 | Native second-factor sign-in and an owner MFA policy | partial |
 | OPS-001 | Runnable, recoverable employer-owned product | partial |
 | OPS-002 | Reference employer capacity with stated bounds | partial |
 | OPEN-001 | Free and open source under the MIT license | done |

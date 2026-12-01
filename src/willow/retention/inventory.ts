@@ -146,6 +146,9 @@ export const STORES: Store[] = [
   s('level_migration', 'wl_level_migration', 'Access-level migration record', 'access', 't.member_id = ?2'),
   s('operators', 'oa_operators', 'Sign-in operator', 'access', `t.id IN ${OP}`, { ms: 't.created_at' }),
   s('sessions', 'oa_sessions', 'Sessions', 'access', `t.operator_id IN ${OP}`, { ms: 't.created_at' }),
+  s('passkeys', 'wl_passkeys', 'Passkey enrollment', 'erase', 't.member_id = ?2', { ms: 't.created_at' }),
+  s('passkey_challenges', 'wl_passkey_challenges', 'Pending passkey challenges', 'erase', 't.member_id = ?2'),
+  s('passkey_sessions', 'wl_passkey_sessions', 'Verified passkey sessions', 'erase', 't.member_id = ?2'),
   s('credentials', 'oa_credentials', 'Credentials', 'access', `t.operator_id IN ${OP}`),
   s('tokens', 'oa_tokens', 'Invitation and sign-in tokens', 'access', `t.operator_id IN ${OP}`, { ms: 't.created_at' }),
   s('signins', 'oa_owner_signins', 'Owner sign-in links', 'access', `t.operator_id IN ${OP}`, { ms: 't.created_at' }),
@@ -211,7 +214,7 @@ export const DYNAMIC = [...AGENT_CUSTODY,'wl_documents', 'wl_document_versions',
 const NONE = (reason: string, ...tables: string[]): [string, string][] => tables.map(table => [table, reason])
 export const OUT_OF_SCOPE = new Map<string, string>([
   ...NONE('Private erasure HMAC key and value-free source tombstones; installation archives preserve the fence', 'wl_retention_import_secret', 'wl_erased_import_keys', 'wl_import_erasure_fences'),
-  ...NONE('employer configuration', 'wl_okta_settings', 'wl_ai_handbooks', 'wl_ai_handbook_versions', 'wl_ai_handbook_approvals', 'wl_ai_handbook_inclusions', 'wl_ai_settings', 'wl_employer', 'wl_connections', 'wl_import_door', 'wl_payroll_layout', 'wl_work_policy', 'wl_locations', 'wl_departments', 'wl_divisions', 'wl_legal_entities', 'wl_schedules', 'wl_doc_categories'),
+  ...NONE('employer configuration', 'wl_passkey_policy', 'wl_okta_settings', 'wl_ai_handbooks', 'wl_ai_handbook_versions', 'wl_ai_handbook_approvals', 'wl_ai_handbook_inclusions', 'wl_ai_settings', 'wl_employer', 'wl_connections', 'wl_import_door', 'wl_payroll_layout', 'wl_work_policy', 'wl_locations', 'wl_departments', 'wl_divisions', 'wl_legal_entities', 'wl_schedules', 'wl_doc_categories'),
   ...NONE('policy and template definitions', 'wl_training_courses', 'wl_sign_templates', 'wl_sign_template_approvals', 'wl_policy_versions', 'wl_leave_policies', 'wl_leave_policy_rules', 'wl_template_tasks', 'wl_levels', 'wl_level_permissions', 'wl_level_scope_values', 'wl_level_self_fields', 'wl_level_other_fields', 'wl_level_document_categories', 'wl_level_reports', 'wl_level_builtin_reports', 'wl_level_settings', 'wl_level_job_fields', 'wl_level_compensation_fields', 'wl_level_leave_fields', 'wl_level_performance_fields', 'wl_level_approvals', 'wl_hiring_openings', 'wl_review_cycles', 'wl_company_announcements', 'wl_company_folders', 'wl_company_files'),
   ...NONE('the erasure window: one row inside the journaled erasure batch, never committed', 'wl_erasure_window'),
   ...NONE('restricted custody of records already removed from every live table: owner-read only, purged by rule', 'wl_retained_records'),

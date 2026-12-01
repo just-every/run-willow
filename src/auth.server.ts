@@ -3,11 +3,15 @@ import { createOwnerClaimHandler } from './modules/owner-claim/index.mjs'
 import { identityFetch } from './identity-fetch'
 import { firstRunResponse } from './base/setup'
 import { fontDocumentResponse } from './base/font-response'
-import { createOperatorAuth, createAuthHandler, createSignInHandler, type AuthConfig } from './modules/operator-auth/index.mjs'
+import { AuthError, createOperatorAuth, createAuthHandler, createSignInHandler, type AuthConfig } from './modules/operator-auth/index.mjs'
 import { mailOff, operatorMail } from './mail.server.mjs'
 import branding from './branding.json'
 import { identityConfiguration } from './identity.server'
 import { recoverMemberIdentities } from './willow/recover-access'
+import { WillowError } from './willow/core'
+import { PASSKEY_PATH } from './willow/doors'
+import { passkeyAccess, proofCookie } from './willow/passkeys/access'
+import { passkeyResponse } from './willow/passkeys/http'
 
 // The edition's declared theme (public/rer-theme.css), as Base frames link it.
 const theme = { href: '/rer-theme.css', productName: branding.name, accentColor: branding.primaryColor }
@@ -69,9 +73,22 @@ export function operatorAuth(env: Bindings, tokenProvider?: string) {
  })
 }
 
+/** Cookie sessions need the same passkey proof at every private request door. */
+export async function operatorSession(env: Bindings, request: Request, auth = operatorAuth(env)) {
+ const session = await auth.getSession(request)
+ const access = session && await passkeyAccess(env, request, session)
+ if (access && !access.verified) throw new WillowError('passkey_required', 403)
+ return session
+}
+
+const PASSKEY_DOORS = new Set([PASSKEY_PATH, `${PASSKEY_PATH}/options`, `${PASSKEY_PATH}/verify`])
+const AUTH_ENTRY = new Set(['/auth/bootstrap', '/auth/magic-link', '/auth/confirm', '/auth/owner-signin', '/auth/one-click', '/auth/review-session', '/auth/signout'])
 
 export async function authResponse(request: Request, original: Bindings): Promise<Response | null> {
  const env = runtimeBindings(original), url = new URL(request.url)
+ if (PASSKEY_DOORS.has(url.pathname)) {
+  return fontDocumentResponse(await passkeyResponse(env, request, () => operatorAuth(env).getSession(request), theme))
+ }
  if (env.RER_OWNER_CLAIM_PUBLIC_KEYS) {
   const claim = await createOwnerClaimHandler({ db: env.DB, authConfig: authConfig(env), clientIp: req => req.headers.get('CF-Connecting-IP') ?? '', issuer: env.RER_OWNER_CLAIM_ISSUER ?? '', installationId: env.RER_OWNER_CLAIM_INSTALLATION_ID ?? '', appOrigin: env.AUTH_ORIGIN, expectedEmail: env.OWNER_EMAIL, publicKeys: JSON.parse(env.RER_OWNER_CLAIM_PUBLIC_KEYS) })(request)
   if (claim) { if(claim.status===303) await initializeProvisionedDoor(env); return claim }
@@ -103,7 +120,23 @@ export async function authResponse(request: Request, original: Bindings): Promis
   if (!await identityEnabled() || identity.state !== 'configured') return request.headers.get('accept')?.includes('text/html') ? Response.redirect(`${env.AUTH_ORIGIN}/signin?notice=oidc_unavailable`,303) : Response.json({ error: 'oidc_unavailable' }, { status: 503 })
   return fontDocumentResponse(await createAuthHandler(operatorAuth(await linkedEnvironment(), callbackProvider))(request))
  }
- if (url.pathname.startsWith('/auth/')) return fontDocumentResponse(await createAuthHandler(operatorAuth(env))(request))
+ if (url.pathname.startsWith('/auth/')) {
+  const auth = operatorAuth(env)
+  if (!AUTH_ENTRY.has(url.pathname)) {
+   try { await operatorSession(env, request, auth) }
+   catch (error) {
+    const known = error instanceof WillowError || error instanceof AuthError
+    return Response.json({ error: known ? error.code : 'auth_unavailable' }, { status: known ? error.status : 503, headers: { 'cache-control': 'no-store' } })
+   }
+  }
+  const response = await createAuthHandler(auth)(request)
+  if (url.pathname === '/auth/signout' && response?.status === 204) {
+   const headers = new Headers(response.headers)
+   headers.append('set-cookie', proofCookie(env, '', 0))
+   return new Response(null, { status: 204, headers })
+  }
+  return fontDocumentResponse(response)
+ }
  if (url.pathname === '/setup' || url.pathname === '/app' || url.pathname.startsWith('/app/')) {
   const setup = await firstRunResponse(request, env, operatorAuth(env), { theme })
   if (setup) return setup

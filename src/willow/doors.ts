@@ -2,6 +2,9 @@
 // lists, and the privacy proof (tests/willow/flows.mjs, WIL-03) crawls every
 // entry, so a new door cannot be added without being crawled.
 // Patterns are relative to /api/willow/ (API) or absolute (pages).
+/** The auth layer admits this door before a privileged actor exists. */
+export const PASSKEY_PATH = '/auth/passkey'
+
 export const API_DOORS: [string, string][] = [
   ['^webhooks$','webhooks'],
   ['^training$', 'training'],

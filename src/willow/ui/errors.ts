@@ -38,6 +38,7 @@ const ERRORS: Record<string, string> = {
   not_your_task: 'This task is assigned to someone else. Ask the assignee to complete it or an authorized administrator to reassign it.',
   not_your_decision: 'This decision belongs to another reviewer. Ask the assigned reviewer to open it.',
   authentication_required: 'Sign in again, then reopen the page and review its current status before continuing.',
+  passkey_origin_required: 'Open this installation at its HTTPS domain or a named localhost address to require passkeys.',
   owner_required: 'The owner must perform this action. Ask them to open this page and review it.',
   initial_terms_fixed: 'Use Schedule a pay change on the Compensation card to correct starting pay before handoff. For a job change, choose an effective date after the employment start date.',
   effective_before_start: 'The effective date must be after the employment start date.',
