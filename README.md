@@ -128,10 +128,11 @@ use the local sign-in steps above and [Getting started](docs/getting-started.md)
 - **IT (it.tasks):** completes account and device tasks with evidence.
 - **Manager (no permission needed):** sees their team's work details and leave
   dates, decides routed leave requests without seeing confidential reasons,
-  completes manager tasks and reads team summaries — never pay or private
-  details.
+  drafts and publishes weekly shifts for direct reports in **Shift schedule**,
+  completes manager tasks and reads team summaries — never pay or private details.
 - **Employee:** keeps their own private details, requests leave calculated from
-  their working schedule, reads documents shared with them and acknowledges
+  their working schedule, sees their own published shifts in **Shift schedule**,
+  reads documents shared with them and acknowledges
   receipt (not a signature), and completes their own joiner tasks.
 
 ## Moving in

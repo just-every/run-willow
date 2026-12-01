@@ -5,6 +5,7 @@
 export const API_DOORS: [string, string][] = [
   ['^webhooks$','webhooks'],
   ['^training$', 'training'],
+  ['^time/roster$', 'roster'],
   ['^signature-requests$','signatureRequests'],['^signature-requests/([\\w-]+)$','signatureRequest'],
   ['^signature-templates$','signatureTemplates'],
   ['^ai-workflow-approvals$','aiWorkflowApprovals'],
@@ -40,6 +41,7 @@ export const API_DOORS: [string, string][] = [
 export const PAGE_DOORS: [string, string][] = [
   ['^/app/proposals/instructions$', 'proposalInstructions'],
   ['^/app/training$', 'training'], ['^/app/settings/training$', 'training'],
+  ['^/app/time$', 'roster'],
   ['^/app/settings/signatures$','signatureTemplateSettings'],
   ['^/app/signature-payloads/([\\w-]+)\\.pdf$','signaturePayloadFile'],
   ['^/app/signature-reviews/([\\w-]+)$','signatureReviewFile'],

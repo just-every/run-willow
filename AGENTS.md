@@ -110,6 +110,8 @@ as `{ "filename": "...", "base64": "..." }`.
 
 Managers request dated title, department, location, manager, schedule, employment-type or pay changes for a direct report with `change.request` (FLOW-004); `change.decide` (approve, return with a comment, decline) and `change.edit` follow HR's chain from `change.chain`. HR defines date alerts with `dateAlert.define` (PEOPLE-004); the scheduler fires them and `upcoming-dates` lists them within the reader's access.
 
+The weekly shift schedule (TIME-001) is at `/app/time` and `GET /api/willow/time/roster?week=YYYY-MM-DD`. Managers use `shift.save` (person, date, start and end in local HH:MM, plus shift and revision when editing) and `shift.remove` (person, shift, revision). `shift.publish` takes the week and publication value from the manager's roster. Review the current drafts again if the publication value changes.
+
 To prepare a joiner or mover for HR, `POST /api/willow/proposal.create` with
 `{ kind: "joiner" | "mover", summary, agent, plan }`, where `plan` holds the
 same fields as `joiner.start` or `mover.schedule`. The response lists missing

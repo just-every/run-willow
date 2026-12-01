@@ -78,6 +78,7 @@ export const STORES: Store[] = [
   s('payroll_items', 'wl_payroll_items', 'Payroll handoff items', cls('payroll'), `t.source_id IN ${REQ}`),
   s('payroll_batches', 'wl_payroll_batches', 'Payroll handoff lines naming the person', cls('payroll'), 'instr(t.lines, ?1) > 0 OR instr(t.exceptions, ?1) > 0', { ms: 't.created_at' }),
   s('cases', 'wl_cases', 'Joiner, mover and leaver cases', cls('personnel'), 't.person_id = ?1', { ms: 't.opened_at' }),
+  s('shifts', 'wl_shifts', 'Draft and published shifts', cls('personnel'), 't.person_id = ?1', { ms: 't.updated_at' }),
   s('case_tasks', 'wl_case_tasks', 'Case tasks and evidence', cls('personnel'), `t.case_id IN ${CASES}`, { ms: 't.created_at' }),
   s('case_upgrades', 'wl_workflow_upgrades', 'Case workflow upgrades', cls('personnel'), `t.case_id IN ${CASES}`, { ms: 't.at' }),
   s('change_requests', 'wl_change_requests', 'Employee change requests', cls('personnel'), 't.person_id = ?1', { ms: 't.updated_at' }),

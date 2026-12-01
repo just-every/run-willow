@@ -90,6 +90,68 @@ try {
     await h.api('member.permissions', cookie.owner, { member: ids.ivanMember, permissions: ['it.tasks'] })
   })
 
+  await check('TIME-001', async () => {
+    const week = mondayAfter(today)
+    const date = addDays(week, 6)
+    const api = `time/roster?week=${date}`
+    const page = `/app/time?week=${week}`
+    const shift = { person: ids.sam, date, start: '22:30', end: '06:40' }
+    const manager = cookie.mia
+    const employee = cookie.sam
+    const draft = await h.submit('shift.save', manager, shift, page)
+    assert.equal(draft.searchParams.get('error'), null)
+    const roster = await h.api(api, manager)
+    assert.equal(roster.week, week)
+    assert.equal(roster.timezone, zone)
+    assert.deepEqual(roster.team.people.map(person => person.id).sort(), [ids.lee, ids.sam].sort())
+    const [saved] = roster.team.shifts
+    assert.equal(saved.start, `${date}T22:30`)
+    assert.equal(saved.end, `${addDays(date, 1)}T06:40`)
+    assert.equal(saved.publishedAt, null)
+    assert.equal((await h.api('shift.save', manager, { ...shift, date: addDays(date, 1), start: '05:00', end: '07:00' }, 409)).error, 'shift_overlap')
+    assert.equal((await h.api('shift.save', manager, { ...shift, person: ids.ivan }, 403)).error, 'shift_outside_team')
+    const edit = { ...shift, shift: saved.id, revision: saved.revision, end: '07:10' }
+    await h.api('shift.save', cookie.hana, edit, 403)
+    await h.api('shift.remove', employee, edit, 403)
+    await h.api('shift.publish', employee, { week, publication: roster.team.publication }, 403)
+    await h.api('shift.save', manager, edit)
+    assert.equal((await h.api('shift.publish', manager, { week, publication: roster.team.publication }, 409)).error, 'roster_changed')
+
+    // Competing drafts for the same employee cannot both commit.
+    const competing = { ...shift, date: week, start: '11:00', end: '15:00' }
+    const results = await Promise.all([1, 2].map(() => h.raw('/api/willow/shift.save', { cookie: manager, body: competing })))
+    assert.deepEqual(results.map(response => response.status).sort(), [200, 409])
+    for (const response of results) {
+      const body = await response.json()
+      if (response.ok) await h.api('shift.remove', manager, { person: ids.sam, shift: body.id, revision: body.revision })
+      else assert.equal(body.error, 'shift_overlap')
+    }
+    const other = await h.api('shift.save', manager, { ...shift, person: ids.lee, start: '21:20' })
+    assert.deepEqual((await h.api(api, employee)).mine, [])
+    assert.equal((await h.api(api, employee)).team, null)
+    const employeeDraftPage = await (await h.raw(page, { cookie: employee })).text()
+    assert.doesNotMatch(employeeDraftPage, /22:30|21:20|\/app\/do\/shift\./)
+    const managerPage = await h.raw(page, { cookie: manager })
+    assert.equal(managerPage.status, 200)
+    assert.match(await managerPage.text(), /action="\/app\/do\/shift\.publish"/)
+    const { publication } = (await h.api(api, manager)).team
+    const release = await h.submit('shift.publish', manager, { week, publication }, page)
+    assert.equal(release.searchParams.get('error'), null)
+
+    const published = await h.api(`${api}&person=${ids.lee}`, employee)
+    assert.deepEqual(published.mine.map(item => [item.id, item.start, item.end]), [[saved.id, `${date}T22:30`, `${addDays(date, 1)}T07:10`]])
+    assert.ok(published.mine[0].publishedAt > 0)
+    assert.deepEqual((await h.api(api, cookie.lee)).mine.map(item => item.id), [other.id])
+    assert.deepEqual((await h.api(`time/roster?week=${addDays(date, 1)}`, employee)).mine.map(item => item.id), [saved.id])
+    const employeePage = await h.raw(page, { cookie: employee })
+    assert.equal(employeePage.status, 200)
+    const html = await employeePage.text()
+    assert.match(html, /22:30–07:10/)
+    assert.doesNotMatch(html, /21:20|\/app\/do\/shift\./)
+    await h.api('shift.remove', manager, { person: ids.sam, shift: saved.id, revision: saved.revision + 1 }, 409)
+    assert.equal((await h.api('shift.save', manager, { ...shift, start: '22:45' }, 409)).error, 'shift_overlap')
+  })
+
   await check('WIL-04', async () => {
     const sam = await personOf('hana', ids.sam)
     assert.equal(sam.employment.length, 1)
