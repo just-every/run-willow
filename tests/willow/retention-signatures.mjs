@@ -119,7 +119,7 @@ export async function retentionSignatures(h, owner, { staff, templates }, subjec
   }
   return {
     async configure(reviewDate) {
-      await purgePreviewProof(h, owner, staff, source, template, templates)
+      await purgePreviewProof(h, owner, staff, source, template, templates, directory)
       await api('retention.map', { kind: 'document_category', ref: category.id, class: 'personnel' })
       assertPreview(await api('erasure/preview?person=' + subject.person), 'retained')
       hold = await api('hold.place', { scope: 'document_category', ref: category.id, reason: 'synthetic-willow-16109', reviewDate })
@@ -149,7 +149,7 @@ export async function retentionSignatures(h, owner, { staff, templates }, subjec
 
 // A live former worker's expired preview is purged through the owner review,
 // without erasing the worker or damaging another recipient of the same review.
-async function purgePreviewProof(h, owner, staff, source, template, templates) {
+async function purgePreviewProof(h, owner, staff, source, template, templates, directory) {
   const api = (path, body, status) => h.api(path, owner, body, status)
   const schedule = (await api('people/' + staff.employee.person)).current.schedule.id
   const old = await api('joiner.start', { template: templates.joiner,

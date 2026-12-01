@@ -6824,7 +6824,7 @@
       "executable": false
     },
     "tests/willow/retention-signatures.mjs": {
-      "sha256": "a3aa0c831333f0a62b89ea328b9607c85a16d81eb31e97bca1ca3303dfdbc206",
+      "sha256": "22e9e9e631be243e6c1a93031ffd6f5795648175901c3242aa7cf1c43a06ff47",
       "executable": false
     },
     "tests/willow/retention.mjs": {
