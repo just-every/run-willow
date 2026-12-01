@@ -15,6 +15,7 @@ export interface TaskRule {
   /** One-based positions in the complete template, before conditions filter it. */
   dependencies: number[]
   signature?: SignatureStep
+  federalW4?: true
 }
 
 export interface SignatureStep {

@@ -64,6 +64,8 @@ import { employeeExport } from './employee-export'
 import { employeeBundle } from './employee-bundle'
 import { employer } from './employer'
 import { Input } from './input'
+import { w4File } from './tax-forms/store'
+import { w4DetailPage, w4FormsPage } from './ui/tax-forms'
 import { batchFile } from './payroll'
 import { summary, summaryCsv } from './reports'
 import { tableReportCsv } from './record-tables/report'
@@ -301,6 +303,9 @@ const pages: Record<string, Page> = {
   request: (env, actor, _request, url, id) => requestPage(env, actor, id, url),
   settings: (env, actor, _request, url) => settingsPage(env, actor, url),
   access: (env, actor, request, url) => accessPage(env, actor, request, url),
+  w4Forms: (env, actor, _request, url) => w4FormsPage(env, actor, url),
+  w4Detail: (env, actor, _request, url, id) => w4DetailPage(env, actor, id, url),
+  w4File: (env, actor, _request, _url, id) => w4File(env, actor, id),
   payroll: (env, actor, _request, url) => payrollPage(env, actor, url),
   batchFile: (env, actor, _request, _url, id) => batchFile(env, actor, id),
   batch: (env, actor, _request, url, id) => batchPage(env, actor, id, url),

@@ -52,6 +52,7 @@ import { readablePolicies, approvals, leaveDetail, policies, quote } from './lea
 import { caseDetail, myTasks, templates } from './lifecycle'
 import { members, visibilityPreview } from './members'
 import { importJobs } from './movein/bamboohr'
+import { w4Detail, w4Forms } from './tax-forms/store'
 import { batchDetail, batches } from './payroll'
 import { directory, personView } from './profile'
 import { directoryFilters, filterDirectory, organizationChart } from './organization'
@@ -148,6 +149,7 @@ export const views: Record<string, View> = {
   leave: (env, actor, _request, id) => leaveDetail(env, actor, id),
   approvals: (env, actor) => approvals(env, actor),
   quote: (env, actor, _request, _id, url) => quote(env, actor, query(url)),
+  w4Forms, w4Detail: (env, actor, _request, id) => w4Detail(env, actor, id),
   payroll: (env, actor) => batches(env, actor),
   batch: (env, actor, _request, id) => batchDetail(env, actor, id),
   reports: (env, actor, _request, _id, url) => summary(env, actor, url),

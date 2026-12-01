@@ -1,3 +1,4 @@
+import { handlesW4, pendingW4Receipts, w4Path } from './tax-forms/store'
 import { trainingWork } from './training'
 import { POLICY_ESCALATION_PATH, reviewsPolicyEscalations } from './ai-policy-escalations'
 import { signatureWork } from './sign/work'
@@ -103,6 +104,12 @@ export async function workSources(env: Bindings, defaultDays: number): Promise<W
  for (const r of await all(env,"SELECT id,created_at FROM wl_ai_calls f WHERE status='failed' AND NOT EXISTS(SELECT 1 FROM wl_ai_calls n WHERE n.feature=f.feature AND n.created_at>f.created_at AND n.status='completed')")) add('model-failure',r,'Investigate assistant provider failure','/app/connections',deadline(r.created_at),a=>a.owner,a=>a.owner,null,'Model request failed; no automatic retry')
  const receipts = await all(env, `SELECT v.id,v.uploaded_at,d.person_id,d.category_id,c.subject_reads,c.manager_reads FROM wl_document_versions v JOIN wl_documents d ON d.id=v.document_id JOIN wl_doc_categories c ON c.id=d.category_id WHERE c.acknowledgement=1 AND v.number=(SELECT MAX(v2.number) FROM wl_document_versions v2 WHERE v2.document_id=d.id) AND NOT EXISTS(SELECT 1 FROM wl_acknowledgements a WHERE a.version_id=v.id AND a.person_id=d.person_id)`)
  for (const r of receipts) add('receipt',r,'Acknowledge document receipt',`/app/people/${r.person_id}`,deadline(r.uploaded_at),a=>sees(a,r.person_id,'documents') && readsCategory(a,r.person_id,r),a=>a.personId===r.person_id && !!r.subject_reads,null,'Receipt pending; not a signature')
+ for (const row of await pendingW4Receipts(env)) {
+  const receives = (actor: Actor) => handlesW4(actor) && actor.personId !== row.person_id
+  result.push({ key: `w4-receipt:${row.id}`, kind: 'w4-receipt', title: 'Record federal W-4 receipt',
+   path: w4Path(row.case_id), due: deadline(row.signed_at), next: 'Review the current signed PDF and record the effective date',
+   progress: 'Awaiting payroll receipt', personId: row.person_id, visible: receives, responsible: receives, notificationAllowed: false })
+ }
  const claims = new Set((await all(env,'SELECT source_kind,source_id FROM wl_payroll_items')).map(r=>`${r.source_kind}:${r.source_id}`))
  for (const r of await all(env,"SELECT id,period_end,status,exceptions FROM wl_payroll_batches WHERE status IN ('draft','exported')")) {
   const open = json<{key:string}[]>(r.exceptions,[]).filter(e=>!claims.has(e.key))

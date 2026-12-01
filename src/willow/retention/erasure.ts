@@ -91,12 +91,12 @@ function heldBy(context: Context, cls: ClassKey | null, category: string | null)
   })?.id ?? null
 }
 
-function classify(context: Context, store: { id: string; table: string; label: string; awaiting?: boolean }, kind: Store['kind'], cls: ClassKey | null, measured: { rows: number; bytes: number; blobs: number; record: string | null }, category: string | null = null): Item {
+function classify(context: Context, store: { id: string; table: string; label: string; awaiting?: string }, kind: Store['kind'], cls: ClassKey | null, measured: { rows: number; bytes: number; blobs: number; record: string | null }, category: string | null = null): Item {
   const base = { id: store.id, table: store.table, label: store.label, rows: measured.rows, blobs: measured.blobs, bytes: measured.bytes, class: cls, rule: cls ? CLASSES[cls].citation : null, expiry: null as string | null, hold: null as string | null }
   if (typeof kind === 'object' || cls) {
     const key = cls ?? (kind as { class: ClassKey }).class
     const hold = heldBy(context, key, category)
-    if (store.awaiting) return { ...base, class: key, rule: 'Until the run\'s submission confirmation or abandonment', disposition: hold ? 'held' : 'retained', hold }
+    if (store.awaiting) return { ...base, class: key, rule: store.awaiting, disposition: hold ? 'held' : 'retained', hold }
     const expiry = classExpiry(key, { hire: context.hire, end: context.end, record: measured.record }, context.contractor, context.extra(key))
     if (hold) return { ...base, class: key, rule: CLASSES[key].citation, expiry, disposition: 'held', hold }
     return { ...base, class: key, rule: CLASSES[key].citation, expiry, disposition: expiry > context.today ? 'retained' : 'erased' }

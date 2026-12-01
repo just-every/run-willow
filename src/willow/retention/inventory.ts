@@ -17,8 +17,8 @@ export interface Store {
   /** Epoch-millisecond or ISO-date expression naming when a row was recorded. */
   ms?: string
   date?: string
-  /** Frozen EEO-1 run rows are kept until a submission confirmation or abandonment, which EEO-004 records; until then they carry no expiry. */
-  awaiting?: boolean
+  /** Reason a record's retention clock cannot yet be established. */
+  awaiting?: string
   /** Expression for each row's blob size; the row owns one blob in the FILES bucket. */
   blob?: string
 }
@@ -40,6 +40,8 @@ const cls = (key: ClassKey): Kind => ({ class: key })
 const s = (id: string, table: string, label: string, kind: Kind, from: string, extra: Partial<Store> = {}): Store => ({ id, table, label, kind, from: `${table} t WHERE ${from}`, ...extra })
 
 export const STORES: Store[] = [
+  s('w4_versions', 'wl_w4_versions', 'Federal W-4 signed certificates', cls('employment_tax'), `t.case_id IN ${CASES}`, { awaiting: 'Until the related employment tax due and payment dates are confirmed' }),
+  s('w4_receipts', 'wl_w4_receipts', 'Federal W-4 payroll receipts', cls('employment_tax'), `t.version_id IN (SELECT id FROM wl_w4_versions WHERE case_id IN ${CASES})`, { awaiting: 'Until the related employment tax due and payment dates are confirmed' }),
   s('signature_notifications','wl_sign_notifications','Signature notice delivery custody','erase','t.request_id IN (SELECT id FROM wl_sign_requests WHERE person_id=?1)',{ms:'t.created_at'}),
   s('signature_workflows','wl_workflow_signatures','Signature workflow custody','erase',"t.task_id IN (SELECT id FROM wl_case_tasks WHERE case_id IN (SELECT id FROM wl_cases WHERE person_id=?1))",{ms:'t.issued_at'}),
   s('signature_cohorts','wl_sign_cohorts','Signature enrollment and outreach consent','authored',"t.initiator=?2 OR t.hr_member=?2",{ms:'t.created_at'}),
@@ -111,8 +113,8 @@ export const STORES: Store[] = [
   s('application_closures', 'wl_hiring_closures', 'Application closure decisions', cls('personnel'), `t.application_id IN ${APPS}`, {ms:'t.closed_at'}),
   s('eeo', 'wl_eeo_answers', 'EEO self-identification answers', cls('eeo'), 't.person_id = ?1', { ms: 't.recorded_at' }),
   s('eeo_recorded', 'wl_eeo_recorded', 'HR-recorded EEO categories', cls('eeo'), 't.person_id = ?1', { ms: 't.recorded_at' }),
-  s('eeo_run_rows', 'wl_eeo_run_rows', 'Frozen EEO-1 snapshot rows', cls('eeo'), 't.person_id = ?1', { awaiting: true }),
-  s('eeo_run_excluded', 'wl_eeo_run_excluded', 'EEO-1 snapshot exclusions', cls('eeo'), 't.person_id = ?1', { awaiting: true }),
+  s('eeo_run_rows', 'wl_eeo_run_rows', 'Frozen EEO-1 snapshot rows', cls('eeo'), 't.person_id = ?1', { awaiting: 'Until the run’s submission confirmation or abandonment' }),
+  s('eeo_run_excluded', 'wl_eeo_run_excluded', 'EEO-1 snapshot exclusions', cls('eeo'), 't.person_id = ?1', { awaiting: 'Until the run’s submission confirmation or abandonment' }),
   s('document_proposals','wl_document_proposals','Pending and decided document revision links','erase','t.person_id = ?1'),
   s('performance_entries','wl_performance_entries','Authored feedback and private meeting notes',cls('personnel'),'t.person_id=?1',{ms:'t.created_at'}),
   s('performance_entry_changes','wl_self_changes','Authored performance proposals',cls('personnel'),"t.person_id=?1 AND t.kind='performanceEntry'",{ms:'t.requested_at'}),
