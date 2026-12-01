@@ -88,6 +88,12 @@ export const INVITATION_DOORS: [string,string][] = [
  ['^/applicant-self-id/([A-Za-z0-9_-]+)$','applicant'],
 ]
 
+/** Public careers pages and the application form attached to a published opening. */
+export const CAREERS_DOORS: [string, string][] = [
+ ['^/careers$', 'careers'],
+ ['^/careers/([\\w-]+)$', 'careersOpening'],
+]
+
 /** Credential-only versioned reads; exercised as a complete library by the API journey. */
 export const V1_API_DOORS: [string,string][] = [
  ['^webhooks$','v1Webhooks'],['^webhooks/([\\w-]+)/deliveries$','v1WebhookLog'],

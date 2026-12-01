@@ -4,6 +4,7 @@ import { enterpriseOidcJourney } from './enterprise-oidc.mjs'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { hiringBrowser } from './hiring-browser.mjs'
+import { careersBrowser } from './careers-browser.mjs'
 import { workflowScreens } from './ai-workflows-browser.mjs'
 import { publishTemplate } from './publish-template.mjs'
 import { evidenceDirectory } from './evidence.mjs'
@@ -173,7 +174,10 @@ try {
     // Generic employee projections and bundles do not gain hiring records.
     for(const path of [`people/${s.managera.person}`,`context/${s.managera.person}`]) assert.ok(!JSON.stringify(await api(path)).includes('HIRING-PRIVATE'))
   })
-  if (process.env.WILLOW_HIRING_ONLY === '1') { console.log('HIRING-003 targeted journey complete'); } else {
+  if (process.env.WILLOW_PHASE2_BROWSER === '1' || process.env.WILLOW_HIRING_BROWSER === '1') {
+    await check('HIRING-002 public careers publication, retry and closure', () => careersBrowser(h, s, edge))
+  }
+  if (process.env.WILLOW_HIRING_ONLY === '1') { console.log('Hiring targeted journey complete'); } else {
   await screenshot(owner,'/app/connections','connections-off')
   await check('WIL-18 safe notices and independent manual completion',async()=>{
     assert.equal((await api('connections')).notices,false)

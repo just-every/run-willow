@@ -3,6 +3,7 @@ import type { Bindings } from '../../auth.server'
 import { can, employerZone, type Actor } from '../actor'
 import { hiringOpenings, hiringOpening, hiringApplication, hiringResume } from '../hiring'
 import { members } from '../members'
+import { formatMoney } from '../money'
 import { h, page, form, field, hidden, select, area, checks, table, when, tag, fileField } from './html'
 const root = '/app/hiring'
 const teamOptions = async (env: Bindings, actor: Actor, request: Request) =>
@@ -11,11 +12,35 @@ const teamOptions = async (env: Bindings, actor: Actor, request: Request) =>
 export async function hiringPage(env: Bindings, actor: Actor, request: Request, url: URL) {
  const openings = await hiringOpenings(env, actor)
  const options = can(actor, 'people.manage') ? await teamOptions(env, actor, request) : null
- return page('Hiring', actor, h`<h1>Hiring</h1><p>Internal manual reviews. Openings here are not published job postings. People decide every stage change.</p>
- ${openings.length ? table(['Opening', 'Stages'], openings.map(o => [h`<a href="${root}/openings/${o.id}">${o.name}</a>`, o.stages.join(' → ')])) : h`<p>No hiring reviews are available to you.</p>`}
+ return page('Hiring', actor, h`<h1>Hiring</h1><p><a href="/careers">View public careers page</a></p>
+ ${openings.length ? table(['Opening', 'Posting status', 'Stages'], openings.map(o => [h`<a href="${root}/openings/${o.id}">${o.name}</a>`, tag(o.posting_status), o.stages.join(' → ')])) : h`<p>No hiring reviews are available to you.</p>`}
  ${options ? h`<section class="card"><h2>Create an internal review</h2>${form('hiring.opening', root, [field('Opening name', 'name'),
  h`<fieldset><legend>Stages in order</legend>${Array.from({length:6}, (_, i) => field(`Stage ${i + 1}`, 'stages', {value:['New','Screen','Interview','Offer','Hired','Rejected'][i],required:i<2}))}</fieldset>`,
  checks('Hiring team', 'members', options)], 'Create review')}</section>` : ''}`, {current:root, url})
+}
+
+function postingControls(opening: Awaited<ReturnType<typeof hiringOpening>>, here: string) {
+ const { id, revision, posting_status: status } = opening
+ const fields = [hidden('opening', id), hidden('revision', revision)]
+ const detailsSaved = opening.posting_pay_min_cents != null
+ const save = status === 'draft' ? form('hiring.posting', here, [
+  ...fields, hidden('action', 'save'),
+  field('Department', 'department', { value: opening.posting_department }),
+  field('Location', 'location', { value: opening.posting_location }),
+  field('Employment type', 'employmentType', { value: opening.posting_employment_type }),
+  area('Job description', 'description', opening.posting_description ?? ''),
+  select('Pay basis', 'payBasis', [{ value: 'salary', label: 'Per year' }, { value: 'hourly', label: 'Per hour' }], opening.posting_pay_basis),
+  field('Minimum pay (USD)', 'minimumPay', { value: detailsSaved ? opening.posting_pay_min_cents! / 100 : '' }),
+  field('Maximum pay (USD)', 'maximumPay', { value: detailsSaved ? opening.posting_pay_max_cents! / 100 : '' }),
+ ], 'Save posting details') : ''
+ const next = status === 'draft' && detailsSaved ? ['approve', 'Approve opening'] :
+  status === 'approved' ? ['publish', 'Publish opening'] :
+  status === 'published' ? ['close', 'Close opening'] : null
+ return h`<section class="card"><h2>Careers posting</h2><p>Status ${tag(status)}</p>
+ ${status === 'draft' && !detailsSaved ? h`<p>Save the job details and pay range before approving this opening.</p>` : ''}
+ ${status === 'approved' ? h`<p>${formatMoney(opening.posting_pay_min_cents!, 'USD')}–${formatMoney(opening.posting_pay_max_cents!, 'USD')} USD ${opening.posting_pay_basis === 'hourly' ? 'per hour' : 'per year'}</p>` : ''}
+ ${status === 'published' ? h`<p><a href="/careers/${id}">View published opening</a></p>` : ''}
+ ${save}${next ? form('hiring.posting', here, [...fields, hidden('action', next[0])], next[1]) : ''}</section>`
 }
 
 export async function hiringOpeningPage(env: Bindings, actor: Actor, request: Request, url: URL, id: string) {
@@ -23,7 +48,8 @@ export async function hiringOpeningPage(env: Bindings, actor: Actor, request: Re
  const options = can(actor, 'people.manage') ? await teamOptions(env, actor, request) : null
  const here = `${root}/openings/${id}`
  return page(opening.name, actor, h`<p class="back"><a href="${root}">← Hiring</a></p><h1>${opening.name}</h1>
- <p>Internal review · ${opening.stages.join(' → ')}</p>
+ <p>${opening.stages.join(' → ')}</p>
+ ${options ? postingControls(opening, here) : ''}
  ${table(['Candidate', 'Stage', 'Source'], opening.candidates.map(c => [h`<a href="${root}/applications/${c.id}">${c.name}</a>`, tag(c.stage), c.source]))}
  <section class="card"><h2>Add a candidate</h2><p>A contact email is not verified identity. Applications stay separate, including repeat email addresses.</p>
  ${form('hiring.candidate', here, [hidden('opening', id),field('Candidate name','name'),field('Contact email','contactEmail',{type:'email'}),field('Source','source')], 'Add candidate')}</section>

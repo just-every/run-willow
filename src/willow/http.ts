@@ -23,6 +23,7 @@ import { credentialsPage } from './ui/api-credentials'
 import { redirectIssuedCredential } from './api-credentials/disclosure'
 import { settingAreaPage } from './ui/settings-areas'
 import { invitationResponse } from './invitation-http'
+import { careersResponse } from './careers-http'
 import { preboardingPage, applicantRecordsPage } from './ui/preboarding'
 import { packetRecord } from './preboarding'
 import { applicantRecord } from './eeo-applicants'
@@ -101,6 +102,8 @@ export async function willowResponse(request: Request, original: Bindings): Prom
   const env = runtimeBindings(original)
   const url = new URL(request.url)
   if(url.pathname==='/api/willow/oauth/token')return oauthTokenResponse(env,request)
+  const careers = await careersResponse(env, request, url)
+  if (careers) return careers
   const api = url.pathname.startsWith('/api/willow/')
   if (!request.headers.has('authorization')) {
     const invitation = await invitationResponse(env,request,url)

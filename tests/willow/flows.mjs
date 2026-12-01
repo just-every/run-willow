@@ -11,7 +11,7 @@ const queued = await queuedEntrypoint(import.meta.url, 'test:flows'); if (queued
 import assert from 'node:assert/strict'
 import { publishTemplate } from './publish-template.mjs'
 import { createHash } from 'node:crypto'
-import { API_DOORS, PAGE_DOORS } from '../../src/willow/doors.ts'
+import { API_DOORS, CAREERS_DOORS, PAGE_DOORS } from '../../src/willow/doors.ts'
 import { balancesCsv, contractPdf, documentsZip, employeesCsv, pdf } from './fixtures.mjs'
 import { genericColumns } from './phase2-fixtures.mjs'
 import { file, harness } from './harness.mjs'
@@ -463,8 +463,16 @@ try {
     const eeoOpening = await h.api('hiring.opening', cookie.owner, { name: 'Scoped application review', stages: ['New', 'Hired', 'Rejected'], members: [ids.miaMember] })
     const eeoApplication = await h.api('hiring.candidate', cookie.owner, { opening: eeoOpening.id, name: 'Access Applicant', contactEmail: 'scope-applicant@example.com', source: 'Direct application' })
     await h.api('hiring.close', cookie.owner, { application: eeoApplication.id, revision: eeoApplication.revision, openingRevision: eeoOpening.revision, outcome: 'rejected' })
+    const posting = await h.api('hiring.posting', cookie.owner, {
+      opening: eeoOpening.id, revision: eeoOpening.revision, action: 'save',
+      department: 'Support', location: 'Denver, CO', employmentType: 'Full-time', description: 'Help our customers.',
+      payBasis: 'salary', minimumPay: '50000', maximumPay: '65000',
+    })
+    const approved = await h.api('hiring.posting', cookie.owner, { opening: eeoOpening.id, revision: posting.revision, action: 'approve' })
+    await h.api('hiring.posting', cookie.owner, { opening: eeoOpening.id, revision: approved.revision, action: 'publish' })
     const selectedReport=await h.api('report.save',cookie.owner,{definition:{name:'synthetic-willow-9701 limited report',columns:['name','jobTitle','phone','payAmount'],asOf:'today',status:'all'}})
     const values = { signaturePayloadFile:['unknown-payload'],signatureReviewFile:['unknown-review'],signatureRequest:['unknown-signature'],signatureFile:['unknown-signature'], aiWorkflow:['unknown-workflow'], builtinReport:['builtin-headcount','builtin-payroll','builtin-i9-documents'],builtinReportCsv:['builtin-headcount','builtin-payroll','builtin-i9-documents'],builtinReportXlsx:['builtin-headcount','builtin-payroll','builtin-i9-documents'],eeoPreboarding: [eeoPacket.id], eeoApplicant: [eeoApplication.id], eeoPerson: [ids.sam, ids.lee], erasureReceipt: ['unknown-receipt'], eeoRun: ['unknown-run'], eeoRunPeople: ['unknown-run'], eeoRunAggregate: ['unknown-run'], hiringOpening: ['unknown-opening'], hiringApplication: ['unknown-application'], levelReview: ['unknown-review'], performanceCycle: ['unknown-review'], performanceFile: ['unknown-review'], surveyPlan: ['unknown-plan'], surveyCsv: ['unknown-survey'], survey: ['unknown-survey'], surveyResults: ['unknown-survey'], compensationCycle: ['unknown-cycle'], companyFile: ['unknown-shared-file'], protectedCase: ['unknown-protected'], protectedDetail: ['unknown-protected','unknown-protected?certificate=1'], customReport: [selectedReport.id], customReportCsv: [selectedReport.id], customReportXlsx: [selectedReport.id], selfChange: ['unknown-self-change'], modelDraft: ['unknown-proposal'], changeRequest: ['unknown-request'], change: ['unknown-request', 'unknown-request?attachment=unknown'], person: [...people, 'me'], context: [...people, 'me'], case: cases, leave: requests, batch: ids.batches, proposal: ids.proposals, request: requests, batchFile: ids.batches, document: versions }
+    values.careersOpening = [eeoOpening.id, 'unknown-opening']
     const fill = (pattern, name) => {
       const base = pattern.replace(/^\^|\$$/g, '').replace(/\\\./g, '.')
       if (name === 'employeeBundle') return ['self', 'team', 'organization'].map(scope => `${base}?scope=${scope}&fields=name,phone,payAmount,payrollId&history=employment,leave,lifecycle,documents`)
@@ -476,8 +484,9 @@ try {
       if (!base.includes('([\\w-]+)')) return [base]
       return (values[name] ?? []).map(id => base.replace('([\\w-]+)', id))
     }
-    const urls = [...API_DOORS.flatMap(([pattern, name]) => fill(pattern, name).map(path => `/api/willow/${path}`)), ...PAGE_DOORS.flatMap(([pattern, name]) => fill(pattern, name))]
-    for (const [pattern, name] of [...API_DOORS, ...PAGE_DOORS]) assert.ok(fill(pattern, name).length > 0, `door ${name} is crawled`)
+    const pageDoors = [...PAGE_DOORS, ...CAREERS_DOORS]
+    const urls = [...API_DOORS.flatMap(([pattern, name]) => fill(pattern, name).map(path => `/api/willow/${path}`)), ...pageDoors.flatMap(([pattern, name]) => fill(pattern, name))]
+    for (const [pattern, name] of [...API_DOORS, ...pageDoors]) assert.ok(fill(pattern, name).length > 0, `door ${name} is crawled`)
     const forbidden = {
       mia: ['phone', 'salary', 'salaryCents', 'reason', 'endReason', 'docTitle', 'docBytes'],
       ivan: ['phone', 'salary', 'salaryCents', 'reason', 'endReason', 'docTitle', 'docBytes'],
