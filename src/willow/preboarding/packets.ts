@@ -4,30 +4,35 @@ import { all, commit, guard, insist, newId, now, sha256Hex, stmt } from '../core
 import { addDays, requireDate, today } from '../dates'
 import { requireEmployer } from '../employer'
 import type { Input } from '../input'
+import { contactStep } from './contacts'
 import { deliverPacket } from './mail'
 import { authorityGuard, makeToken, PACKET_SELECT, packetById, startOfDay, type PacketRow } from './store'
+import { packetType } from './types'
 
 export interface PacketSummary {
   id: string; name: string; email: string; expiresOn: string
   status: 'active' | 'expired' | 'revoked' | 'linked'
   step: 'self-identification step done' | 'pending'
   person: string | null
+  contacts: ReturnType<typeof contactStep>
   delivery: { status: PacketRow['delivery_status']; failure: string | null }
 }
 
 function summary(row: PacketRow): PacketSummary {
   return { id: row.id, name: row.name, email: row.email, expiresOn: row.expires_on,
     status: row.status === 'active' && row.expires_at <= now() ? 'expired' : row.status,
-    step: row.completed_at === null ? 'pending' : 'self-identification step done', person: row.linked_person_id,
+    step: row.completed_at === null ? 'pending' : 'self-identification step done', person: row.linked_person_id, contacts: contactStep(row),
     delivery: { status: row.delivery_status, failure: row.delivery_failure } }
 }
 
 /** Deliberately creates neither a Willow person nor a member. */
 export async function createPacket(env: Bindings, actor: Actor, input: Input, request: Request) {
   requirePermission(actor, 'people.manage')
-  input.only(['name', 'email', 'expiresOn', 'expiresAt', 'returnTo'])
+  input.only(['name', 'email', 'packetType', 'expiresOn', 'expiresAt', 'returnTo'])
   insist(new URL(request.url).origin === new URL(env.AUTH_ORIGIN).origin, 'invalid_origin', 403)
-  const name = input.text('name', { max: 200 }), email = input.text('email', { max: 254 }).toLowerCase()
+  const typeId = input.text('packetType', { optional: true, max: 100 })
+  const type = typeId ? await packetType(env, typeId) : null
+  const name = input.text('name', { max: type ? 160 : 200 }), email = input.text('email', { max: 254 }).toLowerCase()
   insist(/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email), 'invalid_email')
   const employer = await requireEmployer(env), sourceOn = today(employer.timezone)
   const at = now(), exact = input.integer('expiresAt',{optional:true,min:at+1000,max:at+30*86_400_000})
@@ -42,8 +47,10 @@ export async function createPacket(env: Bindings, actor: Actor, input: Input, re
     stmt(env, 'INSERT INTO wl_preboard_identities (id, name, email, created_at) VALUES (?, ?, ?, ?)', identity, name, email, at),
     stmt(env, `INSERT INTO wl_preboard_packets (id, identity_id, token_hash, created_by, created_at, source_on, expires_on, expires_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, id, identity, await sha256Hex(token), actor.id, at, sourceOn, expiresOn, expiresAt),
+    ...(type ? [stmt(env, `INSERT INTO wl_preboard_contacts (packet_id, role, work_state, required_fields, updated_at)
+      VALUES (?, ?, ?, ?, ?)`, id, type.role, type.workState, JSON.stringify(type.requiredFields), at)] : []),
   ], { actor: actor.id, action: 'preboarding.create', subject: id })
-  const delivery = await deliverPacket(env, actor.id, id, email, token, sourceOn)
+  const delivery = await deliverPacket(env, actor.id, id, email, token, sourceOn, !!type)
   return { id, delivery }
 }
 

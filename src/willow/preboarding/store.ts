@@ -4,6 +4,7 @@ import type { Actor, Permission } from '../actor'
 import { guard, insist, now, one, sha256Hex } from '../core'
 import { today } from '../dates'
 import { requireEmployer } from '../employer'
+import type { ContactStatus } from './contacts'
 
 export const SOURCE = 'preboarding/self-identified' as const
 export const SQL_NOW = "CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)"
@@ -14,14 +15,22 @@ export interface PacketRow {
   completed_at: number | null; linked_person_id: string | null
   delivery_status: 'pending' | 'accepted' | 'development' | 'refused' | 'failed'
   delivery_failure: string | null
+  contact_role: string | null; work_state: string | null; required_fields: string | null
+  contact_status: ContactStatus | null; contact_revision: number | null
 }
-export const PACKET_SELECT = `SELECT p.*, i.name, i.email FROM wl_preboard_packets p
-  JOIN wl_preboard_identities i ON i.id = p.identity_id`
+export const PACKET_SELECT = `SELECT p.*, i.name, i.email, c.role AS contact_role, c.work_state,
+  c.required_fields, c.status AS contact_status, c.revision AS contact_revision FROM wl_preboard_packets p
+  JOIN wl_preboard_identities i ON i.id = p.identity_id
+  LEFT JOIN wl_preboard_contacts c ON c.packet_id = p.id`
 
 export async function packetById(env: Bindings, id: string): Promise<PacketRow> {
   const row = await one<PacketRow>(env, `${PACKET_SELECT} WHERE p.id = ?`, id)
   insist(row, 'preboarding_not_found', 404)
   return row
+}
+
+export function requireActive(packet: PacketRow) {
+  insist(packet.status === 'active' && packet.expires_at > now(), 'preboarding_unavailable', 409)
 }
 
 /** Never accept a person, packet id or signed-in session as portal authority. */

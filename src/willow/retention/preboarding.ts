@@ -51,12 +51,14 @@ export async function planPreboarding(env: Bindings, actor: Actor, packetId: str
   if (!adopted || adopted.table_version !== TABLE_VERSION) blockers.push({ kind: 'retention_not_adopted', ref: TABLE_VERSION, reason: 'The owner has not adopted the current retention table' })
   const answers = (await one<{ n: number; at: number | null; day: string | null }>(env,
     'SELECT COUNT(*) AS n, MAX(recorded_at) AS at, MAX(recorded_on) AS day FROM wl_preboard_eeo_answers WHERE packet_id = ?', packet.id))!
+  const contacts = await one<{ updated_at: number }>(env, 'SELECT updated_at FROM wl_preboard_contacts WHERE packet_id = ?', packet.id)
   const firstDay = [packet.source_on, dayOf(zone, Math.min(packet.created_at, packet.identity_created_at))].sort()[0]
   // Expiry is exclusive for portal authority, but retention uses the expiry day itself.
   const recordDay = [packet.source_on, packet.expires_on, dayOf(zone, Math.max(packet.created_at, packet.identity_created_at,
-    packet.expires_at, packet.revoked_at ?? 0, answers.at ?? 0)), answers.day ?? ''].sort().at(-1)!
+    packet.expires_at, packet.revoked_at ?? 0, answers.at ?? 0, contacts?.updated_at ?? 0)), answers.day ?? ''].sort().at(-1)!
   const definitions = [
     { id: 'preboard_eeo', table: 'wl_preboard_eeo_answers', label: 'Preboarding self-identification answers', column: 'packet_id', subject: packet.id, cls: 'eeo' as const, rows: answers.n },
+    { id: 'preboard_contacts', table: 'wl_preboard_contacts', label: 'Preboarding contact details and review', column: 'packet_id', subject: packet.id, cls: 'personnel' as const, rows: contacts ? 1 : 0 },
     { id: 'preboard_packets', table: 'wl_preboard_packets', label: 'Preboarding invitation metadata', column: 'id', subject: packet.id, cls: null, rows: 1 },
     { id: 'preboard_identities', table: 'wl_preboard_identities', label: 'Preboarding identity', column: 'id', subject: packet.identity_id, cls: 'personnel' as const, rows: 1 },
   ]
@@ -132,6 +134,7 @@ export async function confirmPreboarding(env: Bindings, actor: Actor, input: Inp
       newId(), erasure, provider.provider, provider.copies, actor.id, addDays(actor.today, 30), at)),
     stmt(env, "UPDATE wl_erasure_requests SET status = 'confirmed', confirmed_digest = ?, confirmed_by = ?, confirmed_at = ?, receipt_id = ? WHERE id = ? AND status = 'open'", digest, actor.id, at, erasure, request.id),
     ...await erasureStatements(env.DB, 'wl_preboard_packets', { id: packetId }),
+    ...await erasureStatements(env.DB, 'wl_preboard_contacts', { packet_id: packetId }),
     ...await erasureStatements(env.DB, 'wl_preboard_identities', { id: packet.identity_id }),
     ...await redactionStatements(env.DB), ...await invalidateTransfersStatements(env.DB),
     stmt(env, 'DELETE FROM wl_erasure_window'),

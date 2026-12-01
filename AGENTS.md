@@ -150,6 +150,8 @@ HIRING-003 resumes use `hiring.resume` with application, prior version and file.
 
 EEO-003 uses HR `preboarding.send` / `preboarding.withdraw` and `/app/preboarding`; scoped bearer mail links reach only `/preboarding/:token`. `joiner.start` accepts `preboardingPacket` and copies immutable EEO answers atomically without exposing them to HR's response. HR `hiring.selfId.invite` / `hiring.selfId.withdraw` send/revoke `/applicant-self-id/:token`; `hiring.close` records explicit closure with application/opening revisions. Only unscoped `eeo.individual` opens `eeo/preboarding/:id` or closed `eeo/applicants/:id`, and an opening-team member cannot read that opening's applicant answers. The invitation HTTP door accepts JSON with the same scoped authority; it creates no employee session. DATA-002 request/preview/confirm also accept `preboarding` for expired or withdrawn packets. Keep future HIRING-003 merges per application and keep HIRING-004 proposals free of applicant EEO.
 
+FLOW-003 contact requirements are configured on `/app/preboarding` or with `preboarding.packetType` (role, workState, requiredFields). Read `preboarding/packet-types` for IDs and pass `packetType` to `preboarding.send`. The invitation keeps the requirements in effect at send time. The hire submits them on the existing bearer door with `step: "contacts"` and the required fields. Employer-wide People management and Read private contact details are both required to read `preboarding/:id` and call `preboarding.contacts.decide` (packet, revision, decision: approve or return, and correction for a return). An approved packet supplies the new employee's private contact details through `joiner.start`; omit private fields from that joiner input.
+
 
 ## Contract document synchronization
 

@@ -13,6 +13,7 @@ export const API_DOORS: [string, string][] = [
   ['^ai-controls$','aiControls'], ['^handbooks$','handbooks'], ['^handbook-management$','handbookManagement'],
   ['^api-credentials$','apiCredentials'],['^setting-areas/locations$','settingLocations'],['^setting-areas/schedules$','settingSchedules'],['^setting-areas/document-categories$','settingCategories'],['^setting-areas/payroll-connections$','settingPayroll'],['^setting-areas/sign-in$','settingSecurity'],['^setting-areas/retention$','settingRetention'],
   ['^preboarding$', 'preboarding'], ['^eeo/preboarding/([\\w-]+)$', 'eeoPreboarding'],
+  ['^preboarding/packet-types$', 'preboardingTypes'], ['^preboarding/([\\w-]+)$', 'preboardingReview'],
   ['^eeo/applicants$', 'eeoApplicants'], ['^eeo/applicants/([\\w-]+)$', 'eeoApplicant'],
   ['^hiring$', 'hiring'], ['^hiring/openings/([\\w-]+)$', 'hiringOpening'], ['^hiring/applications/([\\w-]+)$', 'hiringApplication'],
   ['^levels$', 'levels'], ['^level-reviews/([\\w-]+)$', 'levelReview'],
@@ -51,6 +52,7 @@ export const PAGE_DOORS: [string, string][] = [
   ['^/app/api-credentials$','apiCredentials'],['^/app/settings/locations$','settingLocations'],['^/app/settings/schedules$','settingSchedules'],['^/app/settings/document-categories$','settingCategories'],['^/app/settings/payroll-connections$','settingPayroll'],['^/app/settings/sign-in$','settingSecurity'],['^/app/settings/retention$','settingRetention'],
   ['^/app/reports/library$', 'builtinReports'], ['^/app/reports/library/([\\w-]+)\\.csv$', 'builtinReportCsv'], ['^/app/reports/library/([\\w-]+)\\.xlsx$', 'builtinReportXlsx'], ['^/app/reports/library/([\\w-]+)$', 'builtinReport'],
   ['^/app/preboarding$', 'preboarding'], ['^/app/eeo/preboarding/([\\w-]+)$', 'eeoPreboarding'],
+  ['^/app/preboarding/([\\w-]+)$', 'preboardingReview'],
   ['^/app/eeo/applicants$', 'eeoApplicants'], ['^/app/eeo/applicants/([\\w-]+)$', 'eeoApplicant'],
   ['^/app/hiring$', 'hiring'], ['^/app/hiring/openings/([\\w-]+)$', 'hiringOpening'], ['^/app/hiring/applications/([\\w-]+)$', 'hiringApplication'],
   ['^/app/performance$', 'performance'], ['^/app/performance/([\\w-]+)\\.json$', 'performanceFile'], ['^/app/performance/([\\w-]+)$', 'performanceCycle'], ['^/app/goals$', 'goals'],
@@ -82,7 +84,7 @@ export function match(doors: [string, string][], path: string): { name: string; 
   return null
 }
 
-/** Bearer invitations are independent of employee admission and expose one EEO record only. */
+/** Bearer invitations are independent of employee admission and bound to one hire or application. */
 export const INVITATION_DOORS: [string,string][] = [
  ['^/preboarding/([A-Za-z0-9_-]+)$','preboarding'],
  ['^/applicant-self-id/([A-Za-z0-9_-]+)$','applicant'],

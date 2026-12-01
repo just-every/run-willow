@@ -9,17 +9,19 @@ export interface PacketDelivery {
 const escape = (value: string) => value.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!)
 
 /** Only the mail edge receives the bearer link; no provider response is persisted. */
-export async function deliverPacket(env: Bindings, actorId: string, packetId: string, email: string, token: string, sourceOn: string): Promise<PacketDelivery> {
+export async function deliverPacket(env: Bindings, actorId: string, packetId: string, email: string, token: string, sourceOn: string, hasContacts: boolean): Promise<PacketDelivery> {
   let delivery: PacketDelivery = { status: 'failed', failure: 'mail_unavailable' }
   try {
     const sender = operatorMail(env)
     if (mailOff(env)) delivery = { status: 'refused', failure: 'mail_off' }
     else if (sender && env.MAIL_FROM) {
       const link = new URL(`/preboarding/${token}`, env.AUTH_ORIGIN).href
-      const text = `You have a voluntary self-identification step in Willow.\n\nOpen your private step: ${link}\n\nInvitation issued: ${sourceOn}.\n`
+      const subject = hasContacts ? 'Willow: your preboarding packet' : 'Willow: your voluntary self-identification step'
+      const introduction = hasContacts ? 'Your preboarding packet is ready in Willow.' : 'You have a voluntary self-identification step in Willow.'
+      const text = `${introduction}\n\nOpen your private invitation: ${link}\n\nInvitation issued: ${sourceOn}.\n`
       const result = await sender.send({ deliveryId: packetId, from: env.MAIL_FROM, to: [email],
-        subject: 'Willow: your voluntary self-identification step', text,
-        html: `<p>You have a voluntary self-identification step in Willow.</p><p><a href="${escape(link)}">Open your private step</a></p><p>Invitation issued: ${sourceOn}.</p>`,
+        subject, text,
+        html: `<p>${introduction}</p><p><a href="${escape(link)}">Open your private invitation</a></p><p>Invitation issued: ${sourceOn}.</p>`,
         headers: { 'Auto-Submitted': 'auto-generated' } })
       delivery = result?.status === 'accepted' ? { status: 'accepted', failure: null }
         : result?.status === 'development' && (env.AUTH_LOCAL === 'true' || env.RER_DEMO === '1')
