@@ -8,7 +8,7 @@ import type { Bindings } from '../../auth.server'
 import { commit, guard, insist, one, sha256Hex, stmt, WillowError } from '../core'
 import { PASSKEY_PATH } from '../doors'
 import { h, raw } from '../ui/html'
-import { ACTIVE_MEMBER, LIVE_SESSION, passkeyAccess, proofCookie } from './access'
+import { LIVE_SESSION, PRIVILEGED_MEMBER, passkeyAccess, proofCookie, supportsPasskeys } from './access'
 
 const TIMEOUT = 120_000
 const headers = {
@@ -35,19 +35,20 @@ export function passkeyRedirect(returnTo: string) {
 const credentialFor = (env: Bindings, access: Access, session: Session) =>
   one<Credential>(env, 'SELECT credential_id,public_key,counter FROM wl_passkeys WHERE member_id=? AND operator_id=?', access.member, session.operator.id)
 
-async function page(theme: FrameTheme, method: string, enroll: boolean, returnTo: string) {
+async function page(theme: FrameTheme, method: string, enroll: boolean, returnTo: string, available: boolean) {
   const frame = await themeFrame(theme)
   const title = enroll ? 'Create a passkey' : 'Verify your passkey'
   const detail = enroll
     ? 'Your company requires a passkey for HR and payroll access. Create one using your device or a security key you can use each time you sign in.'
     : 'Use your enrolled passkey to finish signing in to Willow.'
-  const html = h`<!doctype html><html lang="en"${raw(frame.htmlClass)}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>${raw(frame.head)}<script src="/willow-passkeys.js" defer></script></head><body><main>${raw(frame.brand)}<h1>${title}</h1><p>${detail}</p>
-    <form id="passkey" data-return-to="${returnTo}" data-endpoint="${PASSKEY_PATH}">
+  const html = h`<!doctype html><html lang="en"${raw(frame.htmlClass)}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>${raw(frame.head)}${available ? h`<script src="/willow-passkeys.js" defer></script>` : ''}</head><body><main>${raw(frame.brand)}<h1>${title}</h1><p>${detail}</p>
+    ${available ? h`<form id="passkey" data-return-to="${returnTo}" data-endpoint="${PASSKEY_PATH}">
       <button type="submit" disabled>${title}</button>
       <p role="status"></p>
-    </form><noscript><p>Enable JavaScript to use your browser’s passkey prompt.</p></noscript>
+    </form><noscript><p>Enable JavaScript to use your browser’s passkey prompt.</p></noscript>`
+    : h`<p>Ask your Willow owner for the installation’s HTTPS or named localhost address to complete sign-in.</p>`}
     <p><a href="/signin">Use a different account</a></p></main></body></html>`
-  return new Response(method === 'HEAD' ? null : html.html, { headers: {
+  return new Response(method === 'HEAD' ? null : html.html, { status: available ? 200 : 409, headers: {
     ...headers, 'content-type': 'text/html; charset=utf-8',
     'content-security-policy': `default-src 'none'; script-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; ${frame.policy}`,
   } })
@@ -56,7 +57,7 @@ async function page(theme: FrameTheme, method: string, enroll: boolean, returnTo
 // Recheck admission in the write transaction after the browser and crypto work.
 function ceremonyAuthority(access: Access, session: Session) {
   return {
-    sql: `${LIVE_SESSION} AND EXISTS (SELECT 1 ${ACTIVE_MEMBER} AND m.id=?)
+    sql: `${LIVE_SESSION} AND EXISTS (SELECT 1 ${PRIVILEGED_MEMBER} AND m.id=?)
       AND EXISTS (SELECT 1 FROM wl_passkey_policy WHERE singleton=1 AND enabled=1 AND revision=?)`,
     params: [session.id, session.operator.id, Date.now(), session.operator.id, session.operator.email.toLowerCase(), session.operator.id, access.member, access.revision],
   }
@@ -126,6 +127,7 @@ async function verify(env: Bindings, request: Request, session: Session, access:
     await commit(env, [
       guard(env, 'passkey_state_changed', authority.sql, ...authority.params),
       guard(env, 'passkey_state_changed', 'NOT EXISTS (SELECT 1 FROM wl_passkeys WHERE member_id=? OR credential_id=?)', access.member, credential.id),
+      stmt(env, 'INSERT OR IGNORE INTO wl_agent_people (operator_id,member_id) VALUES (?,?)', session.operator.id, access.member),
       stmt(env, 'INSERT INTO wl_passkeys (member_id,operator_id,credential_id,public_key,counter,created_at) VALUES (?,?,?,?,?,?)',
         access.member, session.operator.id, credential.id, Buffer.from(credential.publicKey).toString('base64url'), credential.counter, Date.now()),
     ], { actor: access.member, action: 'passkeys.enroll', subject: access.member })
@@ -173,7 +175,9 @@ export async function passkeyResponse(env: Bindings, request: Request, sessionFo
     if (!session) return screen ? redirect(`/signin?${new URLSearchParams({ returnTo })}`) : json({ error: 'authentication_required' }, 401)
     const access = await passkeyAccess(env, request, session)
     if (!access || access.verified) return screen ? redirect(returnTo) : json({ error: 'passkey_not_required' }, 409)
-    if (screen) return await page(theme, request.method, !await credentialFor(env, access, session), returnTo)
+    const available = supportsPasskeys(env.AUTH_ORIGIN)
+    if (screen) return await page(theme, request.method, !await credentialFor(env, access, session), returnTo, available)
+    insist(available, 'passkey_origin_required', 409)
     const rpID = new URL(env.AUTH_ORIGIN).hostname
     return url.pathname.endsWith('/options') ? await options(env, session, access, rpID) : await verify(env, request, session, access, rpID)
   } catch (error) {

@@ -54,6 +54,7 @@ export function willowPortability() {
   async import(context) {
    const result = await transfer.import(context);
    context.store.report('Owner reauthorization required for notices, OIDC, model connections, policy answers, workflow assistance, Okta account work and Business imports. Review provider handling and consent in Connections, relink identity and enable Business imports in Import settings when ready. Privileged workflow steps need fresh signoffs. Unsigned signature requests and cohort enrollment remain stopped; reissue requires fresh review and consent.');
+   context.store.report('Passkey enrollments and verification sessions are excluded. If the restored sign-in policy requires passkeys, members must enroll again at the installation’s HTTPS domain or named localhost address.');
    return { ...result, ownerReauthorizationRequired: [...ownerReauthorizationRequired] };
   },
  };

@@ -19,6 +19,7 @@
           "public/willow.css",
           "public/willow-tooltips.css",
           "public/willow-webhook-verifier.mjs",
+          "public/willow-passkeys.js",
           "migrations/core/0006_willow.sql",
           "tests/willow",
           "migrations/core/0008_connections.sql",
@@ -117,7 +118,8 @@
           "migrations/core/0105_agent_people.sql",
           "agent-surface.json",
           "migrations/core/0106_agent_custody.sql",
-          "migrations/core/0107_agent_owner_binding.sql"
+          "migrations/core/0107_agent_owner_binding.sql",
+          "migrations/core/0109_privileged_passkeys.sql"
         ]
       }
     },

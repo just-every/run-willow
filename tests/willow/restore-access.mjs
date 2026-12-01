@@ -117,7 +117,7 @@ async function archiveCustomFields(api, owner, person) {
 
 try {
   await clone(source); const sourcePort = await setup(source)
-  server = await harness({persistTo:join(source,'.wrangler/state'),port:sourcePort,bindings:modelBindings,provider:provider('source')})
+  server = await harness({persistTo:join(source,'.wrangler/state'),port:sourcePort,hostname:'localhost',bindings:modelBindings,provider:provider('source')})
   origin=server.origin
   const owner = await server.signIn('owner@example.com')
   await confirm(origin, owner)
@@ -196,6 +196,7 @@ try {
   const token = await server.outstanding('employee@example.com')
   assert.equal((await request(origin, `/auth/confirm?token=${encodeURIComponent(token)}`)).status, 200, 'source token is outstanding and valid')
   const before = await api(`people/${s.employee.person}`, owner)
+  await api('passkeys.configure', owner, { required: 'yes' })
   await server.close(); server = null
   await command(source, ['export', '--output', 'exports/access.rer'])
   const data = await readFile(join(source, 'exports/access.rer')), records = []
@@ -208,7 +209,11 @@ try {
   for (const table of ['wl_api_credentials', 'wl_api_credential_limits','wl_oauth_tokens','wl_oauth_codes','wl_oauth_refresh','wl_webhooks','wl_webhook_deliveries']) assert.ok(!header.tables.some(item => item.name === table), `${table} is excluded from the archive inventory`)
   for(const table of ['wl_sign_templates','wl_sign_template_approvals']) assert.ok(header.tables.some(t=>t.name===table),'Native signature definitions and approval history enter the owner archive')
   assert.ok(!header.tables.some(t => /^oa_/.test(t.name)), 'auth credentials, sessions and tokens excluded')
+  for (const table of ['wl_passkeys','wl_passkey_challenges','wl_passkey_sessions']) {
+    assert.ok(!header.tables.some(item => item.name === table), `${table} is excluded from the archive inventory`)
+  }
   const items = records.filter(r => r.kind === 'part').flatMap(r => r.items)
+  assert.equal(items.find(item => item.table === 'wl_passkey_policy').row.enabled, 1, 'SECURITY-002: owner policy travels with the records')
   assert.ok(!items.some(item => ['wl_api_credentials', 'wl_api_credential_limits','wl_oauth_tokens','wl_oauth_codes','wl_oauth_refresh','wl_webhooks','wl_webhook_deliveries'].includes(item.table)), 'Credential custody and limits have no archived rows')
   for (const table of ['wl_eeo_answers', 'wl_eeo_recorded', 'wl_contractor_status']) assert.ok(items.some(item => item.table === table), `EEO-001: ${table} is in the owner archive`)
   // ROLE-001: portable authority is the exact union of direct and assigned grants.
@@ -225,8 +230,9 @@ try {
   assert.equal(importSettings.length, 1, 'DATA-001: owner enabled Business imports through the public setting')
   assert.equal(importSettings[0].row.enabled, 0, 'DATA-001: export pauses Business import authority')
   assert.ok(items.some(item => item.table === 'ik_door_revoked_keys' && item.row.kid === 'restore-revoked-key'), 'DATA-001: permanent key revocation is portable')
-  server = await harness({persistTo:join(source,'.wrangler/state'),port:sourcePort,bindings:modelBindings,provider:provider('source')})
+  server = await harness({persistTo:join(source,'.wrangler/state'),port:sourcePort,hostname:'localhost',bindings:modelBindings,provider:provider('source')})
   const sourceOwner = await server.signIn('owner@example.com')
+  assert.equal((await api('setting-areas/sign-in', sourceOwner)).privilegedPasskeysRequired, true)
   const sourceConnections = await api('connections', sourceOwner)
   assert.equal((await api('ai-controls',sourceOwner)).settings.enabled,1,'Export leaves source assistant consent enabled')
   assert.equal((await api(`ai-workflows/${workflow.id}`,sourceOwner)).approvals[0].approvals.length,1,'Export leaves source signoffs unchanged')
@@ -279,6 +285,13 @@ try {
   const newOwner = await destination.signIn('owner@example.com')
   await confirm(restored, newOwner)
   const after = apiAt(restored)
+  assert.equal((await after('setting-areas/sign-in', newOwner)).privilegedPasskeysRequired, true)
+  const restoredHr = await destination.signIn('hr@example.com')
+  assert.equal((await after('me', restoredHr, undefined, 403)).error, 'passkey_required')
+  const passkeyPage = await destination.raw('/auth/passkey', { cookie: restoredHr })
+  assert.equal(passkeyPage.status, 409)
+  assert.match(await passkeyPage.text(), /Ask your Willow owner for the installation’s HTTPS or named localhost address/)
+  await after('passkeys.configure', newOwner, { required: 'no' })
   await signingRestoreProof(destination,newOwner,htmlEmployee,signingState)
   assert.deepEqual(await after('signature-templates',newOwner),signatureDefinitions,'Native template versions, exact digests, placements and historical approvals survive the actual CLI restore')
   await after('signature-templates',owner,undefined,401)

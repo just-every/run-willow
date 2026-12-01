@@ -5,16 +5,16 @@ import { all } from '../core'
 import { WEEKDAYS } from '../employer'
 import { requireSetting,type SettingsKey } from '../levels/settings'
 import { connectionSettings } from '../connections'
-import { passkeyPolicy, supportsPasskeys } from '../passkeys/access'
+import { PASSKEY_RESET_REASONS, passkeyEnrollments, passkeyPolicy, supportsPasskeys } from '../passkeys/access'
 import { adoption,stateRules } from '../retention/settings'
-import { h,page,table,form,field,select,type Html } from './html'
+import { h,page,table,form,field,hidden,select,type Html } from './html'
 export async function settingAreaData(env:Bindings,actor:Actor,key:SettingsKey) {
  requireSetting(actor,key)
  if(key==='locations')return {locations:await all(env,'SELECT id,name,timezone,work_state FROM wl_locations ORDER BY name'),departments:await all(env,'SELECT id,name FROM wl_departments ORDER BY name')}
  if(key==='schedules')return {schedules:await all(env,'SELECT id,name,mon+tue+wed+thu+fri+sat+sun AS weekly_minutes FROM wl_schedules ORDER BY name')}
  if(key==='document-categories')return {categories:await all(env,'SELECT id,name,subject_reads,manager_reads,acknowledgement FROM wl_doc_categories ORDER BY name')}
  if(key==='payroll-connections')return {layout:await all(env,'SELECT format,revision FROM wl_payroll_layout WHERE singleton=1')}
- if(key==='sign-in')return {emailLinks:true,optionalProviderEnabled:!!(await connectionSettings(env)).oidc,privilegedPasskeysRequired:await passkeyPolicy(env)}
+ if(key==='sign-in')return {emailLinks:true,optionalProviderEnabled:!!(await connectionSettings(env)).oidc,privilegedPasskeysRequired:await passkeyPolicy(env),...(actor.owner?{passkeyEnrollments:await passkeyEnrollments(env,actor)}:{})}
  if(key==='retention') {const adopted=await adoption(env);return {adoption:adopted?{table_version:adopted.table_version}:null,states:(await stateRules(env)).map(({state,decision,class:recordClass,years})=>({state,decision,class:recordClass,years}))}}
  return {}
 }
@@ -30,7 +30,11 @@ export async function settingAreaPage(env:Bindings,actor:Actor,key:SettingsKey,u
   body=h`<section class="card">${table(['Method','State'],[['Email links','Available'],['Optional sign-in provider',data.optionalProviderEnabled?'Enabled':'Disabled'],['Passkeys for HR and payroll',data.privilegedPasskeysRequired?'Required':'Off']])}</section>
   ${actor.owner?h`<section class="card"><h2>Passkeys for HR and payroll</h2><p>When required, members with people management, pay read, or payroll handoff access must verify a passkey before opening Willow. Members set up a passkey the first time they sign in under this policy.</p>
   ${supportsPasskeys(env.AUTH_ORIGIN)?'':h`<p>Use an HTTPS domain or a named localhost address to enable passkeys.</p>`}
-  ${form('passkeys.configure',path,select('Require passkeys for HR and payroll','required',[{value:'no',label:'Off'},{value:'yes',label:'Required'}],data.privilegedPasskeysRequired?'yes':'no'),'Save sign-in policy')}</section>`:''}`
+  ${form('passkeys.configure',path,select('Require passkeys for HR and payroll','required',[{value:'no',label:'Off'},{value:'yes',label:'Required'}],data.privilegedPasskeysRequired?'yes':'no'),'Save sign-in policy')}</section>`:''}
+  ${data.passkeyEnrollments?.length?h`<section class="card"><h2>Reset a member’s passkey</h2><p>Reset signs the member out everywhere. They can enroll a new passkey after opening a fresh sign-in link.</p>
+    ${data.passkeyEnrollments.map(({member,name,email,enrolledAt}: Awaited<ReturnType<typeof passkeyEnrollments>>[number])=>h`<details><summary>${name} (${email})</summary>
+    ${form('passkeys.reset',path,[hidden('member',member),hidden('enrolledAt',enrolledAt),select('Reset reason','reason',PASSKEY_RESET_REASONS,'',{blank:'Choose a reason'})],'Reset passkey')}</details>`)}
+  </section>`:''}`
  }
  else {title='Retention settings';body=h`<section class="card"><h2>Recorded retention policy</h2><p>${data.adoption?`Adopted table: ${data.adoption.table_version}`:'No retention table has been adopted.'}</p>${table(['State','Decision','Record class','Years'],(data.states??[]).map((row:any)=>[row.state,row.decision,row.class,row.years??'Table default']))}<p>The owner adopts policy and decides holds and erasures. Employee records, retained material and those decisions need their separate authority.</p></section>`}
  return page(title,actor,h`<header class="page-head"><h1>${title}</h1><p>These settings do not grant access to the records they govern.</p></header>${body}`,{current:path,url})

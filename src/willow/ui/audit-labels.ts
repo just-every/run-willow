@@ -1,6 +1,8 @@
 // Audit codes remain unchanged in storage and the API. These are descriptions
 // of completed events, rather than code identifiers with punctuation removed.
 const ACTIONS: Record<string, string> = {
+  'passkeys.configure': 'Changed the passkey policy', 'passkeys.enroll': 'Enrolled a passkey',
+  'passkeys.verify': 'Verified a passkey', 'passkeys.reset': 'Reset a member’s passkey',
   'person.private.read': 'Read private person details', 'person.update': 'Updated a person’s details',
   'person.field': 'Updated a personal field', 'job.field': 'Updated a job field',
   'joiner.start': 'Started employment', 'joiner.rehire': 'Rehired a person',
