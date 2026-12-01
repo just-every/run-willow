@@ -70,6 +70,8 @@ import { tableReportCsv } from './record-tables/report'
 import { h, page } from './ui/html'
 import { describeError, formErrorCode } from './ui/errors'
 import { casePage, homePage, tasksPage } from './ui/home'
+import { DEFAULT_LOCALE } from './locales'
+import { displayText } from './ui/spanish'
 import { leavePage, requestPage } from './ui/leave'
 import { importPage, previewPage } from './ui/movein'
 import { importErrorPage } from './ui/movein-error'
@@ -137,8 +139,12 @@ export async function willowResponse(request: Request, original: Bindings): Prom
       return request.headers.has('authorization')?credentialResponse(request,response):response
     }
     if (url.pathname.startsWith('/app/import')) return importErrorPage(actor,{code,status,detail})
-    if (status === 404) return page('Not found', actor, h`<h1>Not found</h1><p>There is nothing here you can open.</p><p><a href="/app">Back to Willow</a></p>`, { status: 404 })
-    return page('Something went wrong', actor, h`<h1>That did not work</h1><p>${describeError(code)}</p><p><a href="/app">Back to Willow</a></p>`, { status })
+    const leaveDoor = match(PAGE_DOORS, url.pathname)
+    const locale = (leaveDoor?.name === 'leave' || leaveDoor?.name === 'request') ? actor?.locale ?? DEFAULT_LOCALE : DEFAULT_LOCALE
+    const text = (label: string) => displayText(locale, label)
+    const back = h`<p><a href="/app">${text('Back to Willow')}</a></p>`
+    if (status === 404) return page(text('Not found'), actor, h`<h1>${text('Not found')}</h1><p>${text('There is nothing here you can open.')}</p>${back}`, { status, locale })
+    return page(text('Something went wrong'), actor, h`<h1>${text('That did not work')}</h1><p>${describeError(code, null, locale)}</p>${back}`, { status, locale })
   }
 }
 

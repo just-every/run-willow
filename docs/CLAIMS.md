@@ -33,7 +33,7 @@ Generated from CONTRACT.md. Acceptance and delivery scope remain in that source.
 | SELF-001 | Employee and manager self-service portal | done |
 | SELF-002 | Company home: announcements, celebrations and shared files | done |
 | MOBILE-001 | Mobile work and accessible companion apps | partial |
-| LOCALE-001 | Employee-facing languages, starting with Spanish | missing |
+| LOCALE-001 | Employee-facing languages, starting with Spanish | partial |
 | ROLE-001 | Named access levels with field-level rights | done |
 | ROLE-002 | Group-scoped levels and bulk assignment | done |
 | ROLE-003 | Default self-service access and delegated access administration | partial |

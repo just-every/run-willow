@@ -56,7 +56,7 @@ import { decideChange, editChange, requestChange } from './change-requests/reque
 // Every state change in Willow, by name. The same handler serves the HTML form
 // door (/app/do/NAME) and the JSON door (/api/willow/NAME) used by agents.
 import type { Bindings } from '../auth.server'
-import type { Actor } from './actor'
+import { saveLocale, type Actor } from './actor'
 import { acknowledge, addDocument } from './documents'
 import { configureEmployer, createCategory, createDepartment, createDivision, createLegalEntity, createLocation, createSchedule, setDepartmentDivision, setPeriodEntity } from './employer'
 import type { Input } from './input'
@@ -194,6 +194,7 @@ export const actions: Record<string, Handler> = {
   'account.approve': (env, actor, input) => approveOpening(env, actor, input),
   'leave.accrue': (env, actor, input) => accrue(env, actor, input),
   'leave.adjust': (env, actor, input) => adjust(env, actor, input),
+  'member.locale': saveLocale,
   'leave.request': (env, actor, input) => requestLeave(env, actor, input),
   'leave.decide': (env, actor, input) => decideLeave(env, actor, input),
   'leave.withdraw': (env, actor, input) => withdrawLeave(env, actor, input),

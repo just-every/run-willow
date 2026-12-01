@@ -16,6 +16,8 @@ import { initializeProvisionedDoor } from './movein/authority'
 // Managing someone grants no permission: a manager's view is defined in access.ts.
 import { operatorAuth, type Bindings } from '../auth.server'
 import { WillowError, all, insist, newId, now, one, stmt } from './core'
+import type { Input } from './input'
+import { isLocale, type Locale } from './locales'
 import { today } from './dates'
 import { CURRENT_TERMS } from './employment'
 
@@ -49,6 +51,7 @@ export const PRESETS: Record<string, Permission[]> = {
 export interface Actor {
   id: string
   sessionId: string
+  locale: Locale
   email: string
   name: string
   owner: boolean
@@ -91,7 +94,7 @@ export async function currentActor(env: Bindings, request: Request): Promise<Act
 
 /** Builds the actor for a member: used for the signed-in member and for visibility previews. */
 export async function actorFor(env: Bindings, member: { id: string; email: string; name: string; owner: boolean; personId: string | null; sessionId: string }): Promise<Actor> {
-  const admission = await one(env, `SELECT m.status, o.status AS sign_in FROM wl_members m
+  const admission = await one<{ status: string; sign_in: string | null; locale: Locale }>(env, `SELECT m.status, m.locale, o.status AS sign_in FROM wl_members m
     LEFT JOIN wl_agent_people b ON b.member_id=m.id
     LEFT JOIN oa_operators o ON o.id=b.operator_id OR (b.operator_id IS NULL AND lower(o.email)=m.email) WHERE m.id = ?`, member.id)
   insist(admission?.status === 'active' && admission.sign_in === 'active', 'access_ended', 403)
@@ -101,7 +104,23 @@ export async function actorFor(env: Bindings, member: { id: string; email: strin
   const date = today(await employerZone(env))
   const reports = new Set(member.personId ? (await all<{ person_id: string }>(env, `${CURRENT_TERMS} AND t.manager_person_id = ?`, date, member.personId)).map(row => row.person_id) : [])
   const [performanceFields, jobFields, leaveFields, compensationFields, decisions, settings] = await Promise.all([performanceGrants(env,member.id,member.personId,date), jobGrants(env,member.id,member.personId,date), leaveGrants(env,member.id,member.personId,date), compensationGrants(env,member.id,member.personId,date), approvalGrants(env,member.id,member.personId,date), settingsGrants(env,member.id)])
-  return { ...member, permissions, reports, today: date, performanceFields, jobFields, leaveFields, compensationFields, approvalGrants: decisions, settingsGrants: settings, reportGrants: await reportGrants(env,member.id,member.personId,date), documentCategories: await documentGrants(env,member.id,member.personId,date), otherPersonal: await otherPersonalGrants(env, member.id, member.personId, date), followOwnChanges: await followsOwnChanges(env,member), scoped: member.owner ? [] : await scopedGrants(env, member.id, member.personId, date) }
+  return { ...member, locale: admission.locale, permissions, reports, today: date, performanceFields, jobFields, leaveFields, compensationFields, approvalGrants: decisions, settingsGrants: settings, reportGrants: await reportGrants(env,member.id,member.personId,date), documentCategories: await documentGrants(env,member.id,member.personId,date), otherPersonal: await otherPersonalGrants(env, member.id, member.personId, date), followOwnChanges: await followsOwnChanges(env,member), scoped: member.owner ? [] : await scopedGrants(env, member.id, member.personId, date) }
+}
+
+/** A display preference belongs to the signed-in member of this installation. */
+export async function saveLocale(env: Bindings, actor: Actor, input: Input) {
+  input.only(['locale', 'returnTo'])
+  const locale = input.text('locale', { max: 10 })
+  insist(isLocale(locale), 'invalid_locale')
+  const result = await stmt(env, `UPDATE wl_members AS m SET locale=? WHERE m.id=? AND m.status='active'
+    AND EXISTS (
+      SELECT 1 FROM oa_sessions s JOIN oa_operators o ON o.id=s.operator_id
+      LEFT JOIN wl_agent_people b ON b.member_id=m.id
+      WHERE s.id=? AND (b.operator_id=o.id OR (b.operator_id IS NULL AND lower(o.email)=m.email))
+        AND o.status='active' AND s.revoked_at IS NULL AND s.operator_version=o.version AND s.expires_at>?
+    )`, locale, actor.id, actor.sessionId, now()).run()
+  insist(result.meta.changes === 1, 'access_changed', 403)
+  return { locale }
 }
 
 export async function ensureMember(env: Bindings, email: string, name: string) {
