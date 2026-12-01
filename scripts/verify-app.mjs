@@ -13,7 +13,7 @@ if(!shard){
   run('pnpm',['run','test:phase2'])
   run('node',['tests/willow/ai-policy.mjs'])
 }
-if(!shard||shard==='core')for(const path of ['tests/willow/identity.mjs','tests/willow/rippling-import.mjs','tests/willow/hibob-import.mjs'])run('node',[path])
+if(!shard||shard==='core')for(const path of ['tests/willow/identity.mjs','tests/willow/rippling-import.mjs','tests/willow/hibob-import.mjs','tests/willow/onboarding-blockers.mjs'])run('node',[path])
 if(!shard||shard.startsWith('records-'))run('node',['tests/willow/regressions.mjs',...(shard?[shard]:[])])
 // CI's browser-journeys job already exercises the entire access suite with browsers.
 if(!shard)for(const path of ['tests/willow/levels.mjs','tests/willow/levels-sections.mjs'])run('node',[path])

@@ -23,6 +23,7 @@ export async function approveWorkPolicy(env: Bindings, actor: Actor, input: Inpu
  await commit(env,[stmt(env,`INSERT INTO wl_work_policy(singleton,offsets,quiet_start,quiet_end,default_days,revision,approved_by,approved_at) VALUES(1,?,?,?,?,?,?,?) ON CONFLICT(singleton) DO UPDATE SET offsets=excluded.offsets,quiet_start=excluded.quiet_start,quiet_end=excluded.quiet_end,default_days=excluded.default_days,revision=excluded.revision,approved_by=excluded.approved_by,approved_at=excluded.approved_at`,JSON.stringify(offsets),start,end,days,revision,actor.id,now()),workHistory(env,'policy',actor.id,'policy.approved',{offsets,quietStart:start,quietEnd:end,defaultDays:days})],{actor:actor.id,action:'work.policy.approve',subject:revision})
  for (const source of await workSources(env,days)) {
   if (['proposal','policy','opening','model','receipt','model-failure','notice-failure','identity-failure','identity-token-failure'].includes(source.kind)) await stmt(env,"UPDATE wl_work_schedule SET due_date=?,revision=? WHERE source=? AND updated_by='system'",source.due,newId(),source.key).run()
+  if (source.kind==='signature' || source.kind==='signature-escalation') await stmt(env,"UPDATE wl_work_schedule SET due_date=?,revision=? WHERE source=? AND updated_by='system' AND due_date<>?",source.due,newId(),source.key,source.due).run()
  }
  return {id:revision}
 }
@@ -68,7 +69,8 @@ export async function workList(env: Bindings, actor: Actor) {
   const covered = unavailable && schedule.due_date<date && substitute && workAuthority(source,substitute) && !await memberUnavailable(env,substitute,date)
   const effective = covered ? substitute : unavailable ? null : owner
   const person = source.personId ? await one(env,'SELECT legal_name,preferred_name FROM wl_people WHERE id=?',source.personId) : null
-  items.push({person: person ? displayName(person) : null,source:source.key,kind:source.kind,title:source.title,path:source.path,progress:source.progress,dueDate:schedule.due_date,nextAction:schedule.next_action,revision:schedule.revision,owner:schedule.owner,ownerName:owner?.name??(await one(env,'SELECT name FROM wl_members WHERE id=?',schedule.owner))?.name??'No member assigned',substitute:schedule.substitute,substituteName:substitute?.name??null,effectiveOwner:effective?.id??null,coverage:covered?'covered':unavailable?'blocked':'assigned',overdue:schedule.due_date<date,
+  items.push({person: person ? displayName(person) : null,source:source.key,kind:source.kind,title:source.title,path:source.path,progress:source.progress,dueDate:schedule.due_date,nextAction:schedule.next_action,revision:schedule.revision,owner:schedule.owner,ownerName:owner?.name??(await one(env,'SELECT name FROM wl_members WHERE id=?',schedule.owner))?.name??'No member assigned',substitute:schedule.substitute,substituteName:substitute?.name??null,effectiveOwner:effective?.id??null,coverage:covered?'covered':unavailable?'blocked':'assigned',overdue:source.ready!==false&&schedule.due_date<date,
+   ready:source.ready!==false,notificationAllowed:source.notificationAllowed!==false,workflowTask:source.workflowTask??null,
    orphaned:!!source.approval&&!state.members.some(source.responsible),
    candidates:state.members.filter(member=>workAuthority(source,member)).map(a=>({id:a.id,name:a.name})),
    history:await all(env,'SELECT at,kind,detail FROM wl_work_history WHERE source=? ORDER BY seq',source.key),
