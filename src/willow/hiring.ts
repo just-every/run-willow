@@ -71,6 +71,8 @@ const postingActions = {
  closed: { from: 'published', action: 'close' },
 } as const
 
+const configuredEmployer = 'EXISTS(SELECT 1 FROM wl_employer WHERE singleton=1)'
+
 export function changePosting(status: keyof typeof postingActions) {
  return async (env: Bindings, actor: Actor, input: Input) => {
   requirePermission(actor, 'people.manage')
@@ -79,6 +81,9 @@ export function changePosting(status: keyof typeof postingActions) {
   const { from, action } = postingActions[status]
   insist(job.revision === revision, 'stale', 409)
   insist(job.posting_status === from, 'invalid_posting_transition', 409)
+  if (status === 'published') {
+   insist(await one(env, 'SELECT 1 FROM wl_employer WHERE singleton=1'), 'employer_not_configured', 409)
+  }
   const statements = [guard(env, 'stale', `EXISTS(
     SELECT 1 FROM wl_hiring_openings WHERE id=? AND revision=? AND posting_status=?
   ) AND EXISTS(
@@ -108,7 +113,7 @@ export function changePosting(status: keyof typeof postingActions) {
 
 const publicPosting = `SELECT id,name,posting_description AS description,posting_location AS location,
  posting_pay_min AS payMin,posting_pay_max AS payMax,posting_pay_period AS payPeriod
- FROM wl_hiring_openings WHERE posting_status='published'`
+ FROM wl_hiring_openings WHERE posting_status='published' AND ${configuredEmployer}`
 
 export function careersOpenings(env: Bindings) {
  return all<PublicPosting>(env, `${publicPosting} ORDER BY name,id`)
@@ -158,7 +163,7 @@ function newCandidate(env: Bindings, row: Pick<Opening, 'id' | 'stages'>, name: 
 }
 
 export async function applyForOpening(env: Bindings, openingId: string, input: Input) {
- const published = "SELECT id,stages FROM wl_hiring_openings WHERE id=? AND posting_status='published'"
+ const published = `SELECT id,stages FROM wl_hiring_openings WHERE id=? AND posting_status='published' AND ${configuredEmployer}`
  const row = await one<Pick<Opening, 'id' | 'stages'>>(env, published, openingId)
  insist(row, 'opening_unavailable', 404)
  input.only(['name', 'contactEmail', 'submission'])
@@ -175,7 +180,7 @@ export async function applyForOpening(env: Bindings, openingId: string, input: I
   if (!(error instanceof WillowError) || error.code !== 'stale') throw error
   const prior = await one<{ name: string | null; contact_email: string | null }>(env, `SELECT a.name,a.contact_email
    FROM wl_hiring_openings o LEFT JOIN wl_hiring_applications a ON a.opening_id=o.id AND a.careers_request_hash=?
-   WHERE o.id=? AND o.posting_status='published'`, hash, row.id)
+   WHERE o.id=? AND o.posting_status='published' AND ${configuredEmployer}`, hash, row.id)
   insist(prior, 'opening_unavailable', 404)
   insist(prior.name === name && prior.contact_email === email, 'submission_conflict', 409)
  }

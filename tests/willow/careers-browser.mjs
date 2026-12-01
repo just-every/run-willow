@@ -18,7 +18,14 @@ try {
   assert.equal((await h.raw('/auth/bootstrap', { body: { token: h.vars.SETUP_TOKEN, displayName: 'Owner' } })).status, 303)
   const owner = await h.signIn(h.vars.OWNER_EMAIL)
   await h.raw('/setup', { cookie: owner, form: new URLSearchParams({ confirm: 'yes' }) })
+  const incomplete = await h.api('hiring.opening', owner, { name: 'Pre-setup opening', stages: ['New', 'Interview'] })
+  const approvedBeforeSetup = await h.api('hiring.posting.approve', owner, { opening: incomplete.id, revision: incomplete.revision,
+    location: 'Oakland, CA', description: 'Review incoming orders.', payMin: 24, payMax: 27, payPeriod: 'hour' })
+  const refusedPublish = await h.api('hiring.posting.publish', owner, { opening: incomplete.id, revision: approvedBeforeSetup.revision }, 409)
+  assert.equal(refusedPublish.error, 'employer_not_configured')
   const { staff } = await fixture(h, owner)
+  const employer = 'Harbor and Field Cooperative for Regional Design, Manufacturing and Distribution'
+  await h.api('employer.configure', owner, { name: employer, timezone: 'UTC', country: 'US', currency: 'USD' })
   const { hr, managera } = staff
   const api = (path, body, status) => h.api(path, hr.cookie, body, status)
   const opening = { name: 'Support engineer', stages: ['New', 'Interview'], members: [managera.member] }
@@ -59,7 +66,7 @@ try {
   await save('Approve posting')
 
   await visitor.goto(h.origin + '/careers')
-  await expect(visitor.getByRole('link', { name: 'Recovery example' })).toBeVisible()
+  await expect(visitor.getByRole('link', { name: employer })).toBeVisible()
   await expect(visitor.getByRole('link', { name: opening.name })).toHaveCount(0)
   assert.equal((await visitor.goto(h.origin + jobPath)).status(), 404)
   assert.equal((await visitor.goto(h.origin + `/careers/${draft.id}`)).status(), 404)
@@ -75,6 +82,10 @@ try {
   await visitor.getByRole('link', { name: opening.name }).click()
   await expect(visitor.getByRole('heading', { name: opening.name })).toBeVisible()
   await expect(visitor.getByText(approval.description)).toBeVisible()
+  assert.equal((await apply(jobPath, { name: 'a'.repeat(9000) })).status, 413)
+  const duplicateField = form()
+  duplicateField.append('contactEmail', 'different@example.test')
+  assert.equal((await h.raw(jobPath, { form: duplicateField })).status, 400)
   for (const width of [1440, 390]) {
     await visitor.setViewportSize({ width, height: 900 })
     await visitor.evaluate(() => document.fonts.ready)
@@ -134,6 +145,17 @@ try {
   assert.equal((await api(`hiring/openings/${job.id}`)).candidates.length, 2, 'A new submission using the same unverified contact email stays separate')
   const crossOrigin = await fetch(h.origin + jobPath, { method: 'POST', headers: { origin: 'https://other.example.test' }, body: form() })
   assert.equal(crossOrigin.status, 403)
+
+  let limited
+  for (let attempt = 0; attempt < 62; attempt++) {
+    limited = await h.raw(jobPath, { form: form({ submission }), ip: '198.51.100.20' })
+    if (limited.status === 429) break
+    assert.equal(limited.status, 303)
+  }
+  assert.equal(limited.status, 429)
+  assert.ok(Number(limited.headers.get('retry-after')) > 0)
+  assert.equal((await h.raw(jobPath, { form: form({ submission }), ip: '198.51.100.21' })).status, 303)
+  assert.equal((await api(`hiring/openings/${job.id}`)).candidates.length, 2)
 
   await save('Close opening')
   assert.equal((await apply(jobPath)).status, 404)

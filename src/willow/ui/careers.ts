@@ -25,8 +25,10 @@ export async function careersPage(env: Bindings) {
  { publicBrand: brand(company?.name) })
 }
 
-type RefusedApplication = { code: string; status: number; fields?: Map<string, string[]> }
+type RefusedApplication = { code: string; status: number; fields?: Record<string, string> }
 const applicationErrors: Record<string, string> = {
+ invalid_input: 'Review your information and submit the application again.',
+ input_too_large: 'Enter your name and email address only.',
  missing_name: 'Enter your full name.',
  too_long_name: 'Enter a name of 200 characters or fewer.',
  missing_contactEmail: 'Enter your email address.',
@@ -41,10 +43,10 @@ export async function careersOpeningPage(env: Bindings, id: string, refused?: Re
  const publicBrand = brand(company?.name)
  if (!company || !job) return page('Opening unavailable', null,
   h`${back}<h1>Opening unavailable</h1><p>This position is no longer accepting applications.</p>`, { status: 404, publicBrand })
- const name = refused?.fields?.get('name')?.[0]?.slice(0, 200)
- const email = refused?.fields?.get('contactEmail')?.[0]?.slice(0, 254)
+ const name = refused?.fields?.name?.slice(0, 200)
+ const email = refused?.fields?.contactEmail?.slice(0, 254)
  const keepSubmission = refused && !['submission_conflict', 'invalid_submission'].includes(refused.code)
- const submission = (keepSubmission && refused.fields?.get('submission')?.[0]?.slice(0, 36)) || newId()
+ const submission = (keepSubmission && refused.fields?.submission?.slice(0, 36)) || newId()
  return page(job.name, null, h`${back}<h1>${job.name}</h1>
  <p>${job.location} · ${postingPay(job.payMin, job.payMax, job.payPeriod)}</p>
  <section class="card"><h2>About the role</h2>${job.description.split(/\n\s*\n/).map(paragraph => h`<p>${paragraph}</p>`)}</section>
