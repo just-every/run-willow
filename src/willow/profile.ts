@@ -68,7 +68,9 @@ function termsSummary(terms: Row | undefined, look: Lookups) {
 async function employmentView(env: Bindings, periods: Row[], current: Row | undefined, look: Lookups, visible: Set<Facet>, date: string) {
   const entities = new Map((periods.length ? await all(env, `SELECT e.period_id, l.id, l.name FROM wl_period_entities e JOIN wl_legal_entities l ON l.id = e.entity_id WHERE e.period_id IN (${periods.map(() => '?').join(', ')})`, ...periods.map(period => period.id)) : []).map(row => [row.period_id, { id: row.id, name: row.name }]))
   const terms = periods.length ? await all(env, `SELECT * FROM wl_terms WHERE period_id IN (${periods.map(() => '?').join(', ')}) ORDER BY effective_from DESC, recorded_at DESC`, ...periods.map(period => period.id)) : []
-  const pay = visible.has('pay') && terms.length ? new Map((await all(env, `SELECT * FROM wl_term_pay WHERE term_id IN (${terms.map(() => '?').join(', ')})`, ...terms.map(row => row.id))).map(row => [row.term_id, row])) : null
+  const pay = visible.has('pay') && terms.length ? new Map((await all(env,
+    'SELECT * FROM wl_term_pay WHERE term_id IN (SELECT value FROM json_each(?))', JSON.stringify(terms.map(row => row.id))
+  )).map(row => [row.term_id, row])) : null
   const employment = periods.map(period => ({
     id: period.id, revision: period.revision, startDate: period.start_date, endDate: period.end_date, employmentType: period.employment_type, status: statusOf(period, date), legalEntity: entities.get(period.id) ?? null,
     ...(visible.has('payroll') ? { payrollId: period.payroll_id } : {}),

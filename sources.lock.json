@@ -5698,7 +5698,7 @@
       "executable": false
     },
     "src/willow/profile.ts": {
-      "sha256": "00f05de90a4294c58d2d0169c4a735f50b600723accc0750e3c43da714eee55f",
+      "sha256": "4dd0a4136596a052272a3d6ae060072a3ef2db927bb6679c0a30a8b118917a67",
       "executable": false
     },
     "src/willow/progress-followup.ts": {
@@ -6538,7 +6538,7 @@
       "executable": false
     },
     "tests/willow/import-history.mjs": {
-      "sha256": "07f7dc3becb6245344ffbea63a8fe87a8dda697ae0e94ba5c18452a9550bbca9",
+      "sha256": "fcc0828a6cbece042edcd3c40ee9ecca1a10be90c1a69bc1dc5ca4e4faa15e68",
       "executable": false
     },
     "tests/willow/import-transport.mjs": {

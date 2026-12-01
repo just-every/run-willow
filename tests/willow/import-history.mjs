@@ -47,6 +47,10 @@ export async function proveBamboohrHistory() {
     const cyclic = { ...inputs, jobHistory: file('job-history.csv',
       jobHistoryCsv + 'E801,2024-03-01,Engineering Manager,Platform,Perth,Sable Mora,Operations\r\n') }
     assert.equal((await operator.plan(cyclic, { status: 409 })).error, 'manager_cycle')
+    const monthlyRates = Array.from({ length: 105 }, (_, index) => {
+      const date = new Date(Date.UTC(2025, index, 1)).toISOString().slice(0, 10)
+      return `${2000 + index},802,E802,${date},44.00,Hourly,Hour,AUD,Monthly rate\r\n`
+    }).join('')
     const exportColumns = {
       ...inputs,
       employees: file('employees.csv', historyEmployeesCsv.replace(/^(id|801|802),/gm, '')),
@@ -54,7 +58,7 @@ export async function proveBamboohrHistory() {
         'id,employeeId,employeeNumber,startDate,rate,type,paidPer,currency,Change Reason\r\n'
         + '1201,802,E802,2021-04-15,€42.37,Hourly,Hour,,Merit\r\n'
         + '1202,802,E802,2022-04-15,USD 45.00 EUR,Hourly,Hour,,Correction\r\n'
-        + '1203,802,E802,2023-04-15,43.00,Hourly,Hour,AUD,Merit,Unexpected value\r\n'),
+        + '1203,802,E802,2023-04-15,43.00,Hourly,Hour,AUD,Merit,Unexpected value\r\n' + monthlyRates),
     }
     const exported = await operator.plan(exportColumns)
     assert.equal(exported.history.find(row => row.kind === 'Compensation').pay.currency, 'EUR')
@@ -64,7 +68,9 @@ export async function proveBamboohrHistory() {
     assert.ok(!Object.hasOwn(exported, 'carry'), 'review returns proposed changes without echoing original bytes')
     await operator.apply(exported)
     const byNumber = (await people()).find(person => person.name === 'Sable Mora').id
-    assert.deepEqual((await profile(byNumber, '2021-04-15')).employment[0].terms.find(term => term.inForce).pay,
+    const longHistory = (await profile(byNumber, '2021-04-15')).employment[0].terms
+    assert.equal(longHistory.length, 109)
+    assert.deepEqual(longHistory.find(term => term.inForce).pay,
       { amountCents: 4237, basis: 'hourly', currency: 'EUR' })
     await operator.undo(exported)
     const preview = await formPreview()
