@@ -91,7 +91,7 @@ export async function workSources(env: Bindings, defaultDays: number): Promise<W
   if (step) add('change-request',r,'Approve employee change request',`/app/changes/${r.id}`,deadline(r.updated_at),a=>mayRead(a,r,steps),a=>!!decide.get(a.id),step.member,`Waiting on step ${r.step+1} of ${steps.length}`,true)
   else add('change-request',r,'Revise returned change request',`/app/changes/${r.id}`,deadline(r.updated_at),a=>a.id===r.requested_by,a=>a.id===r.requested_by,r.requested_by,'Sent back with comments')
  }
- for (const r of await approvedChangeDiscrepancies(env,today(zone))) {
+ for (const r of await approvedChangeDiscrepancies(env)) {
   const reconcile = (a: Actor) => canAbout(a,'people.manage',r.person_id)
   add('change-verification',r,'Reconcile approved employee change',`/app/changes/${r.id}`,r.effective_from,reconcile,reconcile,null,'Willow terms differ from the approved change')
  }
