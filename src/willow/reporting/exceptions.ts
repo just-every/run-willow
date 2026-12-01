@@ -5,12 +5,19 @@ import type { Actor } from '../actor'
 import { sees } from '../access'
 import { all } from '../core'
 import { today } from '../dates'
+import { answersFor, i9CompletionsOn } from '../lifecycle/tasks'
+import { i9Action } from '../preboarding/i9'
 export async function datedExceptions(env:Bindings,actor:Actor,asOf:string,zone:string) {
  const open=new Map<string,{exceptions:number;overdue:number;tasks:{id:string;caseId:string;dueDate:string}[];sources:{kind:string;path:string;dueDate:string}[]}>()
  const entry=(person:string)=>{let value=open.get(person);if(!value){value={exceptions:0,overdue:0,tasks:[],sources:[]};open.set(person,value)}return value}
  const before=(at:number|null)=>at!==null&&today(zone,at)<=asOf
- for(const r of await all(env,'SELECT t.*,c.person_id,c.opened_at,c.completed_at AS case_completed_at FROM wl_case_tasks t JOIN wl_cases c ON c.id=t.case_id')) {
-  if(!sees(actor,r.person_id,'lifecycle')||!before(r.opened_at)||(r.created_at&&!before(r.created_at))||before(r.superseded_at)||before(r.completed_at)||before(r.case_completed_at))continue
+ const tasks=await all(env,'SELECT t.*,c.person_id,c.opened_at,c.completed_at AS case_completed_at FROM wl_case_tasks t JOIN wl_cases c ON c.id=t.case_id')
+ const i9History=await i9CompletionsOn(env,tasks,asOf,zone)
+ for(const r of tasks) {
+  const i9=i9History.get(r.case_id), restricted=i9Action(r.action)
+  if(!(restricted ? answersFor(actor,r,r) : sees(actor,r.person_id,'lifecycle'))||!before(r.opened_at)||(r.created_at&&!before(r.created_at))||before(r.superseded_at))continue
+  const taskCompleted=i9&&restricted ? (r.action==='i9_section1' ? i9.section1 : i9.section2) : before(r.completed_at)
+  if(taskCompleted||(i9?.completed??before(r.case_completed_at)))continue
   const e=entry(r.person_id);e.tasks.push({id:r.id,caseId:r.case_id,dueDate:r.due_date});if(r.due_date<asOf)e.overdue++
  }
  for(const r of await all(env,`SELECT c.*,d.outcome,d.decided_at,x.recorded_at AS resolved_at FROM wl_self_changes c LEFT JOIN wl_self_decisions d ON d.change_id=c.id LEFT JOIN wl_self_reconciliation x ON x.change_id=c.id`)) {

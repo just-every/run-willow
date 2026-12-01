@@ -140,15 +140,21 @@ try {
     city: 'Oakland', state: 'CA', zip: '94601', birthDate: '1994-09-25',
     citizenship: 'citizen', signedName: 'Jamie Archive', attest: 'yes',
   }
-  await api('i9.section1', i9Employee, i9Section1)
-  await api('i9.section1', i9Employee, { ...i9Section1, version: 1, address: '11 Archive Lane', correctionReason: 'Corrected street number' })
-  await api('i9.section2', s.hr.cookie, {
-    case: i9Hire.case, version: 0, sectionOneVersion: 2, signedName: 'Recovery Representative', attest: 'yes',
+  const i9Section2 = {
+    case: i9Hire.case, version: 0, sectionOneVersion: 1, signedName: 'Recovery Representative', attest: 'yes',
     documentPath: 'a', a1Title: 'US passport', a1Issuer: 'US Department of State', a1Number: 'INVENTED-PASSPORT',
     a1Expires: day(900), representativeTitle: 'HR', employerName: 'Recovery example', employerAddress: '4 Archive Lane',
     employerCity: 'Oakland', employerState: 'CA', employerZip: '94601',
-  })
+  }
+  await api('i9.section1', i9Employee, i9Section1)
+  await api('i9.section2', s.hr.cookie, i9Section2)
   await api('i9.everify', s.hr.cookie, { case: i9Hire.case, version: 0, status: 'pending', reference: 'INVENTED-CASE' })
+  const i9Case = await api(`cases/${i9Hire.case}`, owner)
+  await api('task.complete', owner, { task: i9Case.tasks.find(task => task.action === null).id })
+  await api('case.complete', owner, { case: i9Hire.case })
+  await api('i9.section1', i9Employee, { ...i9Section1, version: 1, address: '11 Archive Lane', correctionReason: 'Corrected street number' })
+  await api('i9.section2', s.hr.cookie, { ...i9Section2, version: 1, sectionOneVersion: 2, correctionReason: 'Reviewed corrected Section 1' })
+  await api('case.complete', owner, { case: i9Hire.case })
   const i9Current = await api(i9Path, s.hr.cookie)
   const i9HistoryPath = i9Path + '?section=1&version=1'
   const i9History = await api(i9HistoryPath, s.hr.cookie)
@@ -244,7 +250,7 @@ try {
     .sort((a, b) => a.table.localeCompare(b.table) || (a.row.section ?? a.row.position ?? 0) - (b.row.section ?? b.row.position ?? 0) ||
       (a.row.version ?? 0) - (b.row.version ?? 0))
   const originalI9Rows = i9Rows(items)
-  assert.equal(originalI9Rows.length, 6, 'The archive includes both assignments, three signatures and the E-Verify event')
+  assert.equal(originalI9Rows.length, 7, 'The archive includes both assignments, four signatures and the E-Verify event')
   assert.ok(!items.some(item => ['wl_api_credentials', 'wl_api_credential_limits','wl_oauth_tokens','wl_oauth_codes','wl_oauth_refresh','wl_webhooks','wl_webhook_deliveries'].includes(item.table)), 'Credential custody and limits have no archived rows')
   for (const table of ['wl_eeo_answers', 'wl_eeo_recorded', 'wl_contractor_status']) assert.ok(items.some(item => item.table === table), `EEO-001: ${table} is in the owner archive`)
   // ROLE-001: portable authority is the exact union of direct and assigned grants.
@@ -274,7 +280,17 @@ try {
   await server.close(); server = null
   await clone(target)
   await mkdir(join(target, 'exports'), { recursive: true }); await copyFile(join(source, 'exports/access.rer'), join(target, 'exports/access.rer'))
-  const oldArchive = await enabledArchive(records)
+  // Place the original completion, reopening and repeat completion on distinct
+  // report dates. The signed records themselves remain the genuine export.
+  const i9Audit = [...items].filter(item => item.table === 'wl_audit' && item.row.subject === i9Hire.case).map(item => item.row)
+  const reclosed = i9Audit.filter(row => row.action === 'case.complete').at(-1).seq
+  const oldArchive = await enabledArchive(records, row => {
+    if (row.subject !== i9Hire.case) return row
+    if (row.seq === reclosed) return { ...row, at: Date.parse(day(2) + 'T12:00:00Z') }
+    if (row.action !== 'i9.sign') return row
+    const { section, version } = JSON.parse(row.detail)
+    return version === 2 ? { ...row, at: Date.parse(day(section) + 'T10:00:00Z') } : row
+  })
   await writeFile(join(target, 'exports/enabled.rer'), oldArchive, { mode: 0o600 })
   const legacyRecords = []
   for await (const record of readArchive(new ReadableStream({ start(c) { c.enqueue(oldArchive); c.close() } }))) legacyRecords.push(record)
@@ -349,6 +365,11 @@ try {
   const restoredI9Employee = await destination.signIn('i9-archive@example.com')
   assert.deepEqual((await after(i9Path, restoredI9Employee)).revisions, i9Current.revisions)
   assert.equal((await after(i9Path, restoredI9Employee)).eVerify, undefined)
+  for (const [offset, status, openTasks] of [[0, 'completed', 0], [1, 'open', 1], [2, 'completed', 0]]) {
+    const profile = await after(`people/${i9Hire.person}?asOf=${day(offset)}`, cookies.hr)
+    const i9CaseOnDate = profile.cases.find(item => item.id === i9Hire.case)
+    assert.deepEqual([i9CaseOnDate.status, i9CaseOnDate.openTasks], [status, openTasks], 'As-of case history preserves completion and reopening')
+  }
   for (const [who, expected] of [['employee', 'member'], ['payroll', 'member'], ['hr', 'admin'], ['invited', 'member']]) {
     const session = await (await request(restored, '/auth/session', cookies[who])).json()
     assert.equal(session.operator.role, expected)

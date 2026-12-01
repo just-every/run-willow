@@ -15,7 +15,7 @@ import { addDays, requireDate, today } from './dates'
 import { requireEmployer } from './employer'
 import type { Input } from './input'
 import { taskEndAccessStatements } from './lifecycle/access'
-import { ASSIGNEES, answersFor, taskAssignments } from './lifecycle/tasks'
+import { ASSIGNEES, answersFor, i9CompletionsOn, taskAssignments } from './lifecycle/tasks'
 import { managerChangeGuard } from './organization'
 import { editorTaskRules, parseTaskRules } from './workflow-rules'
 import { blockedBy, plannedTasks, workflowContext, type WorkflowContext } from './workflow-plan'
@@ -266,10 +266,18 @@ export async function caseDetail(env: Bindings, actor: Actor, id: string) {
 export async function casesFor(env: Bindings, personId: string, asOf?: { date: string; zone: string }) {
   const rows = await all(env, 'SELECT * FROM wl_cases WHERE person_id = ? ORDER BY opened_at DESC', personId)
   const tasks = await all(env, 'SELECT t.* FROM wl_case_tasks t JOIN wl_cases c ON c.id = t.case_id WHERE c.person_id = ?', personId)
-  return rows.filter(row => !asOf || today(asOf.zone, row.opened_at) <= asOf.date).map(row => {
-    const completed = row.completed_at && (!asOf || today(asOf.zone, row.completed_at) <= asOf.date)
+  const i9History = asOf && await i9CompletionsOn(env, tasks, asOf.date, asOf.zone)
+  const happened = (at: number | null) => !!at && (!asOf || today(asOf.zone, at) <= asOf.date)
+  return rows.filter(row => !asOf || happened(row.opened_at)).map(row => {
+    const i9 = i9History?.get(row.id)
+    const completed = i9?.completed ?? happened(row.completed_at)
     return { id: row.id, kind: row.kind, status: completed ? 'completed' : 'open', anchorDate: row.anchor_date,
-      openTasks: tasks.filter(task => task.case_id === row.id && (!asOf || !task.created_at || today(asOf.zone, task.created_at) <= asOf.date) && (!task.superseded_at || (asOf && today(asOf.zone, task.superseded_at) > asOf.date)) && (!task.completed_at || (asOf && today(asOf.zone, task.completed_at) > asOf.date))).length }
+      openTasks: tasks.filter(task => {
+        if (task.case_id !== row.id || asOf && task.created_at && !happened(task.created_at) || happened(task.superseded_at)) return false
+        if (i9 && task.action === 'i9_section1') return !i9.section1
+        if (i9 && task.action === 'i9_section2') return !i9.section2
+        return !happened(task.completed_at)
+      }).length }
   })
 }
 

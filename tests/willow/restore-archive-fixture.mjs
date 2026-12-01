@@ -1,8 +1,9 @@
 // DATA-001: a valid v2 legacy input with live connection authority, as exported
 // before Willow paused consent. This is test data, never an application rewrite.
-// All business records/bytes come from the real public export; only activation changes.
+// Business records and bytes come from the real public export. A caller may
+// provide a dated audit fixture for a journey that needs to span several days.
 import { canonicalJson, makePart, sha256 } from '@runeditrun/rer/modules/portability'
-export async function enabledArchive(records) {
+export async function enabledArchive(records, dateAudit = row => row) {
   const manifest = records[0]
   const parts = await Promise.all(records.filter(row => row.kind === 'part').map(part => makePart(part.index,
     part.items.map(item => {
@@ -10,6 +11,7 @@ export async function enabledArchive(records) {
       if (item.table === 'wl_connections') return { ...item, row: { ...item.row, notices: 1, oidc: 1, model: 'restore-proof-model' } }
       if (item.table === 'wl_ai_settings') return { ...item, row: { ...item.row, enabled: 1, policies: 1, workflows: 1, provider_retention: 'standard', consent_version: 'synthetic-willow-16804' } }
       if (item.table === 'ik_door_settings') return { ...item, row: { ...item.row, enabled: 1 } }
+      if (item.table === 'wl_audit') return { ...item, row: dateAudit(item.row) }
       return item
     }))))
   const rows = parts.flatMap(part => part.items).filter(item => item.kind === 'row')

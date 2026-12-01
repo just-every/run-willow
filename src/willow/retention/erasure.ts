@@ -72,11 +72,12 @@ const bindFor = (sql: string, subject: Subject) => {
   return [subject.personId, subject.memberId, subject.workEmail, subject.employeeNumber, subject.memberEmail].slice(0, max)
 }
 
-async function measure(env: Bindings, store: Pick<Store, 'from' | 'ms' | 'date' | 'blob'>, subject: Subject, zone: string) {
-  const sql = `SELECT COUNT(*) AS n, ${store.ms ? `MAX(${store.ms})` : 'NULL'} AS ms, ${store.date ? `MAX(${store.date})` : 'NULL'} AS dt, ${store.blob ? `COALESCE(SUM(${store.blob}), 0)` : '0'} AS bytes FROM ${store.from}`
-  const row = (await env.DB.prepare(sql).bind(...bindFor(sql, subject)).first<{ n: number; ms: number | null; dt: string | null; bytes: number }>())!
+async function measure(env: Bindings, store: Pick<Store, 'from' | 'ms' | 'date' | 'blob' | 'hire'>, subject: Subject, zone: string) {
+  const sql = `SELECT COUNT(*) AS n, ${store.ms ? `MAX(${store.ms})` : 'NULL'} AS ms, ${store.date ? `MAX(${store.date})` : 'NULL'} AS dt, ${store.hire ? `MAX(${store.hire})` : 'NULL'} AS hire,
+    ${store.blob ? `COALESCE(SUM(${store.blob}), 0)` : '0'} AS bytes FROM ${store.from}`
+  const row = (await env.DB.prepare(sql).bind(...bindFor(sql, subject)).first<{ n: number; ms: number | null; dt: string | null; hire: string | null; bytes: number }>())!
   const day = row.ms ? dayOf(zone, row.ms) : row.dt
-  return { rows: row.n, bytes: row.bytes, blobs: store.blob ? row.n : 0, record: day }
+  return { rows: row.n, bytes: row.bytes, blobs: store.blob ? row.n : 0, record: day, hire: row.hire }
 }
 
 export interface Context { today: string; hire: string; end: string; contractor: Contractor; holds: Hold[]; periods: { start: string; end: string | null }[]; personId: string; extra: (cls: ClassKey) => number }
@@ -91,13 +92,13 @@ function heldBy(context: Context, cls: ClassKey | null, category: string | null)
   })?.id ?? null
 }
 
-function classify(context: Context, store: { id: string; table: string; label: string; awaiting?: boolean }, kind: Store['kind'], cls: ClassKey | null, measured: { rows: number; bytes: number; blobs: number; record: string | null }, category: string | null = null): Item {
+function classify(context: Context, store: { id: string; table: string; label: string; awaiting?: boolean }, kind: Store['kind'], cls: ClassKey | null, measured: { rows: number; bytes: number; blobs: number; record: string | null; hire?: string | null }, category: string | null = null): Item {
   const base = { id: store.id, table: store.table, label: store.label, rows: measured.rows, blobs: measured.blobs, bytes: measured.bytes, class: cls, rule: cls ? CLASSES[cls].citation : null, expiry: null as string | null, hold: null as string | null }
   if (typeof kind === 'object' || cls) {
     const key = cls ?? (kind as { class: ClassKey }).class
     const hold = heldBy(context, key, category)
     if (store.awaiting) return { ...base, class: key, rule: 'Until the run\'s submission confirmation or abandonment', disposition: hold ? 'held' : 'retained', hold }
-    const expiry = classExpiry(key, { hire: context.hire, end: context.end, record: measured.record }, context.contractor, context.extra(key))
+    const expiry = classExpiry(key, { hire: measured.hire ?? context.hire, end: context.end, record: measured.record }, context.contractor, context.extra(key))
     if (hold) return { ...base, class: key, rule: CLASSES[key].citation, expiry, disposition: 'held', hold }
     return { ...base, class: key, rule: CLASSES[key].citation, expiry, disposition: expiry > context.today ? 'retained' : 'erased' }
   }
@@ -109,6 +110,7 @@ function classify(context: Context, store: { id: string; table: string; label: s
 const OPEN_WORK: [string, string, string, string][] = [
   ['open_case', 'wl_cases', "person_id = ?1 AND status = 'open'", 'An open joiner, mover or leaver case'],
   ['open_task', 'wl_case_tasks', "assignee_person_id = ?1 AND status = 'open' AND superseded_at IS NULL", 'Open work assigned to the person'],
+  ['open_i9_task', 'wl_case_tasks', "assigned_member_id IN (SELECT id FROM wl_members WHERE person_id=?1) AND status='open' AND superseded_at IS NULL", 'Open I-9 work assigned to the person'],
   ['pending_leave', 'wl_leave_requests', "person_id = ?1 AND status = 'pending'", 'A pending time-off request'],
   ['pending_proposal', 'wl_proposals', "status = 'pending' AND (instr(plan, ?1) > 0 OR instr(diff, ?1) > 0)", 'A pending employee-change proposal'],
   ['pending_change', 'wl_change_requests', "person_id = ?1 AND status IN ('pending', 'returned')", 'An open change request'],

@@ -149,9 +149,21 @@ try {
 
   // Signed revisions and E-Verify events follow the native I-9 hold and erasure path.
   const leaver = await publishTemplate(h, owner, { ...recipe, kind: 'leaver', name: 'Departure' })
-  const departure = await api('leaver.start', { period: (await getCase(owner)).period, template: leaver.id, endDate: day(-1), reason: 'Departed' })
-  await api('task.complete', { task: (await api(`cases/${departure.case}`)).tasks[0].id })
-  await api('case.complete', { case: departure.case })
+  const depart = async (period, endDate) => {
+    const departure = await api('leaver.start', { period, template: leaver.id, endDate, reason: 'Departed' })
+    await api('task.complete', { task: (await api(`cases/${departure.case}`)).tasks[0].id })
+    await api('case.complete', { case: departure.case })
+  }
+  await depart((await getCase(owner)).period, day(-5))
+  const rehire = await api('joiner.start', { ...hireFields, template: next.id, person: employee, startDate: day(-4), i9Representative: hrMember.id })
+  await h.api('i9.section1', employeeCookie, { ...section1, case: rehire.case })
+  const assignedWork = await api(`erasure/preview?person=${hr.person}`)
+  assert.ok(assignedWork.blockers.some(blocker => blocker.kind === 'open_i9_task'))
+  await h.api('i9.section2', hrCookie, { ...representative, case: rehire.case, sectionOneVersion: 1 })
+  await h.api('i9.everify', hrCookie, { ...eVerify, case: rehire.case, reference: 'EXAMPLE-REHIRE-CASE' })
+  await api('task.complete', { task: (await api(`cases/${rehire.case}`)).tasks.find(task => !task.action).id })
+  await api('case.complete', { case: rehire.case })
+  await depart(rehire.period, day(-1))
   await api('access.end', { person: employee })
   const retention = await api('retention')
   await api('retention.adopt', { version: retention.tableVersion })
@@ -160,15 +172,19 @@ try {
   await api('erasure.request', { person: employee, source: 'own_request', receivedOn: today })
   const preview = await api(`erasure/preview?person=${employee}`)
   assert.deepEqual(preview.blockers, [])
-  for (const [id, count] of [['i9_revisions', 4], ['i9_everify_events', 2]]) {
+  const [year, month, date] = day(-4).split('-').map(Number)
+  const lastDay = new Date(Date.UTC(year + 3, month, 0)).getUTCDate()
+  const rehireExpiry = new Date(Date.UTC(year + 3, month - 1, Math.min(date, lastDay))).toISOString().slice(0, 10)
+  for (const [id, count] of [['i9_revisions', 6], ['i9_everify_events', 3]]) {
     const item = preview.items.find(row => row.id === id)
     assert.deepEqual([item.class, item.disposition, item.rows, item.hold], ['i9', 'held', count, hold.id])
+    assert.equal(item.expiry, rehireExpiry, 'The retention period includes the newer hire')
   }
   await api('erasure.confirm', { person: employee, digest: preview.digest })
   await getI9(owner, '', 404)
   const retained = (await api('retained')).records
-  assert.equal(retained.filter(record => record.store === 'i9_revisions' && record.hold === hold.id).length, 4)
-  assert.equal(retained.filter(record => record.store === 'i9_everify_events' && record.hold === hold.id).length, 2)
+  assert.equal(retained.filter(record => record.store === 'i9_revisions' && record.hold === hold.id).length, 6)
+  assert.equal(retained.filter(record => record.store === 'i9_everify_events' && record.hold === hold.id).length, 3)
   console.log('US-001 native I-9 passed')
 } finally {
   await h.close()
