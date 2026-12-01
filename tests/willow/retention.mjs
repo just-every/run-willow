@@ -12,7 +12,7 @@ import { findText, rowCounts, stubIdentities } from './retention-counts.mjs'
 import { browserEvidence } from './retention-browser.mjs'
 import { payrollErasure } from './retention-payroll.mjs'
 import { retentionSignatures } from './retention-signatures.mjs'
-import { importErasure } from './retention-import.mjs'
+import { importErasure, ripplingErasure } from './retention-import.mjs'
 
 const directory = await mkdtemp(join(tmpdir(), 'willow-retention-'))
 const h = await harness({ persistTo: directory, scheduled: true, bindings:{MODELS_ENDPOINT:'https://api.openai.com/v1/chat/completions',MODELS_KEY:'synthetic-willow-17001'}, provider: async request => {
@@ -360,6 +360,7 @@ try {
   assert.equal((await api(`erasure/receipts/${applicantErased.receipt}`)).totals.retained, applicantPlan.summary.retained)
 
   await importErasure(h, owner, f, transfer, planned, juno, directory)
+  await ripplingErasure(h, owner, f, directory)
   await payrollErasure(h, owner, f)
 
   // The purge: records warn 30 days ahead and go when their last rule has expired; held and longer-lived ones stay.

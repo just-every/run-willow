@@ -28,15 +28,16 @@ export async function customImportSource(env:Bindings,input:Input,date:string) {
   const inventory=await customImportInventory(env.DB as unknown as D1Database)
   const prior=await all<FieldValueRow>(env,'SELECT * FROM wl_custom_field_values ORDER BY effective_from DESC,sequence DESC')
   const carry:Record<string,string>={customEffectiveFrom:effectiveFrom}
-  const columnFor=(key:string)=>{
-    const name=input.text(`customColumn_${key}`,{optional:true,max:200})||`custom:${key}`
-    if(input.has(`customColumn_${key}`)) carry[`customColumn_${key}`]=name
-    return name
-  }
-  return {carry,definitions,forPerson(personId:string,cells:Record<string,string>,sourceHash:string) {
+  const columns = new Map(definitions.map(definition => {
+    const option = `customColumn_${definition.key}`
+    const name = input.text(option, {optional:true,max:200}) || `custom:${definition.key}`
+    if (input.has(option)) carry[option] = name
+    return [definition.key, name]
+  }))
+  return {carry,columns,forPerson(personId:string,cells:Record<string,string>,sourceHash:string) {
     const history=inventory.values.filter(v=>v.person_id===personId), next=[...history]
     for(const definition of definitions) {
-      const column=columnFor(definition.key), found=Object.keys(cells).find(h=>h.toLowerCase()===column.toLowerCase())
+      const column=columns.get(definition.key)!, found=Object.keys(cells).find(h=>h.toLowerCase()===column.toLowerCase())
       const previous=prior.find(v=>v.person_id===personId && v.field_id===definition.id && v.effective_from<=effectiveFrom)
       const supplied=found!==undefined
       if(!supplied && !definition.required) continue

@@ -1,6 +1,14 @@
-Willow's move-in kit brings your team across from BambooHR without retyping: people, their employment, time-off balances and documents. The **installation owner** opens **Move in**, reviews the preview and applies the import. HR can prepare the files for the owner. Uploads and plans are retained privately; no people or employment records change until the owner applies a reviewed plan. An untouched import can be undone.
+The **installation owner** opens **Move in**, selects BambooHR or Rippling, reviews the preview and applies the import. HR can prepare the files for the owner. Willow keeps uploads and plans private. People and employment records change when the owner applies the reviewed plan. An untouched import can be undone.
 
-## Prepare the files
+## Rippling
+
+In Rippling **Reports and Dashboards**, create an employee grid report with one row per worker. Add the **Employee** field to enable the **Include Employee ID** download option. Add **Start Date** and **Title**. For legal names, also include **Legal Full Name** or **Legal First Name** and **Legal Last Name**. To bring former employees across, include them in the report filters and add **Employment Status** and **End Date**. Optional columns include **Employee Number**, **Preferred Name**, **Work Email**, **Personal Email**, **Phone Number**, **Home Address**, **Date of Birth**, **Employment Type**, **Department**, **Work Location** and **Manager – Work Email**. Willow links managers by work email within the accepted rows. [Rippling’s report builder](https://developer.rippling.com/documentation/rippling-platform/reports/getting-started) · [Employee report field examples](https://developer.rippling.com/documentation/rippling-platform/reports/joins)
+
+From the report’s **⋯** menu, choose **Download**, select **CSV** and include **Employee ID**. Choose ISO under **Date & time formatting** and leave totals and report configuration details off. Upload the downloaded CSV in Willow under **Move in → Rippling**, leave the date format at **Year-month-day**, then **Preview import** and **Apply import**. The preview lists rejected rows and columns that Willow could not map. For a typed custom field, define it first in Willow and enter the exact report column label under **Custom field columns**. [Rippling’s download options](https://developer.rippling.com/documentation/rippling-platform/reports/sharing#download-a-report)
+
+The CSV covers the people register and one dated employment period per worker. Willow derives active, former and upcoming employment from the dates. The preview identifies unused columns, and Willow keeps the source file in private import custody. A contractor classification needs review in Willow. Pay, leave, documents, job history and lifecycle work require a separate move-in.
+
+## BambooHR files
 
 - **Employee report** (required, `.csv` or `.xlsx`): a BambooHR report with fields such as `id`, `employeeNumber`, `firstName`, `lastName`, `workEmail`, `hireDate`, `terminationDate`, `jobTitle`, `department`, `location`, `supervisorEId`, `payRate`, `payType` and `paidPer`. Columns are matched by BambooHR's field names or their report labels.
 - **Time-off balances** (optional `.csv`): `id`, `timeOffType`, `balance`, `units` (hours) and `asOf`, the cutover date. Each type maps to a Willow leave policy with an approved version.

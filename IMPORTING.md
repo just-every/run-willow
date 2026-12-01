@@ -1,4 +1,4 @@
-# Moving in from BambooHR
+# Moving in
 
 Willow's signed-in owner opens **Move in** (`/app/import`). The page, `rer` /
 Business clients share Base's single import door: upload → plan → reviewed
@@ -40,7 +40,16 @@ connections, while keeping custody, approvals and permanent revocations.
 DATA-002 must cover door uploads, snapshots, lineage and grant metadata when
 native retention/erasure is added; this adoption does not claim erasure exists.
 
-## Files
+## Rippling employee report
+
+Follow the [Rippling download and upload steps](docs/move-in.md#rippling) to
+bring across one employment period per worker. For API clients use the same
+upload envelope with just `employees` and any date, schedule or custom field
+options. Send `X-Import-Source: rippling` for each owner request, or request a
+Business grant with namespace `rippling`. Preview, history, repeat import,
+reconciliation and undo use the same door.
+
+## BambooHR files
 
 **Employee report** (required, `.csv` or `.xlsx`, first sheet). Columns are
 matched by BambooHR's documented field names (documentation.bamboohr.com,
@@ -115,11 +124,10 @@ fields never enter the directory or org chart. Strict undo includes custom
 values: an untouched import can be reversed, while native edits or later work
 depending on those values block destructive undo.
 
-CONNECT-001 and MIGRATE-001/002 require every future provider/source mapping
-to preserve these same definition, validation, permission, dated-history,
-retirement, provenance and guarded-undo guarantees before shipping. This
-first BambooHR report interface does not claim the expanded API adapter or
-any other incumbent kit is implemented.
+CONNECT-001 and MIGRATE-001/002 require provider mappings to preserve these
+same definition, validation, permission, dated-history, retirement, provenance
+and guarded-undo guarantees. Rippling report columns use the same custom field
+mapping.
 
 ## What the preview reports
 

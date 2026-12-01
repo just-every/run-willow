@@ -3,6 +3,7 @@ import { generateKeyPairSync, randomUUID, sign, createHash } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { imports } from './import-transport.mjs'
+import { file } from './harness.mjs'
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex')
 
 // WIL-16: Business and the owner's forms share one real migrated HTTP pipeline.
@@ -17,7 +18,7 @@ export async function exerciseImportDoor({h,owner,nonOwner,inputs,before}) {
     const input=`${encode({alg:'ES256',typ:'rer-import-grant+jwt',kid})}.${encode(payload)}`
     return `${input}.${sign('sha256',Buffer.from(input),{key:privateKey,dsaEncoding:'ieee-p1363'}).toString('base64url')}`
   }
-  const grant=async(action,body,{status=200,approval={},authorization=token(action,approval)}={})=>{
+  const grant=async(action,body,{status=200,approval={},namespace='bamboohr',authorization=token(action,approval,'business',namespace)}={})=>{
     const response=await fetch(`${h.origin}/api/rer/import/${action}`,{method:'POST',headers:{authorization:`Bearer ${authorization}`,'content-type':'application/json'},body:JSON.stringify(body)})
     const result=await response.json()
     assert.equal(response.status,status,`${action} grant: ${response.status} ${JSON.stringify(result).slice(0,300)}`)
@@ -62,6 +63,18 @@ export async function exerciseImportDoor({h,owner,nonOwner,inputs,before}) {
   assert.equal((await native()).length,before)
   await h.api('import.settings',owner,{enabled:true})
   await grant('status',{planId:'unknown'},{status:403,authorization:token('status',{},'retired')})
+  const rippling = { namespace:'rippling' }
+  const report = file('employees.csv', 'Employee ID,Employee,Start Date,Title,Team\n7769,Marin Ruiz,2024-06-01,Designer,Studio\n')
+  const csvBundle = Buffer.from(JSON.stringify({ employees:report }))
+  const csvHash = hash(csvBundle)
+  const uploaded = await grant('uploads', { name:'rippling-bundle.json',bundleSha256:csvHash,totalBytes:csvBundle.length,totalChunks:1,
+    index:0,chunkSha256:csvHash,base64:csvBundle.toString('base64') }, rippling)
+  await grant('plan', { uploadId:uploaded.uploadId }, { status:404 })
+  const csvPlan = await grant('plan', { uploadId:uploaded.uploadId }, rippling)
+  assert.ok(csvPlan.gaps.includes('Unmapped column: Team'))
+  assert.equal(Object.hasOwn(csvPlan,'carry'),false,'Business receives review disclosures without the carried original')
+  assert.equal((await native()).length,before)
+  await imports(h,owner,'rippling').undo(csvPlan)
   await h.api('import.settings',owner,{enabled:false})
   await operator.request('uploads',{},403,{origin:'https://other.example.test'})
   await imports(h,'').request('uploads',{},401)
