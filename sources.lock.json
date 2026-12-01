@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "parent": null,
   "edition": "people/willow",
-  "manifest": "8b96a71bc74f239e5ecffdae4aafe753458090df02adf145f1a536ffd43941e4",
+  "manifest": "c294757d3649939d2e03e9ac9f317b72d49ab5c301607a68890a0776a1be22db",
   "toolchain": {
     "id": "runeditrun/edition-authoring",
     "version": "1.1.0",
@@ -117,7 +117,8 @@
           "migrations/core/0105_agent_people.sql",
           "agent-surface.json",
           "migrations/core/0106_agent_custody.sql",
-          "migrations/core/0107_agent_owner_binding.sql"
+          "migrations/core/0107_agent_owner_binding.sql",
+          "migrations/core/0109_eeo_entity_snapshot.sql"
         ]
       },
       "baseline": null
@@ -710,7 +711,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "755dc9cf331ce0ea23e1006935c5a54d9421f1c58743085767e51cb603d2d440",
+      "sha256": "1becee8b4087f5bbdbc85c7cf6777c3efd1e8ffa4a29de156de15a18dafb4759",
       "executable": false
     },
     "agent-surface.json": {
@@ -746,7 +747,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "f8f8a3fb6ba12b615f14e7967c120e298fb66e972accce7ff1ae9f507b2edda2",
+      "sha256": "1ad8d34bd6235db830f6fc5586f394b2328b8dbb1880b9162c1edb916645acd0",
       "executable": false
     },
     "DEMO.md": {
@@ -782,7 +783,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "d310120e469f053da2abf0dd62ed4311839ef51e10b6f8a1961322aba42e5ed7",
+      "sha256": "b42aac1808854c8eb49d470fd912ebe9832624016c12bf138731d46eca7685e7",
       "executable": false
     },
     "docs/first-day.md": {
@@ -818,7 +819,7 @@
       "executable": false
     },
     "edition.json": {
-      "sha256": "8b96a71bc74f239e5ecffdae4aafe753458090df02adf145f1a536ffd43941e4",
+      "sha256": "c294757d3649939d2e03e9ac9f317b72d49ab5c301607a68890a0776a1be22db",
       "executable": false
     },
     "EXPORTING.md": {
@@ -842,7 +843,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "612b4c5a11bdc88103a4f7969fb8f2ab24f6452cf14a0c4fb7ef5b0b3ebf578b",
+      "sha256": "b376752be0bf7c6c46ef14c4b1f5d5963154d0c89a3c918660496542593b62f0",
       "executable": false
     },
     "migrations/base-copies.json": {
@@ -1285,6 +1286,10 @@
       "sha256": "0850373d14207141b8d4a9198eb08c5b0443fbdd818b17342fa2069349674279",
       "executable": false
     },
+    "migrations/core/0109_eeo_entity_snapshot.sql": {
+      "sha256": "f23916a2ea3eba8e2be624024efbeabbaf22d341a2d9a113cc37620fc4da8ac6",
+      "executable": false
+    },
     "ONBOARDING.md": {
       "sha256": "70696e2e2f1cf5c20d8042cf2d833271656a6d81d1151eb9dd6e236ba3e1c5a9",
       "executable": false
@@ -1298,7 +1303,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "92c48608710d60962bb2900f2d526c4c628e10b606cbddbd4c71a5c44c804508",
+      "sha256": "b49af3b48ce31b761c09df4a12ce2733834fe5feee4424d777c770f5a983ba97",
       "executable": false
     },
     "packaging.json": {
@@ -4910,7 +4915,7 @@
       "executable": false
     },
     "src/willow/actions.ts": {
-      "sha256": "850537cb6599b3c7e5092032b95164d21255b54a6ac8bd9c5449bae8018d17c7",
+      "sha256": "4c76bccc8be68b7f0e98e30a6533ee0ad1cc97bd759f29d3033c44025b7d9c6d",
       "executable": false
     },
     "src/willow/actor.ts": {
@@ -5298,7 +5303,7 @@
       "executable": false
     },
     "src/willow/eeo/run.ts": {
-      "sha256": "ffff1a10f69d2f32f5aa7ba59f81b30f79d8bf85416a356c57d84f30c2223cac",
+      "sha256": "edc2b7e6aa6f1df96a90261f8274f2af54c23b36fa0bb8c8ce6ea3d18acb2f8d",
       "executable": false
     },
     "src/willow/eeo/self.ts": {
@@ -5306,7 +5311,7 @@
       "executable": false
     },
     "src/willow/eeo/snapshot.ts": {
-      "sha256": "cc111634355afdf8348143d75b8349723db01130221ee0feddf795218cf07674",
+      "sha256": "80c727d553ed1282f81590fe5048e8b396b22f1d4983c5ae57c4e94e2ad0c11c",
       "executable": false
     },
     "src/willow/eeo/submission.ts": {
@@ -5326,7 +5331,7 @@
       "executable": false
     },
     "src/willow/employer.ts": {
-      "sha256": "222894ee04e52ef525da3d2aed51f7e5cb758cd236b3f224683daeab96249b16",
+      "sha256": "92f6b1e77b0162ca140b72fea7125d81a856f2171ba4929f43b3299c9df9ec9a",
       "executable": false
     },
     "src/willow/employment.ts": {
@@ -5374,7 +5379,7 @@
       "executable": false
     },
     "src/willow/http.ts": {
-      "sha256": "b5514f1c3e468263f540ffe190c98d4b45c480bd77dd12c5f2396f27a531939c",
+      "sha256": "1f2f67bb193624945c14d8bcdd0001d71b1d6bb2caebb3342585e6a5fe104e38",
       "executable": false
     },
     "src/willow/identity/okta-actions.ts": {
@@ -5630,7 +5635,7 @@
       "executable": false
     },
     "src/willow/people.ts": {
-      "sha256": "fa839824b70f2ec92272dfec2ff31474eefb1afcf94068348c364f89e83843f2",
+      "sha256": "77009b332c40ffee5e87d34957a1f5c3e8abfb9de448e688c0783f8e5a226c23",
       "executable": false
     },
     "src/willow/performance/authority.ts": {
@@ -5694,7 +5699,7 @@
       "executable": false
     },
     "src/willow/profile.ts": {
-      "sha256": "00f05de90a4294c58d2d0169c4a735f50b600723accc0750e3c43da714eee55f",
+      "sha256": "c460a6774cd722a6b123d7f534f6878ddc8cfca35df17538b72ca9b17bab34e7",
       "executable": false
     },
     "src/willow/progress-followup.ts": {
@@ -6034,7 +6039,7 @@
       "executable": false
     },
     "src/willow/ui/audit-labels.ts": {
-      "sha256": "5c772797cb9baf3a7d1247969d04a6b30290993b3266327e0a71e4682d3dbf63",
+      "sha256": "6a1730fe7e88b01410669a63fdf5dba12be5ba4c6ebd39530f222d5787a1526e",
       "executable": false
     },
     "src/willow/ui/audit.ts": {
@@ -6086,7 +6091,7 @@
       "executable": false
     },
     "src/willow/ui/eeo-report.ts": {
-      "sha256": "56cf01cf8e86a1851d254e1555392f458524bd30daf8bb1b1eb5b9849641031d",
+      "sha256": "abd5ddea15af25e274026f0a3dca06bd19ede24c45309f60c0fc02c61ccda290",
       "executable": false
     },
     "src/willow/ui/eeo.ts": {
@@ -6098,7 +6103,7 @@
       "executable": false
     },
     "src/willow/ui/errors.ts": {
-      "sha256": "71384a704078c1a3de54f405a5080d8cdf119fef5c4f0a3ecf7d331dc93d3bc5",
+      "sha256": "9d1e385aaa7aabe0d6d1772b5b256991db3e5c9a50f34c574ffad250163f110a",
       "executable": false
     },
     "src/willow/ui/hiring.ts": {
@@ -6194,7 +6199,7 @@
       "executable": false
     },
     "src/willow/ui/people.ts": {
-      "sha256": "8d29b3a6d549d466932064caedc35a3301daf23b167763a4ba592a980bae8cf0",
+      "sha256": "50741aab121fef269e4220633b9e4b412cb923df496de1e9f209c4c086f43b39",
       "executable": false
     },
     "src/willow/ui/performance.ts": {
@@ -6455,6 +6460,10 @@
     },
     "tests/willow/eeo-browser.mjs": {
       "sha256": "7c1c43ee908ef4a4af748ddea523a2e671056bc970daec87a2f14c3ec1895128",
+      "executable": false
+    },
+    "tests/willow/eeo-entity.mjs": {
+      "sha256": "b9911218640b8711c927cf4f97ec872a247919e9a5b1a1a3966e8c042a5019f2",
       "executable": false
     },
     "tests/willow/eeo-invitations-browser.mjs": {

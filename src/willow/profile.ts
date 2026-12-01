@@ -15,7 +15,7 @@ import { personRecordTables } from './record-tables/rows'
 import type { RecordTable } from './record-tables/schema'
 import type { EffectiveField } from './custom-fields/store'
 import type { Bindings } from '../auth.server'
-import { employerZone, type Actor } from './actor'
+import { can, employerZone, type Actor } from './actor'
 import { requireDate } from './dates'
 import { facets as facetsOf, readsCategory, seesEveryone, seesFormer, type Facet } from './access'
 import { all, auditRead, insist, one, type Row } from './core'
@@ -71,6 +71,7 @@ async function employmentView(env: Bindings, periods: Row[], current: Row | unde
   const pay = visible.has('pay') && terms.length ? new Map((await all(env, `SELECT * FROM wl_term_pay WHERE term_id IN (${terms.map(() => '?').join(', ')})`, ...terms.map(row => row.id))).map(row => [row.term_id, row])) : null
   const employment = periods.map(period => ({
     id: period.id, revision: period.revision, startDate: period.start_date, endDate: period.end_date, employmentType: period.employment_type, status: statusOf(period, date), legalEntity: entities.get(period.id) ?? null,
+    ...(Object.hasOwn(period, 'worker_classification') && visible.has('employment') ? { workerClassification: period.worker_classification } : {}),
     ...(visible.has('payroll') ? { payrollId: period.payroll_id } : {}),
     ...(visible.has('private') ? { endReason: period.end_reason } : {}),
     terms: terms.filter(row => row.period_id === period.id).map(row => ({
@@ -85,10 +86,11 @@ async function employmentView(env: Bindings, periods: Row[], current: Row | unde
 export async function personView(env: Bindings, actor: Actor, personId: string, options: ViewOptions = {}) {
   const date = options.asOf === undefined ? actor.today : requireDate(options.asOf, 'invalid_asOf')
   const zone = options.asOf === undefined ? undefined : await employerZone(env)
+  const readsClassification = can(actor, 'people.manage') && can(options.admissionActor ?? actor, 'people.manage')
   const [person, look, periods, currentRows, selectedRows] = await Promise.all([
     one(env, 'SELECT id, legal_name, preferred_name, work_email, employee_number, revision FROM wl_people WHERE id = ? AND NOT EXISTS (SELECT 1 FROM wl_erasure_requests r WHERE r.person_id=wl_people.id AND r.receipt_id IS NOT NULL)', personId),
     lookups(env),
-    all(env, 'SELECT id, revision, start_date, end_date, employment_type, payroll_id, end_reason FROM wl_periods WHERE person_id = ? ORDER BY start_date DESC', personId),
+    all(env, `SELECT id, revision, start_date, end_date, employment_type, payroll_id, end_reason${readsClassification ? ', worker_classification' : ''} FROM wl_periods WHERE person_id = ? ORDER BY start_date DESC`, personId),
     currentTerms(env, date),
     selectedPeriods(env, date),
   ])

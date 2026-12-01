@@ -257,6 +257,30 @@ export async function setPayrollId(env: Bindings, actor: Actor, input: Input) {
   return { id: periodId, payrollId }
 }
 
+export const WORKER_CLASSIFICATIONS = [
+  { value: 'w2', label: 'W-2 employee' },
+  { value: '1099', label: '1099 contractor' },
+  { value: 'unclassified', label: 'Unclassified' },
+] as const
+
+/** HR records a classification for the whole period, independently of its employment type. */
+export async function setWorkerClassification(env: Bindings, actor: Actor, input: Input) {
+  requirePermission(actor, 'people.manage')
+  input.only(['period', 'revision', 'classification', 'returnTo'])
+  const period = input.text('period', { max: 100 })
+  const revision = input.text('revision', { max: 100 })
+  const classification = input.text('classification', { max: 20 })
+  insist(WORKER_CLASSIFICATIONS.some(choice => choice.value === classification), 'invalid_classification')
+  insist(await one(env, 'SELECT 1 FROM wl_periods WHERE id = ?', period), 'period_not_found', 404)
+  const value = classification === 'unclassified' ? null : classification
+  const nextRevision = newId()
+  await commit(env, [
+    guard(env, 'stale', 'EXISTS(SELECT 1 FROM wl_periods WHERE id = ? AND revision = ?)', period, revision),
+    stmt(env, 'UPDATE wl_periods SET worker_classification = ?, revision = ? WHERE id = ?', value, nextRevision, period),
+  ], { actor: actor.id, action: 'period.classification', subject: period, detail: { classification: value } })
+  return { id: period, classification: value, revision: nextRevision }
+}
+
 export function displayName(row: Row): string {
   const legal = String(row.legal_name ?? '').trim(), preferred = String(row.preferred_name ?? '').trim()
   if (!preferred) return legal

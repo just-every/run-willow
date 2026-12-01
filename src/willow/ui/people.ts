@@ -18,10 +18,10 @@ import { customPersonSection, customValueInputs } from './custom-fields'
 import { recordTablesSection } from './record-tables'
 import { all, one } from '../core'
 import { formatDate, hours, requireDate } from '../dates'
-import { settings } from '../employer'
+import { legalEntities, settings } from '../employer'
 import { policies } from '../leave'
 import { templates } from '../lifecycle'
-import { EMPLOYMENT_TYPES, PRIVATE_FIELDS, PRIVATE_LABELS } from '../people'
+import { EMPLOYMENT_TYPES, PRIVATE_FIELDS, PRIVATE_LABELS, WORKER_CLASSIFICATIONS } from '../people'
 import { formatPay } from '../money'
 import { directory, personView } from '../profile'
 import { directoryFilters, filterDirectory, organizationChart } from '../organization'
@@ -97,7 +97,7 @@ export async function personPage(env: Bindings, actor: Actor, id: string, url: U
     manage ? templates(env) : [],
     manage ? one(env, 'SELECT status FROM wl_members WHERE person_id = ?', id) : null,
     can(actor, 'leave.manage') ? policies(env) : [],
-    manage ? all<{ id: string; name: string }>(env, 'SELECT id, name FROM wl_legal_entities ORDER BY name') : [],
+    manage ? legalEntities(env) : [],
   ])
   const view = projection as Record<string, any>
   const ofKind = (kind: string) => allTemplates.filter(template => template.kind === kind && template.status === 'active').map(template => ({ value: template.id, label: `${template.name} (v${template.version})` }))
@@ -127,7 +127,10 @@ ${Object.hasOwn(period,'legalEntity')?h`<p>Legal entity: ${period.legalEntity?.n
 ${table(['From', 'Role', 'Department', 'Location', 'Manager', 'Schedule', 'FTE', ...(view.pay ? ['Pay'] : []), 'Reason', 'Status', ''], period.terms.map((terms: any) => [h`<span id="terms-${terms.id}">${formatDate(terms.effectiveFrom)}</span>`, terms.jobTitle, terms.department?.name ?? '—', terms.location?.name ?? '—', terms.manager?.name ?? '—', Object.hasOwn(terms,'schedule')?terms.schedule?.name??'—':'Withheld',Object.hasOwn(terms,'fte')?terms.fte??'Unknown':'Withheld', ...(view.pay ? [money(terms.pay)] : []), terms.reason,
     tag(terms.status === 'cancelled' ? 'cancelled' : terms.inForce ? (terms.effectiveFrom > actor.today ? 'scheduled · selected' : 'in force') : terms.effectiveFrom > actor.today ? 'scheduled' : 'past'),
     manage && terms.status === 'active' && terms.effectiveFrom !== period.startDate ? form('terms.cancel', `/app/people/${id}`, [hidden('terms', terms.id), field('Why', 'reason', { required: false })], 'Cancel this version', { secondary: true }) : '']))}
-${manage || can(actor, 'payroll.handoff') ? h`<details><summary>Set payroll identifier</summary>${form('period.payroll', `/app/people/${id}`, [hidden('period', period.id), field('Payroll identifier', 'payrollId', { value: period.payrollId ?? '' })], 'Save', { secondary: true })}</details>` : ''}${manage && entities.length ? h`<details><summary>Set legal entity</summary>${form('period.entity', `/app/people/${id}`, [hidden('period', period.id), select('Legal entity', 'entity', entities.map(row => ({ value: row.id, label: row.name })), period.legalEntity?.id ?? '', { required: false, blank: 'No legal entity' })], 'Save', { secondary: true })}</details>` : ''}`)}
+${manage || can(actor, 'payroll.handoff') ? h`<details><summary>Set payroll identifier</summary>${form('period.payroll', `/app/people/${id}`, [hidden('period', period.id), field('Payroll identifier', 'payrollId', { value: period.payrollId ?? '' })], 'Save', { secondary: true })}</details>` : ''}${manage && entities.length ? h`<details><summary>Set legal entity</summary>${form('period.entity', `/app/people/${id}`, [hidden('period', period.id), select('Legal entity', 'entity', entities.map(row => ({ value: row.id, label: row.name })), period.legalEntity?.id ?? '', { required: false, blank: 'No legal entity' })], 'Save', { secondary: true })}</details>` : ''}
+${manage ? h`<details><summary>Worker classification</summary>${form('period.classification', `/app/people/${id}`, [
+  hidden('period', period.id), hidden('revision', period.revision), select('Worker classification', 'classification', [...WORKER_CLASSIFICATIONS], period.workerClassification ?? 'unclassified'),
+], 'Save classification', { secondary: true })}</details>` : ''}`)}
 ${manage && live ? h`<details${url.searchParams.get('failedForm')==='mover.schedule'?raw(' open'):''}><summary>Schedule a change (mover)</summary>${form('mover.schedule', `/app/people/${id}`, [hidden('period', live.id), field('Effective from', 'effectiveFrom', { type: 'date' }), field('Reason', 'reason'), ...termsFields(options!, false, actor, actor.personId !== id).map(item => item), select('Mover template', 'template', ofKind('mover'), '', { required: false, blank: 'No case' })], 'Schedule change')}</details>
 <details><summary>Record a leaver</summary>${ofKind('leaver').length ? form('leaver.start', `/app/people/${id}`, [hidden('period', live.id), field('Last day of employment', 'endDate', { type: 'date' }), field('Reason (private)', 'reason'), select('Leaver template', 'template', ofKind('leaver'))], 'Start leaver') : h`<p class="muted">Create a leaver template in Settings first.</p>`}</details>` : ''}
 ${manage && !live && periods.length ? h`<details${url.searchParams.get('failedForm')==='joiner.start'?raw(' open'):''}><summary>Rehire</summary>${ofKind('joiner').length ? form('joiner.start', '/app/cases/{id}', [hidden('person', id), select('Joiner template', 'template', ofKind('joiner')), field('Start date', 'startDate', { type: 'date' }), select('Employment type', 'employmentType', EMPLOYMENT_TYPES.map(value => ({ value, label: TYPE_LABELS[value] }))), field('Payroll identifier', 'payrollId', { required: false }), ...termsFields(options!, true, actor, actor.personId !== id), customValueInputs(view.customFields.fields.filter((item: any) => writesCustomField(actor, item.currentDefinition)).map((item: any) => item.currentDefinition), Object.fromEntries(view.customFields.fields.map((item: any) => [item.key, item.value])))], 'Start rehire') : ''}<p class="muted">A rehire is a new employment period. Earlier periods stay as they were, and Willow access is not restored automatically.</p></details>` : ''}</section>`)

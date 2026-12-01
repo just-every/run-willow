@@ -64,7 +64,7 @@ import { accrue, adjust, approveOpening, approvePolicy, cancelLeave, correctLeav
 import { completeCase, completeTask, createTemplate, scheduleMover, startJoiner, startLeaver } from './lifecycle'
 import { importAccess, bulkGiveAccess, configureDefaultAccess, endAccess, giveAccess, setPermissions } from './members'
 import { acknowledgeBatch, createBatch, discardBatch, exportBatch } from './payroll'
-import { cancelTerms, setPayrollId, updatePerson } from './people'
+import { cancelTerms, setPayrollId, setWorkerClassification, updatePerson } from './people'
 import { decideProposal, propose } from './proposals'
 
 import { configureNotices, configureModel, configureIdentity } from './connections'
@@ -150,6 +150,7 @@ export const actions: Record<string, Handler> = {
   'department.division': (env, actor, input) => setDepartmentDivision(env, actor, input),
   'entity.create': (env, actor, input) => createLegalEntity(env, actor, input),
   'period.entity': (env, actor, input) => setPeriodEntity(env, actor, input),
+  'period.classification': setWorkerClassification,
   'schedule.create': (env, actor, input) => createSchedule(env, actor, input),
   'category.create': (env, actor, input) => createCategory(env, actor, input),
   'member.permissions': (env, actor, input, request) => setPermissions(env, actor, input, request),

@@ -62,7 +62,7 @@ import { WillowError } from './core'
 import { documentFile } from './documents'
 import { employeeExport } from './employee-export'
 import { employeeBundle } from './employee-bundle'
-import { employer } from './employer'
+import { employer, legalEntities } from './employer'
 import { Input } from './input'
 import { batchFile } from './payroll'
 import { summary, summaryCsv } from './reports'
@@ -268,7 +268,7 @@ const pages: Record<string, Page> = {
   eeoPerson: async (env,actor,_request,url,id) => eeoPersonPage(actor,await eeoPerson(env,actor,id),url),
   eeoPeople: async (env,actor,_request,url) => eeoPeoplePage(actor,await eeoPeople(env,actor),url),
   eeoMappings: async (env,actor,_request,url) => eeoMappingsPage(actor,await mappingsView(env,actor),url),
-  eeoRuns: async (env,actor,_request,url) => eeoRunsPage(actor,await runs(env,actor),url),
+  eeoRuns: async (env,actor,_request,url) => eeoRunsPage(actor,await runs(env,actor),actor.permissions.has('eeo.individual') ? await legalEntities(env) : [],url),
   eeoRun: async (env,actor,_request,url,id) => eeoRunPage(actor,await eeoRunReport(env,actor,id),url),
   eeoRunPeople: async (env,actor,_request,url,id) => eeoRunPeoplePage(actor,await runPeople(env,actor,id,url.searchParams),url),
   eeoRunAggregate: async (env,actor,_request,url,id) => eeoAggregatePage(actor,await runAggregate(env,actor,id),url),

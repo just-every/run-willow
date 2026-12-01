@@ -11,7 +11,7 @@ const ACTIONS: Record<string, string> = {
   'template.create': 'Created a workflow draft', 'template.preview': 'Reviewed a workflow draft',
   'template.publish': 'Published a workflow template', 'terms.schedule': 'Scheduled employment terms',
   'terms.cancel': 'Canceled scheduled employment terms', 'period.payroll': 'Updated a payroll identifier',
-  'period.entity': 'Assigned a legal entity', 'employer.configure': 'Updated employer settings',
+  'period.entity': 'Assigned a legal entity', 'period.classification': 'Recorded a worker classification', 'employer.configure': 'Updated employer settings',
   'location.create': 'Created a location', 'department.create': 'Created a department',
   'division.create': 'Created a division', 'department.division': 'Assigned a department to a division',
   'entity.create': 'Created a legal entity', 'schedule.create': 'Created a working schedule',
