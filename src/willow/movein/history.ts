@@ -1,0 +1,193 @@
+import { insist, WillowError } from '../core'
+import { canonicalJson, sha256, type Json } from '../../modules/import-kit/src/d1/index'
+import { readCsv } from './tables'
+
+export const HISTORY_FILES = { jobHistory: 'Job', compensationHistory: 'Compensation' } as const
+export type HistoryKind = keyof typeof HISTORY_FILES
+export const historyKinds = Object.keys(HISTORY_FILES) as HistoryKind[]
+
+const identity = {
+  id: ['id', 'employeeid', 'eeid'],
+  employeeNumber: ['employeenumber', 'employeeno', 'employee'],
+  date: ['date', 'effectivedate', 'effectivefrom', 'startdate'],
+}
+const jobFields = {
+  jobTitle: ['jobtitle'],
+  department: ['department'],
+  location: ['location'],
+  supervisor: ['supervisoreid', 'supervisorid', 'managerid', 'reportstoid'],
+  reportsTo: ['reportsto', 'reportingto', 'supervisor', 'manager'],
+}
+const payFields = {
+  rate: ['rate', 'payrate'],
+  type: ['type', 'paytype'],
+  paidPer: ['paidper', 'payper'],
+  currency: ['currency', 'currencycode'],
+}
+
+export interface HistoryRow {
+  kind: HistoryKind
+  key: string | null
+  date: string | null
+  cells: Record<string, string>
+  values: Record<string, string>
+  location: { artifact: string; row: number }
+  sourceId: string
+  error?: string
+  duplicate?: boolean
+}
+
+export function readHistory(
+  file: { filename: string; bytes: Uint8Array }, kind: HistoryKind,
+  employeeKey: (id: string, number: string) => string | null,
+  date: (value: string) => string | null,
+) {
+  const { filename, bytes } = file
+  insist(/\.csv$/i.test(filename), 'history_csv_required')
+  const [header, ...data] = readCsv(bytes, filename).rows
+  const fields = { ...identity, ...(kind === 'jobHistory' ? jobFields : payFields) }
+  const normal = (name: string) => name.trim().toLowerCase().replace(/[^a-z0-9]/g, '')
+  const columns = (header ?? []).map(name => Object.entries(fields).find(([, aliases]) => aliases.includes(normal(name)))?.[0])
+  const recognized = columns.filter(Boolean)
+  const required = kind === 'jobHistory' ? ['date', 'jobTitle'] : ['date', 'rate', 'type']
+  if (new Set(recognized).size !== recognized.length || !required.every(name => recognized.includes(name)) ||
+      (!recognized.includes('id') && !recognized.includes('employeeNumber'))) {
+    throw new WillowError('history_headers', 400, { file: filename, needs: ['id or employeeNumber', ...required] })
+  }
+  const rows = data.map((cells, index): HistoryRow => {
+    const values = Object.fromEntries(columns.flatMap((field, column) => field ? [[field, (cells[column] ?? '').trim()]] : []))
+    const key = employeeKey(values.id, values.employeeNumber)
+    const effectiveFrom = date(values.date)
+    const row = index + 2
+    return {
+      kind, key, date: effectiveFrom, values,
+      cells: Object.fromEntries(header.map((name, column) => [name || `column ${column + 1}`, cells[column] ?? ''])),
+      location: { artifact: filename, row },
+      sourceId: key && effectiveFrom ? canonicalJson([key, effectiveFrom]) : `row:${row}`,
+    }
+  })
+  return { rows, unmapped: header.filter((name, index) => name.trim() && !columns[index]) }
+}
+
+export type ImportedPay = {
+  basis: 'salary' | 'hourly' | 'unknown'
+  amountCents: number | null
+  currency: string
+}
+
+export function historyPay(values: HistoryRow['values'], defaultCurrency: string): ImportedPay | null {
+  const type = values.type.toLowerCase(), per = values.paidPer?.toLowerCase()
+  const basis = type === 'salary' && (!per || ['year', 'annual', 'annually', 'yearly'].includes(per)) ? 'salary'
+    : type === 'hourly' && (!per || ['hour', 'hourly'].includes(per)) ? 'hourly' : null
+  const rate = values.rate.toUpperCase()
+  const embedded = rate.match(/(?:^([A-Z]{3})\s+|\s+([A-Z]{3})$)/)
+  const rateCurrency = embedded?.[1] ?? embedded?.[2]
+  const explicit = values.currency?.toUpperCase()
+  const currency = explicit || rateCurrency || defaultCurrency
+  const amount = rate.replace(/^[A-Z]{3}\s+|\s+[A-Z]{3}$/g, '').replace(/^[$€£]\s*/, '')
+  if (!basis || !/^[A-Z]{3}$/.test(currency) || (explicit && rateCurrency && explicit !== rateCurrency) ||
+      !/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(amount)) return null
+  const [whole, fractional = ''] = amount.replace(/,/g, '').split('.')
+  const amountCents = Number(whole) * 100 + Number(fractional.padEnd(2, '0'))
+  return Number.isSafeInteger(amountCents) ? { basis, amountCents, currency } : null
+}
+
+export const HISTORY_REASON = {
+  jobHistory: 'Job history imported from BambooHR',
+  compensationHistory: 'Compensation history imported from BambooHR',
+  both: 'Job and compensation history imported from BambooHR',
+}
+
+export type ImportedJob = {
+  jobTitle: string
+  departmentId: string | null
+  locationId: string | null
+  managerPersonId: string | null
+}
+
+export type HistoryVersion = ImportedJob & {
+  id: string
+  effectiveFrom: string
+  scheduleId: string | null
+  reason: string
+  status: string
+  basis: string
+  amountCents: number | null
+  currency: string
+}
+
+// One storage image for the individual period guard and Base's bulk fence.
+// Key order matches canonicalJson. This data stays in private import custody.
+const historyColumns = {
+  amountCents: 'p.amount_cents', basis: 'p.pay_basis', currency: 'p.currency',
+  departmentId: 't.department_id', effectiveFrom: 't.effective_from', id: 't.id',
+  jobTitle: 't.job_title', locationId: 't.location_id', managerPersonId: 't.manager_person_id',
+  reason: 't.reason', scheduleId: 't.schedule_id', status: 't.status',
+} satisfies Record<keyof HistoryVersion, string>
+
+export const historyImage = (period: string, start: string) => `(
+  SELECT json_group_array(json_object(${Object.entries(historyColumns).map(([key, column]) => `'${key}', ${column}`).join(', ')})
+    ORDER BY t.effective_from, t.id)
+  FROM wl_terms t LEFT JOIN wl_term_pay p ON p.term_id = t.id
+  WHERE t.period_id = ${period} AND t.origin = 'import' AND t.effective_from <> ${start}
+)`
+
+/** A stable link from the employment source to its component rows, including
+ * rows that could become valid after a source correction. */
+export function historyFingerprint(rows: HistoryRow[]): Json {
+  return [...new Set(rows.map(row => sha256(canonicalJson([row.kind, row.values]))))].sort()
+}
+
+/** One event of each kind per day. Conflicting source rows have no winner. */
+export function historyEvents<T>(
+  rows: HistoryRow[], kind: HistoryKind, start: string, end: string | null,
+  map: (row: HistoryRow) => T | null, invalid: string,
+) {
+  const byDate = new Map<string, { row: HistoryRow; value: T }[]>()
+  for (const row of rows) {
+    if (row.kind !== kind) continue
+    const date = row.date
+    if (!date || date < start || (end && date > end)) {
+      row.error = !date ? 'missing or unreadable effective date' : 'effective date is outside the imported employment period'
+      continue
+    }
+    const value = map(row)
+    if (!value) { row.error = invalid; continue }
+    const group = byDate.get(date) ?? []
+    group.push({ row, value })
+    byDate.set(date, group)
+  }
+  const events = new Map<string, T>()
+  for (const [date, group] of byDate) {
+    const first = canonicalJson(group[0].value)
+    if (group.some(item => canonicalJson(item.value) !== first)) {
+      for (const item of group) item.row.error = 'conflicting history rows for the same employee and date'
+    } else {
+      events.set(date, group[0].value)
+      for (const item of group.slice(1)) item.row.duplicate = true
+    }
+  }
+  return events
+}
+
+/** Write a complete native snapshot on the union of job and pay dates. The
+ * employee report is today's snapshot, so use it only for streams with no
+ * usable history. Never backdate its current title or pay into a history gap. */
+export function historyTimeline(
+  period: string, start: string, scheduleId: string | null, reportJob: ImportedJob, reportPay: ImportedPay,
+  jobs: Map<string, ImportedJob>, payChanges: Map<string, ImportedPay>,
+): HistoryVersion[] {
+  let job = jobs.size ? { jobTitle: 'Unknown', departmentId: null, locationId: null, managerPersonId: null } : reportJob
+  let pay: ImportedPay = payChanges.size ? { basis: 'unknown', amountCents: null, currency: reportPay.currency } : reportPay
+  return [...new Set([start, ...jobs.keys(), ...payChanges.keys()])].sort().map(effectiveFrom => {
+    const nextJob = jobs.get(effectiveFrom), nextPay = payChanges.get(effectiveFrom)
+    job = nextJob ?? job
+    pay = nextPay ?? pay
+    return {
+      id: sha256(effectiveFrom === start ? `${period}:terms` : `${period}:terms:${effectiveFrom}`),
+      effectiveFrom, ...job, scheduleId, ...pay, status: 'active',
+      reason: nextJob && nextPay ? HISTORY_REASON.both : nextJob ? HISTORY_REASON.jobHistory
+        : nextPay ? HISTORY_REASON.compensationHistory : 'Imported from BambooHR',
+    }
+  })
+}

@@ -17,7 +17,8 @@ bundle bytes, a journal and the source row behind every native record.
 The public owner transport is POST `/api/operator/import/{uploads,plan,apply,
 status,reconcile,undo}`, with the ordinary signed-in cookie, exact `Origin`,
 `Content-Type: application/json` and `X-Import-Source: bamboohr`. Upload a JSON
-bundle whose `employees`, optional `balances` and `documents` values contain
+bundle whose `employees`, optional `jobHistory`, `compensationHistory`,
+`balances`, `documents` and `tables` values contain
 `{filename,base64}`; `dateFormat`, `schedule` and `map_<normalized-type>` select
 the same mappings as the form. The string fields `employees_name` plus
 `employees_b64` (and the corresponding optional file pairs) are also accepted
@@ -55,8 +56,34 @@ punctuation ignored, so `Employee #` matches `employeeNumber`):
 | `homeEmail`, `mobilePhone`, `address1`, `address2`, `city`, `state`, `zipcode`, `country`, `dateOfBirth` | private details |
 | `hireDate` (required), `terminationDate`, `status` | the employment period; `Inactive` without a termination date is rejected |
 | `employmentStatus` | Full-Time, Part-Time, Casual, Contract/Fixed term; anything else is imported as unknown |
-| `jobTitle` (required), `department`, `location`, `supervisorEId` (or `reportsTo`) | the first terms; missing departments and locations are created |
+| `jobTitle` (required when there is no usable job history), `department`, `location`, `supervisorEId` (or `reportsTo`) | job details for employees without job history; missing departments and locations are created |
 | `payRate`, `payType`, `paidPer` | pay when it is a yearly salary or an hourly rate; otherwise pay is imported as unknown |
+
+**Job history** (optional `.csv`, `jobHistory`): `employeeId` or
+`employeeNumber`, `date` (or `Effective Date`), and `jobTitle`.
+Each row is a job snapshot. Optional `department`, `location` and
+`supervisorEId` or `reportsTo` columns supply the team's details.
+The manager must match an employee in the same report by ID, employee number
+or unique name. Unresolved managers are flagged in the preview.
+
+**Compensation history** (optional `.csv`, `compensationHistory`):
+`employeeId` or `employeeNumber`, `startDate` (or `Effective Date`), `rate`
+(or `Pay Rate`), `type` (or `Pay Type`), optional `paidPer` and `currency`.
+Willow accepts yearly salary and hourly rates in a nonnegative decimal
+amount with up to two decimal places. Supply a three-letter currency in its
+own column or with the rate, or Willow uses the company's currency.
+
+The preview lists mapped employees and dates, unmapped columns and rejected
+rows. History dates must fall within the employment period in the employee
+report. Identical rows for one person and date are collapsed. Conflicting
+rows of the same kind for that date are rejected. Willow combines job and
+pay changes effective on the same date and carries each forward until its
+next change. If a person has usable history for a field group, values before
+the first date of that history are unknown. The employee report supplies the
+job or pay snapshot for field groups without usable history. Pay reads follow
+Willow's current compensation permissions, including for past dates.
+An untouched history import can be undone. For a catch-up, include all
+previously imported job and pay dates for each employment you are updating.
 
 **Time-off balances** (optional `.csv`; Willow's shape, since BambooHR has no
 single balance export): `id` (or `employeeNumber`), `timeOffType`, `balance`,

@@ -27,6 +27,8 @@ const ERRORS: Record<string, string> = {
   no_working_schedule: 'Some requested days have no working schedule. Ask HR to record the correct schedule before requesting leave.',
   proposal_stale: 'The records changed after this proposal was prepared. Prepare a new proposal from the current information.',
   reviewed_fingerprint_changed: 'This import changed after review. Preview it again and review the new plan before applying it.',
+  history_csv_required: 'Export the BambooHR job and compensation histories as separate CSV files and upload them again.',
+  history_headers: 'Check the history CSV headings. Include an employee ID or number and an effective date. Job history needs a job title, and compensation history needs a pay rate and type. Include each heading once.',
   undo_blocked: 'Later changes depend on this import. Review the blockers in Move in and resolve those changes before undoing the import.',
   import_door_conflict: 'This import conflicts with current records. Open Move in, review the latest plan and any undo blockers, and resolve the listed changes before continuing.',
   invalid_audit_person: 'The person filter is invalid. Return to Audit, clear the person filter and select the person again.',
