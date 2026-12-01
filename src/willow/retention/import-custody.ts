@@ -76,9 +76,15 @@ export function bamboohrErasureKey(record: Pick<SourceRecord, 'payload'>): strin
   return id ? `id:${id}` : number ? `number:${number}` : null
 }
 
-function importIdentity(record: Pick<SourceRecord, 'namespace' | 'payload'>) {
+function isHibob(record: Pick<SourceRecord, 'payload'>) {
+  // The Base door assigns its own per-plan namespace to retained records.
+  const payload = record.payload
+  return !!payload && typeof payload === 'object' && !Array.isArray(payload) && payload.provider === 'hibob'
+}
+
+function importIdentity(record: Pick<SourceRecord, 'payload'>) {
   const cells = cellsOf(record)
-  if (record.namespace === 'hibob') {
+  if (isHibob(record)) {
     const id = field(cells, HIBOB_COLUMNS.id), manager = field(cells, HIBOB_COLUMNS.managerId)
     const last = field(cells, HIBOB_COLUMNS.last), preferred = field(cells, HIBOB_COLUMNS.preferred)
     return {
@@ -141,7 +147,7 @@ export async function selectImportErasure(env: Bindings, subject: ImportErasureS
       || !!employeeNumber && number === employeeNumber
       || emails.has(email.toLowerCase())
       || keys.has(supervisor)
-      || (record.namespace === 'hibob' ? hibobNames.has(managerName.toLowerCase()) : !!subject.legalName && managerName === subject.legalName)
+      || (isHibob(record) ? hibobNames.has(managerName.toLowerCase()) : !!subject.legalName && managerName === subject.legalName)
   }
   const person: D1ImportPerson = {
     target: { kind: 'person', id: subject.personId },
@@ -193,7 +199,7 @@ export async function erasedImportKeyStatements(env: Bindings, sourceKeys: strin
 /** Screening returns only matching positions and erasure receipts. The caller
  * must block publication of these source rows, including a pre-existing plan;
  * never retain their raw payload in a supposedly sanitized rejection record. */
-export async function quarantinedImportSources(env: Bindings, records: Pick<SourceRecord, 'namespace' | 'payload'>[]) {
+export async function quarantinedImportSources(env: Bindings, records: Pick<SourceRecord, 'payload'>[]) {
   const secret = await one<{ secret: string }>(env, 'SELECT secret FROM wl_retention_import_secret WHERE singleton=1')
   const rows = await all<{ digest: string; receipt_id: string }>(env, 'SELECT digest,receipt_id FROM wl_erased_import_keys')
   insist(secret || !rows.length, 'erasure_import_key_missing', 409)

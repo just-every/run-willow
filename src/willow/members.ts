@@ -112,7 +112,7 @@ export async function importAccess(env: Bindings, actor: Actor, input: Input, re
   const job=input.text('job',{max:100}),choice=input.text('choice',{max:20}),reason=input.text('reason',{max:400})
   insist(choice==='invite'||choice==='defer','invalid_invitation_choice')
   const installation=await doorKey(env)
-  const completed=`EXISTS(SELECT 1 FROM ik_jobs j JOIN ik_door_plans p ON p.job_id=j.id WHERE j.id=? AND j.state='completed' AND p.namespace=j.namespace AND j.destination='people' AND p.installation_id=? AND NOT EXISTS(SELECT 1 FROM wl_import_erasure_fences f WHERE f.job_id=j.id))`
+  const completed=`EXISTS(SELECT 1 FROM ik_jobs j JOIN ik_door_plans p ON p.job_id=j.id WHERE j.id=? AND j.state='completed' AND p.namespace IN ('bamboohr','hibob') AND j.destination='people' AND p.installation_id=? AND NOT EXISTS(SELECT 1 FROM wl_import_erasure_fences f WHERE f.job_id=j.id))`
   insist(await one(env,'SELECT 1 WHERE '+completed,job,installation),'completed_import_required',409)
   const people=(await all<{id:string}>(env,`SELECT DISTINCT p.target_id AS id FROM ik_provenance p JOIN wl_people person ON person.id=p.target_id WHERE p.job_id=? AND p.target_kind='person' AND p.reversed=0 ORDER BY p.target_id`,job)).map(row=>row.id)
   insist(people.length>0,'import_has_no_people',409)

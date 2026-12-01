@@ -134,7 +134,7 @@ export async function importDoorResponse(request: Request, env: Bindings): Promi
     })(request)
     if(response?.ok && path.endsWith('/plan') && prepared) {
       const summary=(prepared as {preview:Preview}).preview
-      return Response.json({...summary,...await response.json() as object},{headers:response.headers})
+      return Response.json({...summary,...await response.json() as object,rowRejections:summary.rejected},{headers:response.headers})
     }
     return response
   } catch (error) {

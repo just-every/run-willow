@@ -99,7 +99,7 @@ export async function prepareHibob(env: Bindings, input: Input) {
     if (!cells.some(cell => cell.trim())) return []
     const row = headerRow + index + 2
     const at = (field: Field) => columns[field].map(index => cells[index]?.trim()).find(Boolean) ?? ''
-    const payload = { row, cells: Object.fromEntries(headers.map((header, index) => [header || `column ${index + 1}`, cells[index] ?? ''])) }
+    const payload = { provider: namespace, row, cells: Object.fromEntries(headers.map((header, index) => [header || `column ${index + 1}`, cells[index] ?? ''])) }
     const id = at('id'), earlier = seen.get(id), personId = hibobPersonId(id)
     const sourceId = canonicalJson(id && !earlier ? ['id', id] : ['row', row])
     const email = at('email').toLowerCase(), number = at('number')
@@ -119,7 +119,9 @@ export async function prepareHibob(env: Bindings, input: Input) {
     if (at('end') && !end) return reject('unreadable Termination date')
     if (end && end < start) return reject('Termination date precedes Start date')
     if (!end && /^(inactive|terminated|former|ended)$/i.test(at('status'))) return reject('former worker without a Termination date')
-    if (email && !normalizeEmail(email)) return reject('unreadable work email')
+    if (email) {
+      try { normalizeEmail(email) } catch { return reject('unreadable work email') }
+    }
     if (email && emails.has(email)) return reject('work email already used by another row in this report')
     if (number && numbers.has(number)) return reject('Employee Number already used by another row in this report')
     if ((existingEmails.has(email) && existingEmails.get(email) !== personId) ||
@@ -201,7 +203,8 @@ export async function prepareHibob(env: Bindings, input: Input) {
 
   preview.carry = {
     dateFormat: order, ...(scheduleId ? { schedule: scheduleId } : {}),
-    employees_name: file.filename, employees_b64: Buffer.from(file.bytes).toString('base64'), ...custom.carry,
+    employees_name: file.filename, employees_b64: Buffer.from(file.bytes).toString('base64'),
+    ...(custom.definitions.length ? custom.carry : {}),
   }
   const mapping: ImportMapping = {
     version: HIBOB_MAPPING_VERSION,

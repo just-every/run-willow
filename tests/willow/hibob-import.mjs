@@ -43,7 +43,7 @@ try {
     validation: { maxLength: 12 }, required: false, employeeRead: true, managerRead: false, retired: false,
   } })
   await api('customField.define', { definition: {
-    key: 'office_zone', id: oldField.id, label: 'Office zone', classification: 'general', type: 'text', effectiveFrom: effectiveFrom,
+    key: 'office_zone', id: oldField.id, label: 'Office zone', classification: 'general', type: 'text', effectiveFrom,
     validation: { maxLength: 12 }, required: false, employeeRead: true, managerRead: false, retired: true,
   } })
   const badHeaders = await transfer.plan({ employees: file('wrong.csv', 'Employee ID,First name,Surname\n1,Jane,Smith\n') }, { status: 400 })
@@ -59,7 +59,7 @@ try {
     '8 active, 1 upcoming and 1 former employment periods',
     'row 16: duplicate Employee ID from row 5', 'unreadable Start date', 'former worker without a Termination date',
     'missing Employee ID', 'field_value_out_of_bounds', 'required_field_value',
-    'work email already used', 'manager is absent, rejected or ambiguous', 'unreadable Date of birth',
+    'work email already used', 'unreadable work email', 'manager is absent, rejected or ambiguous', 'unreadable Date of birth',
     'Columns without a Willow mapping: Office zone',
   ]) assert.ok(page.includes(msg), msg)
   assert.ok(!page.includes('Unmapped team'), 'rejected workers contribute no departments')
@@ -67,7 +67,7 @@ try {
   const htmlInput = name => page.match(new RegExp(`name="${name}" value="([^"]+)"`))?.[1]
   const planId = htmlInput('planId'), fingerprint = htmlInput('fingerprint')
   assert.ok(planId && fingerprint)
-  await transfer.request('apply', { planId, reviewedFingerprint: '0'.repeat(64) }, 409)
+  await transfer.request('apply', { planId, reviewedFingerprint: '0'.repeat(64) }, 403)
   const applied = await h.raw('/app/import/execute', { cookie: owner, form: formFor({ source: 'hibob', action: 'apply', planId, fingerprint }) })
   assert.equal(applied.status, 303, (await applied.text()).slice(0, 250))
   assert.equal((await transfer.reconcile({ planId })).ok, true)
@@ -93,9 +93,9 @@ try {
   assert.equal(period.terms[0].manager.id, minaId)
   const fieldValue = ana.customFields.fields.find(item => item.key === 'cost_center')
   assert.equal(fieldValue.value, '140.5')
-  assert.equal(fieldValue.definitionVersionId, field.versionId)
+  assert.equal(fieldValue.history[0].definitionVersionId, field.versionId)
   assert.equal(fieldValue.history[0].effectiveFrom, effectiveFrom)
-  assert.ok(!ana.customFields.fields.some(item => item.key === 'office_zone'))
+  assert.deepEqual(ana.customFields.fields.find(item => item.key === 'office_zone').history, [])
   const priya = await api(`people/${find('priya.iyer@juniper.example')}`)
   assert.equal(priya.employment[0].endDate, '2024-09-30')
   assert.equal(priya.employment[0].terms[0].manager.id, minaId, 'a unique Reports to name can resolve within the report')
@@ -104,10 +104,19 @@ try {
   assert.equal(people.find(row => row.id === ren.id).status, 'upcoming')
   assert.equal(people.find(row => row.name === 'Chloé Nguyễn').workEmail, null)
 
-  const repeat = await transfer.plan(bundle)
-  await transfer.apply(repeat)
+  const repeatedPage = await h.raw('/app/import/preview', { cookie: owner, form })
+  assert.equal(repeatedPage.status, 200)
+  assert.ok((await repeatedPage.text()).includes(`name="planId" value="${planId}"`), 'repeating the native CSV upload reuses its reviewed plan')
+  await transfer.apply({ planId, fingerprint })
   assert.deepEqual(await api('people'), people)
   assert.deepEqual((await api(`people/${anaId}`)).customFields, ana.customFields)
+
+  // The operator API can encode the same CSV in a different bundle shape.
+  const comparison = await transfer.plan(bundle, { catchup: true })
+  assert.equal(comparison.counts.effects, 0)
+  await transfer.apply(comparison)
+  assert.deepEqual(await api('people'), people)
+  await transfer.undo(comparison)
 
   const other = await harness({ bindings: { OWNER_EMAIL: 'owner@another-company.example' } })
   try {
@@ -118,6 +127,7 @@ try {
     await anotherTransfer.request('plan', { uploadId }, 404)
     await other.api(`people/${anaId}`, otherOwner, undefined, 404)
     assert.deepEqual(await other.api('people', otherOwner), [])
+    await other.api('location.create', otherOwner, { name: 'Montréal', timezone: 'America/Toronto', workState: 'QC' })
     const otherPlan = await anotherTransfer.plan(bundle)
     await anotherTransfer.apply(otherPlan)
     const otherPeople = await other.api('people', otherOwner)
@@ -125,18 +135,37 @@ try {
     await anotherTransfer.undo(otherPlan)
     assert.deepEqual(await other.api('people', otherOwner), [])
     assert.deepEqual(await api('people'), people, 'undo in the other installation leaves this company intact')
+    const reimported = await anotherTransfer.plan(bundle)
+    await anotherTransfer.apply(reimported)
+    const former = otherPeople.find(person => person.workEmail === 'priya.iyer@juniper.example').id
+    assert.equal((await other.api(`people/${former}`, otherOwner)).status, 'former')
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto' }).format(Date.now())
+    await other.api('retention.adopt', otherOwner, { version: '2026-10-21' })
+    await other.api('retention.state', otherOwner, { state: 'QC', decision: 'none' })
+    await other.api('erasure.request', otherOwner, { person: former, source: 'own_request', receivedOn: today })
+    const erasure = await other.api(`erasure/preview?person=${former}`, otherOwner)
+    assert.deepEqual(erasure.blockers, [])
+    const receipt = await other.api('erasure.confirm', otherOwner, { person: former, digest: erasure.digest })
+    const refused = await anotherTransfer.plan(bundle, { status: 409 })
+    assert.equal(refused.error, 'erased_import_source')
+    assert.ok(JSON.stringify(refused).includes(receipt.receipt), 'the erased Bob source ID cannot be imported again')
+    await other.api(`people/${former}`, otherOwner, undefined, 404)
+    assert.deepEqual(await api('people'), people, 'erasure in the other installation leaves this company intact')
   } finally { await other.close() }
 
   const undone = await h.raw('/app/import/execute', { cookie: owner, form: formFor({ source: 'hibob', action: 'undo', planId }) })
   assert.equal(undone.status, 303)
   assert.deepEqual(await api('people'), [])
   const baseline = await transfer.plan(bundle)
-  await transfer.apply(baseline)
+  const reapplied = await transfer.apply(baseline)
+  const deferred = await api('import.access', { job: reapplied.job.id, choice: 'defer', reason: 'Complete cutover review first' })
+  assert.equal(deferred.deferred.length, people.length)
+  assert.deepEqual(deferred.invited, [])
   await api('access.give', { person: minaId })
   const manager = await h.signIn('mina.okafor@juniper.example', { requested: true })
   const scoped = await h.api(`people/${anaId}`, manager)
   assert.ok(!JSON.stringify(scoped).includes('140.5'), 'manager cannot see a restricted imported value')
-  await imports(h, manager, 'hibob').request('status', { planId: baseline.planId }, 403)
+  await imports(h, manager, 'hibob').request('status', { planId: baseline.planId }, 401)
   const blocked = await transfer.request('undo', { planId: baseline.planId }, 409)
   assert.equal(blocked.error, 'undo_blocked')
   console.log('MIGRATE-001 HiBob import passed')
