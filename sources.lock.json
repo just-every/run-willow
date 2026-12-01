@@ -711,7 +711,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "ce87c0f9b4b85f18096b7183c36f574f115f51ad6383d57d8a88ba18efd43a12",
+      "sha256": "bb8d2717f4167bca6954eeaeb383b2e7884f283a0c6a8ab14bb264f86078f53d",
       "executable": false
     },
     "agent-surface.json": {
@@ -747,7 +747,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "b8f546f1e086568f2fd9df24f224af597cb303d36ea7b8674a8c63ac4742be72",
+      "sha256": "b8cce07c45ea15f8395cc1d51731cc1e895b792830f6078c4843aa1196c12694",
       "executable": false
     },
     "DEMO.md": {
@@ -5075,7 +5075,7 @@
       "executable": false
     },
     "src/willow/benefits/work.ts": {
-      "sha256": "702235f209c8c24bcc749bd51bde006e66ca154ae8724d768886a5dda54d2a41",
+      "sha256": "c164484548bd3c2f1f8df2bdcc83b08a48236e6abae402e674ae904f56006456",
       "executable": false
     },
     "src/willow/business-settings.ts": {
@@ -6331,15 +6331,15 @@
       "executable": false
     },
     "src/willow/work-scheduler.ts": {
-      "sha256": "bb33f1db2b479d56c7aad6f34f7420709a4bc4aac90f4becffdffd809f720804",
+      "sha256": "3b685a1cb6894a0897b3e13f45ee5b65e922f7f1884b443dde835552e5f0407b",
       "executable": false
     },
     "src/willow/work-sources.ts": {
-      "sha256": "105844d7f56b1a6cccccf69dd5ce161adc7f17e3ffa6ce44db8dcc0d2187d008",
+      "sha256": "20f0f8667718bc76f14c7c0fd772f241cb1b00f0351bf40cbc37bfd77eefe8cb",
       "executable": false
     },
     "src/willow/work.ts": {
-      "sha256": "35d0b230f31815743eb2eecf1193b27c470fd6f75df6dcc23657af2fc930d9c7",
+      "sha256": "100248ab7c2b472bd8b814ded327433994229c53535f105bea35ff36fac8986d",
       "executable": false
     },
     "src/willow/workflow-plan.ts": {
@@ -6415,7 +6415,7 @@
       "executable": false
     },
     "tests/willow/benefits.mjs": {
-      "sha256": "63898d157979667bfe34e9a93e802029704017566f1b290770625f92edf76566",
+      "sha256": "7c5e3ab88e6ca1cda3c97f41ae3bb7dd1f1e47f954abdd1d488037d1d9796066",
       "executable": false
     },
     "tests/willow/bundle-review-fixture.mjs": {

@@ -31,6 +31,7 @@ export interface WorkSource {
  responsible: (actor: Actor) => boolean
  approval?: boolean
  fixedSchedule?: boolean
+ recipientPeriod?: string  // Self-service work may start before this employment period begins.
  notificationAllowed?: boolean
 }
 

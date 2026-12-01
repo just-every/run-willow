@@ -11,7 +11,7 @@ try {
   await h.raw('/setup', { cookie: owner, form: new URLSearchParams({ confirm: 'yes' }) })
   const { api, join, staff } = await fixture(h, owner)
   const { employee, hr, managera, payroll } = staff
-  const other = await join('Second new hire', { workEmail: 'second-hire@example.com', startDate: day(-3), managerPersonId: managera.person })
+  const other = await join('Upcoming new hire', { workEmail: 'second-hire@example.com', startDate: day(5) })
   const otherMember = await api('access.give', { person: other.person })
   const otherCookie = await h.signIn('second-hire@example.com', { requested: true })
   const benefits = cookie => h.api('benefits', cookie)
@@ -67,7 +67,7 @@ try {
   assert.deepEqual((await work(employee.cookie))[0].deliveries.map(delivery => [delivery.step, delivery.recipient, delivery.status]),
     [[0, employee.member, 'accepted']])
   assert.deepEqual((await work(otherCookie))[0].deliveries.map(delivery => [delivery.step, delivery.recipient, delivery.status]),
-    [[0, otherMember.id, 'accepted']])
+    [[0, otherMember.id, 'accepted']], 'A new hire with sign-in access can enroll and receive reminders before starting')
   for (const item of await work(hr.cookie)) {
     assert.deepEqual(item.deliveries.map(delivery => [delivery.step, delivery.recipient, delivery.status]),
       [[0, hr.member, 'accepted']])

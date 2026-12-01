@@ -58,9 +58,10 @@ export async function workState(env: Bindings) {
  return {policy,sources,members,schedules}
 }
 
-export async function memberUnavailable(env: Bindings, actor: Actor, date: string) {
+export async function memberUnavailable(env: Bindings, actor: Actor, date: string, recipientPeriod: string | null = null) {
  if (!actor.personId) return false
- const employed = await one(env,`SELECT 1 FROM wl_periods WHERE person_id=? AND start_date<=? AND (end_date IS NULL OR end_date>=?)`,actor.personId,date,date)
+ const employed = await one(env,`SELECT 1 FROM wl_periods WHERE person_id=? AND (end_date IS NULL OR end_date>=?)
+   AND ((? IS NULL AND start_date<=?) OR id=?)`,actor.personId,date,recipientPeriod,date,recipientPeriod)
  if (!employed) return true
  return !!await one(env,"SELECT 1 FROM wl_leave_requests WHERE person_id=? AND status='approved' AND start_date<=? AND end_date>=?",actor.personId,date,date)
 }
@@ -71,8 +72,8 @@ export async function workList(env: Bindings, actor: Actor) {
  for (const source of state.sources.filter(s=>s.visible(actor))) {
   const schedule = state.schedules.get(source.key)!
   const owner = state.members.find(a=>a.id===schedule.owner), substitute = state.members.find(a=>a.id===schedule.substitute)
-  const unavailable = !owner || !workAuthority(source,owner) || await memberUnavailable(env,owner,date)
-  const covered = unavailable && schedule.due_date<date && substitute && workAuthority(source,substitute) && !await memberUnavailable(env,substitute,date)
+  const unavailable = !owner || !workAuthority(source,owner) || await memberUnavailable(env,owner,date,source.recipientPeriod)
+  const covered = unavailable && schedule.due_date<date && substitute && workAuthority(source,substitute) && !await memberUnavailable(env,substitute,date,source.recipientPeriod)
   const effective = covered ? substitute : unavailable ? null : owner
   const person = source.personId ? await one(env,'SELECT legal_name,preferred_name FROM wl_people WHERE id=?',source.personId) : null
   items.push({person: person ? displayName(person) : null,source:source.key,kind:source.kind,title:source.title,path:source.path,progress:source.progress,dueDate:schedule.due_date,nextAction:schedule.next_action,revision:schedule.revision,owner:schedule.owner,ownerName:owner?.name??(await one(env,'SELECT name FROM wl_members WHERE id=?',schedule.owner))?.name??'No member assigned',substitute:schedule.substitute,substituteName:substitute?.name??null,effectiveOwner:effective?.id??null,coverage:covered?'covered':unavailable?'blocked':'assigned',overdue:schedule.due_date<date,
