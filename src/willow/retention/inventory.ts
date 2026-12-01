@@ -34,7 +34,18 @@ const OP = '(SELECT id FROM oa_operators WHERE lower(email) = ?5)'
 const APPS = "(SELECT id FROM wl_hiring_applications WHERE ?3 <> '' AND lower(contact_email) = ?3)"
 const SELFC = '(SELECT id FROM wl_self_changes WHERE person_id = ?1)'
 const SURVEYA = '(SELECT id FROM wl_survey_answers WHERE member_id = ?2)'
-const MEMBER_ROWS = (table: string, column: string): Store => ({ id: `${table}:${column}`, table, label: `${table.replace(/^wl_/, '').replace(/_/g, ' ')} authored by the person`, kind: 'authored', from: `${table} t WHERE t.${column} = ?2${table === 'wl_comp_records' || table === 'wl_sign_requests' ? ' AND t.person_id <> ?1' : ['wl_sign_events', 'wl_sign_payloads'].includes(table) ? ' AND t.request_id NOT IN (SELECT id FROM wl_sign_requests WHERE person_id=?1)' : ''}` })
+const SUBJECT_ROWS: Record<string, string> = {
+  wl_comp_records: 't.person_id = ?1',
+  wl_sign_requests: 't.person_id = ?1',
+  wl_sign_events: 't.request_id IN (SELECT id FROM wl_sign_requests WHERE person_id=?1)',
+  wl_sign_payloads: 't.request_id IN (SELECT id FROM wl_sign_requests WHERE person_id=?1)',
+  wl_hiring_events: `t.application_id IN ${APPS}`,
+}
+const MEMBER_ROWS = (table: string, column: string): Store => {
+  const subjectRows = SUBJECT_ROWS[table]
+  return { id: `${table}:${column}`, table, label: `${table.replace(/^wl_/, '').replace(/_/g, ' ')} authored by the person`, kind: 'authored',
+    from: `${table} t WHERE t.${column} = ?2${subjectRows ? ` AND NOT (${subjectRows})` : ''}` }
+}
 
 const cls = (key: ClassKey): Kind => ({ class: key })
 const s = (id: string, table: string, label: string, kind: Kind, from: string, extra: Partial<Store> = {}): Store => ({ id, table, label, kind, from: `${table} t WHERE ${from}`, ...extra })
@@ -97,6 +108,7 @@ export const STORES: Store[] = [
   s('review_summaries', 'wl_review_summaries', 'Review summaries', cls('personnel'), 't.person_id = ?1', { ms: 't.created_at' }),
   s('review_withholdings', 'wl_review_withholdings', 'Review withholdings', cls('personnel'), 't.summary_id IN (SELECT id FROM wl_review_summaries WHERE person_id = ?1)', { ms: 't.created_at' }),
   s('applications', 'wl_hiring_applications', 'Applications under the person\'s work email', cls('personnel'), `t.id IN ${APPS}`, { ms: 't.created_at' }),
+  s('application_events', 'wl_hiring_events', 'Application stage history', cls('personnel'), `t.application_id IN ${APPS}`, { ms: 't.at' }),
   s('resumes', 'wl_hiring_resumes', 'Resume versions', cls('personnel'), `t.application_id IN ${APPS}`, { ms: 't.uploaded_at', blob: 't.size' }),
   s('scorecards', 'wl_hiring_scorecards', 'Interviewer scorecards about the applicant', cls('personnel'), `t.application_id IN ${APPS}`, { ms: 't.created_at' }),
   s('doc_acks', 'wl_acknowledgements', 'Document receipts', cls('personnel'), 't.person_id = ?1', { ms: 't.at' }),
