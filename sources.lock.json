@@ -6558,7 +6558,7 @@
       "executable": false
     },
     "tests/willow/leave-policies-browser.mjs": {
-      "sha256": "b0f0ce5dd743909fdd341f056558e88d25b72fd5d6f71dade203ac3ce350bb98",
+      "sha256": "d0830a4b87a87fd8aad118cf6217a9893fbea6e9c9fa6b8f6485840da71df585",
       "executable": false
     },
     "tests/willow/leave-policies.mjs": {
