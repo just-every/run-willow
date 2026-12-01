@@ -504,7 +504,13 @@ try {
     await record(rowFor(await read(), missingId.person))
     report = await read()
     assert.equal(report.status, 'matched')
-    const matched = rowFor(report, ids.mia)
+
+    await record(rowFor(report, ids.mia), '63000')
+    report = await read()
+    assert.deepEqual(report.rows.filter(row => row.status !== 'matched').map(row => [row.person, row.status]), [[ids.mia, 'differs']])
+    assert.equal(report.status, 'open', 'the unchanged employee’s salary mismatch alone keeps the period open')
+    await record(rowFor(report, ids.mia))
+    const matched = rowFor(await read(), ids.mia)
 
     await h.api('mover.schedule', cookie.owner, { period: matched.period, effectiveFrom: addDays(rosterPeriod.periodEnd, 1), reason: 'Raise for the next period', payBasis: 'salary', payAmount: '69000' })
     assert.equal((await read()).status, 'matched', 'a change outside the selected period leaves its observation current')

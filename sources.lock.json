@@ -6528,7 +6528,7 @@
       "executable": false
     },
     "tests/willow/flows.mjs": {
-      "sha256": "c36336085e58a174bf4e993cc25b826a4ea04ff112dbfa813ec77fe284a7a030",
+      "sha256": "23e79b4e3e6d230205887c688678c9afd132113d580e27e81049b6f719454c90",
       "executable": false
     },
     "tests/willow/harness.mjs": {
