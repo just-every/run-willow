@@ -145,16 +145,19 @@ export async function importDoorResponse(request: Request, env: Bindings): Promi
     if(response?.ok && path.endsWith('/plan') && prepared) {
       const { preview, locations } = prepared as Awaited<ReturnType<typeof uploadedSource>>
       const plan = await response.json() as { rejected: { kind: string; sourceId: string; reason: string }[] }
-      const { carry, rejected, ...summary } = preview
+      const { carry, rejected, history, ...summary } = preview
       const rowRejections = new Map(rejected.map(row => [canonicalJson([row.location, row.reason]), row]))
       const plannedRejections = plan.rejected.map(item => {
         const location = locations.get(canonicalJson([item.kind, item.sourceId])) ?? item.sourceId
         rowRejections.set(canonicalJson([location, item.reason]), { location, reason: item.reason })
         return { ...item, location }
       })
+      const blockedEmployment = new Set(plannedRejections.filter(row => row.kind === 'employment').map(row => row.sourceId))
+      const acceptedHistory = history.filter(row => !blockedEmployment.has(`employment:${row.employeeSourceId}`))
+        .map(({ employeeSourceId: _employeeSourceId, ...row }) => row)
       return Response.json({
-        ...summary, ...plan, rejected: plannedRejections,
-        ...(namespace === 'bamboohr' ? { carry } : { filename: carry.employees_name }),
+        ...summary, ...plan, rejected: plannedRejections, history: acceptedHistory,
+        filename: carry.employees_name,
         rowRejections: [...rowRejections.values()],
       }, { headers: response.headers })
     }

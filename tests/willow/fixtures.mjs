@@ -27,6 +27,32 @@ export function employeesCsv({ conflictingEmail }) {
   ])
 }
 
+export const historyEmployeesCsv = csv([
+  ['id', 'employeeNumber', 'firstName', 'lastName', 'workEmail', 'hireDate', 'jobTitle', 'payRate', 'payType', 'paidPer'],
+  ['801', 'E801', 'Quin', 'Feeney', 'quin.feeney@example.com', '2020-01-06', 'Engineering Manager', '', '', ''],
+  ['802', 'E802', 'Sable', 'Mora', 'sable.mora@example.com', '2021-01-04', 'Current Report Title', '135000 AUD', 'Salary', 'Year'],
+])
+
+export const jobHistoryCsv = csv([
+  ['Employee #', 'Effective Date', 'Job Title', 'Department', 'Location', 'Reports To', 'Division'],
+  ['E802', '2024-01-01', 'Engineering Lead', 'Platform', 'Perth', 'Feeney, Quin', 'Operations'],
+  ['E802', '2021-01-04', 'Engineer I', 'Field Engineering', 'Perth', 'Quin Feeney', 'Operations'],
+  ['E802', '2023-08-01', 'Engineer II', 'Platform', 'Perth', 'Quin Feeney', 'Operations'],
+  ['E802', '2023-08-01', 'Engineer II', 'Platform', 'Perth', 'Quin Feeney', 'Operations'],
+  ['E802', '2020-12-31', 'Before Hire', '', '', '', ''],
+  ['E999', '2023-01-01', 'Unmatched Person', '', '', '', ''],
+])
+
+export const compensationHistoryCsv = csv([
+  ['employeeId', 'startDate', 'rate', 'type', 'paidPer', 'currency'],
+  ['802', '2024-01-01', '$103,456.78 USD', 'Salary', 'Year', 'USD'],
+  ['802', '2021-04-15', '67,231.11', 'Salary', 'Year', 'AUD'],
+  ['802', '2022-09-01', '42.37', 'Hourly', 'Hour', 'AUD'],
+  ['802', '2022-12-01', '-52.28', 'Hourly', 'Hour', 'AUD'],
+  ['802', '2023-02-01', '45.00', 'Hourly', 'Hour', 'AUD'],
+  ['802', '2023-02-01', '46.00', 'Hourly', 'Hour', 'AUD'],
+])
+
 export const balancesCsv = csv([
   ['id', 'timeOffType', 'balance', 'units', 'asOf'],
   ['101', 'Annual Leave', '112.5', 'hours', '2026-06-30'],

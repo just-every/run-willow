@@ -2,22 +2,26 @@
 // period also checks the live graph in its batch, including concurrent native work.
 import type { Bindings } from '../auth.server'
 import { one } from './core'
-import { assertManagerChange, ORGANIZATION_SNAPSHOT, type ManagerChange, type OrganizationSnapshot } from './organization'
+import { assertManagerChange, ORGANIZATION_SNAPSHOT, type OrganizationSnapshot, type OrganizationTerm } from './organization'
+import type { HistoryVersion } from './movein/history'
 
 export async function validateImportedOrganization(env: Bindings, entries: { effects: { targetKind: string; targetId: string; value: unknown }[] }[]) {
   const row = await one<{ snapshot: string }>(env, ORGANIZATION_SNAPSHOT)
   const snapshot = JSON.parse(row!.snapshot) as OrganizationSnapshot
-  const changes: ManagerChange[] = entries.flatMap(entry => entry.effects.filter(effect => effect.targetKind === 'period').map(effect => {
+  const changes = entries.flatMap(entry => entry.effects.filter(effect => effect.targetKind === 'period').map(effect => {
     const value = effect.value as Record<string, any>
-    return { period: { id: effect.targetId, personId: value.person, startDate: value.startDate, endDate: value.endDate },
-      term: { id: value.terms.id, effectiveFrom: value.startDate, managerPersonId: value.terms.managerPersonId } }
+    const terms: OrganizationTerm[] = [{ ...value.terms, effectiveFrom: value.startDate }, ...(value.history as HistoryVersion[] ?? [])]
+      .map(({ id, effectiveFrom, managerPersonId }) => ({ id, periodId: effect.targetId, effectiveFrom, managerPersonId }))
+    return { period: { id: effect.targetId, personId: value.person, startDate: value.startDate, endDate: value.endDate }, terms }
   }))
   const planned = new Set(changes.map(change => change.period.id))
   const final = {
     periods: [...snapshot.periods.filter(period => !planned.has(period.id)), ...changes.map(change => change.period)],
-    terms: [...snapshot.terms.filter(term => !planned.has(term.periodId)), ...changes.map(change => ({ ...change.term!, periodId: change.period.id }))],
+    terms: [...snapshot.terms.filter(term => !planned.has(term.periodId)), ...changes.flatMap(change => change.terms)],
   }
-  for (const change of changes) assertManagerChange({ ...final, terms: final.terms.filter(term => term.id !== change.term!.id) }, change)
+  for (const { period, terms: [term] } of changes) {
+    assertManagerChange({ ...final, terms: final.terms.filter(item => item.id !== term.id) }, { period, term })
+  }
 }
 
 export const ORGANIZATION_ACYCLIC = `WITH RECURSIVE boundaries(day) AS (

@@ -2,6 +2,7 @@ import { auditTrailProof } from './audit-trail.mjs'
 import { sectionDoorProof } from './levels-section-doors.mjs'
 import { jobDoorProof } from './levels-job-doors.mjs'
 import { exerciseImportDoor } from './import-door.mjs'
+import { proveBamboohrHistory } from './import-history.mjs'
 import { imports } from './import-transport.mjs'
 import { queuedEntrypoint } from '@runeditrun/rer/queued-entry'
 const queued = await queuedEntrypoint(import.meta.url, 'test:flows'); if (queued !== null) process.exit(queued)
@@ -677,3 +678,5 @@ try {
 } finally {
   await h.close()
 }
+
+await check('MIGRATE-002', proveBamboohrHistory)

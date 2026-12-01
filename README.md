@@ -136,11 +136,12 @@ use the local sign-in steps above and [Getting started](docs/getting-started.md)
 
 ## Moving in
 
-Move in reads BambooHR employee reports, time-off balances and documents, and
-Rippling employee grid reports downloaded as CSV. The owner reviews the preview
-and applies it. Balances arrive as proposals to sign off, and undo removes an
-untouched import. [Export and upload instructions](docs/move-in.md) ·
-[Import protocol](IMPORTING.md) · [Cutover checklist](FIELD-AUTHORITY.md#cutover-checklist)
+Move in reads BambooHR employee reports, job and compensation history, time-off
+balances and documents, plus Rippling employee grid reports and HiBob General
+reports. The owner reviews and applies the preview. Balances arrive as proposals
+to sign off, and undo removes an untouched import. [Export and upload
+instructions](docs/move-in.md) · [Import protocol](IMPORTING.md) ·
+[Cutover checklist](FIELD-AUTHORITY.md#cutover-checklist)
 
 ## Documents
 

@@ -48,7 +48,7 @@ export async function prepareHibob(env: Bindings, input: Input) {
   insist(['DMY', 'MDY', 'YMD'].includes(order), 'invalid_date_format')
   const scheduleId = input.text('schedule', { optional: true, max: 100 }) || null
   if (scheduleId) insist(await one(env, 'SELECT 1 FROM wl_schedules WHERE id=?', scheduleId), 'schedule_not_found', 404)
-  for (const name of ['balances', 'documents', 'tables']) insist(!await kitFile(input, name, true), 'hibob_employee_report_only')
+  for (const name of ['balances', 'documents', 'tables', 'jobHistory', 'compensationHistory']) insist(!await kitFile(input, name, true), 'hibob_employee_report_only')
   const file = (await kitFile(input, 'employees', false))!
   insist(/\.csv$/i.test(file.filename), 'hibob_csv_required')
   const csv = readCsv(file.bytes, file.filename, { keepBlankRows: true })
@@ -85,7 +85,7 @@ export async function prepareHibob(env: Bindings, input: Input) {
   const preview: Preview = {
     fingerprint: '', counts: {}, people: { active: 0, upcoming: 0, former: 0 },
     create: { departments: [], locations: [] }, rejected: [], attention: [], unknowns: [],
-    balances: [], documents: [], tables: [],
+    balances: [], documents: [], tables: [], history: [],
     gaps: [
       'Each worker contributes one employment period with the role, site and reporting line in this snapshot. Earlier employment and job changes require separate records.',
       'Pay, payroll identifiers, leave balances, documents and record tables require separate setup in Willow.',
