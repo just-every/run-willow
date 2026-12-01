@@ -247,6 +247,7 @@ try {
   const i9Rows = entries => entries
     .filter(item => item.row?.case_id === i9Hire.case && (['wl_i9_revisions', 'wl_i9_everify_events'].includes(item.table) ||
       item.table === 'wl_case_tasks' && item.row.action?.startsWith('i9_')))
+    .map(({ table, row }) => ({ table, row }))
     .sort((a, b) => a.table.localeCompare(b.table) || (a.row.section ?? a.row.position ?? 0) - (b.row.section ?? b.row.position ?? 0) ||
       (a.row.version ?? 0) - (b.row.version ?? 0))
   const originalI9Rows = i9Rows(items)
@@ -464,6 +465,7 @@ try {
     if (record.kind === 'part') restoredI9Rows.push(...i9Rows(record.items))
   }
   assert.deepEqual(i9Rows(restoredI9Rows), originalI9Rows, 'Import and re-export preserve every I-9 and E-Verify row field')
+  console.log('US-001 archive: signed records, assignments and E-Verify fields preserved after restore')
   server = await harness({persistTo:join(source,'.wrangler/state'),port:sourcePort,bindings:modelBindings,provider:provider('source')})
   const unchangedOwner = await server.signIn('owner@example.com')
   assert.equal((await api('policy-escalations',unchangedOwner)).find(row=>row.id===policyFollowup.id).status,'open','Restored HR contact completion leaves the source request unchanged')
