@@ -1,0 +1,4 @@
+employeeNumber,firstName,lastName,workEmail,hireDate,employmentStatus,jobTitle,department,location,supervisorEId,Fulfillment station
+SM101,Robin,Hale,robin@saltmarsh.example,2024-03-04,Full-Time,Warehouse lead,Fulfillment,Bath warehouse,,dispatch
+SM102,Ellis,Pike,ellis@saltmarsh.example,2025-01-13,Full-Time,Returns associate,Fulfillment,Bath warehouse,SM101,returns
+SM103,Jamie,Reed,jamie@saltmarsh.example,2025-05-12,Full-Time,Customer service lead,Customer care,Portland office,,office

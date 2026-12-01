@@ -50,3 +50,22 @@ operation, real provider delivery or a reconciled payroll handoff. Keep source
 integrity current with `node scripts/edition-authoring/cli.mjs lock` after
 intentional edits, then run its `check` command. Do not overwrite local work
 when adopting upstream changes.
+
+## Keep a local business installation beside the generic seed
+
+Setup with branded answers changes tracked files before building. To keep the
+seed's defaults clean while retaining a working installation, start in the
+seed checkout and run:
+
+```sh
+git worktree add --detach ../willow-local HEAD
+cd ../willow-local
+rer install
+rer run browser:install
+```
+
+Run setup and dev from that directory. Its branding, local database and
+owner sign-in belong to that installation. Keep the directory when stopping
+or restarting. Run the seed's checks and commit the reusable example from
+the original checkout. To verify the branded derivative itself, regenerate
+and check its own source lock after setup.

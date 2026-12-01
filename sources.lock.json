@@ -718,7 +718,7 @@
       "executable": false
     },
     "AGENTS.consumer.md": {
-      "sha256": "b7068b12e28c2f359ee23f66711bbe61cb087b3f9f8e07aa736de974c37050d0",
+      "sha256": "aeac8c55a2ce3931892aa0d1319d8af00f460c0e15a63de929115ddee6911064",
       "executable": false
     },
     "AGENTS.md": {
@@ -835,6 +835,14 @@
     },
     "examples/brightpath-physio/README.md": {
       "sha256": "17fc0992cf0b4cb1aa94b41b053b38bd73473fa9311376abf9a688a8dc7aabb7",
+      "executable": false
+    },
+    "examples/saltmarsh-outdoor/branding.json": {
+      "sha256": "5538e83ecbd308f027f0b2ad8e6dada6164332f3d882c4a1f3e42d9452b577d1",
+      "executable": false
+    },
+    "examples/saltmarsh-outdoor/employees.csv": {
+      "sha256": "730bab522fb0611fa5c02ce55bb282ba17d8c627f751430a24f599db4e93e0d3",
       "executable": false
     },
     "EXPORTING.md": {
