@@ -1,3 +1,4 @@
+import { timeClockProof } from './time-clock.mjs'
 import { auditTrailProof } from './audit-trail.mjs'
 import { sectionDoorProof } from './levels-section-doors.mjs'
 import { jobDoorProof } from './levels-job-doors.mjs'
@@ -431,6 +432,10 @@ try {
     await h.api(`preview?member=${ids.patMember}&person=${ids.sam}`, cookie.mia, undefined, 403)
   })
 
+  await check('TIME-001', async () => {
+    ids.timesheet = await timeClockProof(h, cookie, ids, addDays(today, -30))
+  })
+
   await check('WIL-03', async () => {
     // ROLE-001: preserve the exact legacy combinations in named levels before
     // crawling every registered door. No preset substitution or extra grants.
@@ -464,7 +469,7 @@ try {
     const eeoApplication = await h.api('hiring.candidate', cookie.owner, { opening: eeoOpening.id, name: 'Access Applicant', contactEmail: 'scope-applicant@example.com', source: 'Direct application' })
     await h.api('hiring.close', cookie.owner, { application: eeoApplication.id, revision: eeoApplication.revision, openingRevision: eeoOpening.revision, outcome: 'rejected' })
     const selectedReport=await h.api('report.save',cookie.owner,{definition:{name:'synthetic-willow-9701 limited report',columns:['name','jobTitle','phone','payAmount'],asOf:'today',status:'all'}})
-    const values = { signaturePayloadFile:['unknown-payload'],signatureReviewFile:['unknown-review'],signatureRequest:['unknown-signature'],signatureFile:['unknown-signature'], aiWorkflow:['unknown-workflow'], builtinReport:['builtin-headcount','builtin-payroll','builtin-i9-documents'],builtinReportCsv:['builtin-headcount','builtin-payroll','builtin-i9-documents'],builtinReportXlsx:['builtin-headcount','builtin-payroll','builtin-i9-documents'],eeoPreboarding: [eeoPacket.id], eeoApplicant: [eeoApplication.id], eeoPerson: [ids.sam, ids.lee], erasureReceipt: ['unknown-receipt'], eeoRun: ['unknown-run'], eeoRunPeople: ['unknown-run'], eeoRunAggregate: ['unknown-run'], hiringOpening: ['unknown-opening'], hiringApplication: ['unknown-application'], levelReview: ['unknown-review'], performanceCycle: ['unknown-review'], performanceFile: ['unknown-review'], surveyPlan: ['unknown-plan'], surveyCsv: ['unknown-survey'], survey: ['unknown-survey'], surveyResults: ['unknown-survey'], compensationCycle: ['unknown-cycle'], companyFile: ['unknown-shared-file'], protectedCase: ['unknown-protected'], protectedDetail: ['unknown-protected','unknown-protected?certificate=1'], customReport: [selectedReport.id], customReportCsv: [selectedReport.id], customReportXlsx: [selectedReport.id], selfChange: ['unknown-self-change'], modelDraft: ['unknown-proposal'], changeRequest: ['unknown-request'], change: ['unknown-request', 'unknown-request?attachment=unknown'], person: [...people, 'me'], context: [...people, 'me'], case: cases, leave: requests, batch: ids.batches, proposal: ids.proposals, request: requests, batchFile: ids.batches, document: versions }
+    const values = { timesheet: [ids.timesheet], signaturePayloadFile:['unknown-payload'],signatureReviewFile:['unknown-review'],signatureRequest:['unknown-signature'],signatureFile:['unknown-signature'], aiWorkflow:['unknown-workflow'], builtinReport:['builtin-headcount','builtin-payroll','builtin-i9-documents'],builtinReportCsv:['builtin-headcount','builtin-payroll','builtin-i9-documents'],builtinReportXlsx:['builtin-headcount','builtin-payroll','builtin-i9-documents'],eeoPreboarding: [eeoPacket.id], eeoApplicant: [eeoApplication.id], eeoPerson: [ids.sam, ids.lee], erasureReceipt: ['unknown-receipt'], eeoRun: ['unknown-run'], eeoRunPeople: ['unknown-run'], eeoRunAggregate: ['unknown-run'], hiringOpening: ['unknown-opening'], hiringApplication: ['unknown-application'], levelReview: ['unknown-review'], performanceCycle: ['unknown-review'], performanceFile: ['unknown-review'], surveyPlan: ['unknown-plan'], surveyCsv: ['unknown-survey'], survey: ['unknown-survey'], surveyResults: ['unknown-survey'], compensationCycle: ['unknown-cycle'], companyFile: ['unknown-shared-file'], protectedCase: ['unknown-protected'], protectedDetail: ['unknown-protected','unknown-protected?certificate=1'], customReport: [selectedReport.id], customReportCsv: [selectedReport.id], customReportXlsx: [selectedReport.id], selfChange: ['unknown-self-change'], modelDraft: ['unknown-proposal'], changeRequest: ['unknown-request'], change: ['unknown-request', 'unknown-request?attachment=unknown'], person: [...people, 'me'], context: [...people, 'me'], case: cases, leave: requests, batch: ids.batches, proposal: ids.proposals, request: requests, batchFile: ids.batches, document: versions }
     const fill = (pattern, name) => {
       const base = pattern.replace(/^\^|\$$/g, '').replace(/\\\./g, '.')
       if (name === 'employeeBundle') return ['self', 'team', 'organization'].map(scope => `${base}?scope=${scope}&fields=name,phone,payAmount,payrollId&history=employment,leave,lifecycle,documents`)

@@ -72,7 +72,10 @@ const query = (url: URL) => Input.of(Object.fromEntries(url.searchParams))
 import { workList } from './work'
 import { progress } from './progress'
 
+import { timeHome, timesheet } from './time/store'
+
 export const views: Record<string, View> = {
+  time: timeHome, timesheet: (env, actor, _request, id) => timesheet(env, actor, id),
   webhooks:webhookList,
   signatureRequests,signatureRequest:(env,actor,_request,id,url)=>signatureRequest(env,actor,id,url.searchParams.get('asOf')??undefined),
   signatureTemplates,

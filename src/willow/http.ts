@@ -28,6 +28,7 @@ import { packetRecord } from './preboarding'
 import { applicantRecord } from './eeo-applicants'
 import { invitationRecordPage } from './ui/eeo-invitations'
 import { hiringPage, hiringOpeningPage, hiringApplicationPage } from './ui/hiring'
+import { timePage, timesheetPage } from './ui/time'
 import { trainingPage } from './ui/training'
 import { reconcileRecipients } from './performance/store'
 import { performancePage, reviewPage, goalsPage } from './ui/performance'
@@ -219,6 +220,8 @@ type Page = (env: Bindings, actor: Actor, request: Request, url: URL, id: string
 const csv = (body: string, filename: string) => new Response(body, { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${filename}"`, 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' } })
 
 const pages: Record<string, Page> = {
+  time: (env, actor, _request, url) => timePage(env, actor, url),
+  timesheet: (env, actor, _request, url, id) => timesheetPage(env, actor, id, url),
   proposalInstructions: (_env, actor, _request, url) => proposalInstructionsPage(actor, url),
   webhooks:(env,actor,_request,url)=>webhooksPage(env,actor,url),
   apiCredentials:(env,actor,request,url)=>credentialsPage(env,actor,url,request),
