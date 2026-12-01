@@ -6,7 +6,7 @@ const explanations: Record<string,string> = {
   loopback_required: 'The local import request could not verify this computer’s address. Reopen Willow at the address printed by rer dev.',
   origin_required: 'The import request did not come from this Willow address. Reopen Move in and submit the form again.',
   employees_headers: 'The employee report needs id or employeeNumber, firstName, lastName and hireDate columns.',
-  rippling_headers: 'The Rippling CSV needs Employee ID, Employee Full Name (or First Name and Last Name), Start Date and Title. Include Employee ID in the download settings.',
+  rippling_headers: 'The Rippling CSV needs Employee ID, Employee (or First Name and Last Name), Start Date and Title. Include Employee ID in the download settings.',
   rippling_duplicate_headers: 'The Rippling CSV has repeated column names. Give each report column a unique label and download it again.',
   rippling_csv_required: 'Download the Rippling employee grid report in CSV format.',
   rippling_employee_report_only: 'For Rippling, upload the employee report on its own.',

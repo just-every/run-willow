@@ -26,7 +26,7 @@ export async function importPage(env: Bindings, actor: Actor, url: URL) {
 <section class="card"><h2>1. Preview</h2><form method="post" action="/app/import/preview" enctype="multipart/form-data">
 ${select('Source', 'source', Object.entries(IMPORT_SOURCES).map(([value, source]) => ({ value, label: source.label })), 'bamboohr')}
 ${fileField('Employee report (BambooHR CSV or XLSX, Rippling CSV)', 'employees', { required: true, accept: '.csv,.xlsx' })}
-<p>For Rippling, download an employee grid report as CSV with Employee ID included and ISO dates. Add Employee Full Name, Start Date and Title. Add End Date for former employees and Manager – Work Email for reporting lines. <a href="https://developer.rippling.com/documentation/rippling-platform/reports/sharing#download-a-report">Rippling download options</a></p>
+<p>For Rippling, add Employee, Start Date and Title to an employee grid report, then download it as CSV with Employee ID included and ISO dates. Add End Date for former employees and Manager – Work Email for reporting lines. <a href="https://developer.rippling.com/documentation/rippling-platform/reports/sharing#download-a-report">Rippling download options</a></p>
 <fieldset><legend>Optional BambooHR files</legend>
 ${fileField('Time-off balances (.csv: id, timeOffType, balance, units, asOf)', 'balances', { accept: '.csv' })}
 ${fileField('Documents (.zip with manifest.csv: file, id, category, title)', 'documents', { accept: '.zip' })}
@@ -56,7 +56,7 @@ export async function previewPage(env: Bindings, actor: Actor, input: Input, url
   }
   const prepared = await prepareMoveIn(env, input, source)
   const plan = await uploadAndPlan(env,request,source,{...prepared.preview.carry,...(input.flag('catchup')?{catchup:'yes'}:{})})
-  const preview = {...prepared.preview, fingerprint:plan.fingerprint, counts:plan.counts}
+  const preview = { ...prepared.preview, ...plan } as typeof prepared.preview
 
   const policyList = await policies(env)
   const carried = (except: string[] = []): Html[] => Object.entries(preview.carry).filter(([name]) => !except.some(prefix => name.startsWith(prefix))).map(([name, value]) => hidden(name, value))

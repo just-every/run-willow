@@ -57,7 +57,10 @@ async function uploadedSource(env: Bindings, key: string, namespace: ImportSourc
       return prepared.records.map(({kind,sourceId,payload}) => ({kind,sourceId,payload}))
     },
   }
-  return {...source,preview:prepared.preview}
+  const locations = new Map(prepared.records.map(record => [
+    canonicalJson([record.kind, record.sourceId]), `${record.location.artifact} row ${record.location.row}`,
+  ]))
+  return {...source,preview:prepared.preview,locations}
 }
 
 export async function importDoorResponse(request: Request, env: Bindings): Promise<Response | null> {
@@ -70,7 +73,7 @@ export async function importDoorResponse(request: Request, env: Bindings): Promi
     const key = await doorKey(env)
     const owner = await one<{id:string}>(env, "SELECT m.id FROM wl_members m JOIN oa_operators o ON lower(o.email)=m.email WHERE o.role='owner' AND o.status='active' AND m.status='active'")
     if (!owner) return Response.json({error:'owner_required'}, {status:401})
-    let prepared: (ImportDoorSource & {preview:Preview}) | null = null
+    let prepared: Awaited<ReturnType<typeof uploadedSource>> | null = null
     const body = async () => {
       const length = request.headers.get('content-length')
       insist(!length || Number(length)<=100_000, 'request_too_large', 413)
@@ -133,8 +136,12 @@ export async function importDoorResponse(request: Request, env: Bindings): Promi
       },
     })(request)
     if(response?.ok && path.endsWith('/plan') && prepared) {
-      const summary=(prepared as {preview:Preview}).preview
-      return Response.json({...summary,...await response.json() as object},{headers:response.headers})
+      const { preview, locations } = prepared as { preview: Preview; locations: Map<string, string> }
+      const plan = await response.json() as { rejected: { kind: string; sourceId: string; reason: string }[] }
+      const rejected = plan.rejected.map(row => ({
+        ...row, location: locations.get(canonicalJson([row.kind, row.sourceId])) ?? row.sourceId,
+      }))
+      return Response.json({ ...preview, ...plan, rejected }, {headers:response.headers})
     }
     return response
   } catch (error) {

@@ -26,6 +26,10 @@ import { columnKey as normal, IMPORT_SOURCES, importedPersonId, RIPPLING_COLUMNS
 
 const legacyNamespace = 'bamboohr', legacyVersion = IMPORT_SOURCES.bamboohr.version, destination = 'people'
 const FILE_BYTES = 8_000_000
+const ripplingEmploymentTypes = new Map([
+  ['full time', 'full_time'], ['part time', 'part_time'], ['casual', 'casual'],
+  ['fixed term', 'fixed_term'], ['temporary', 'fixed_term'],
+])
 
 const ALIASES: Record<string, string[]> = {
   id: ['id', 'eeid', 'employeeid'], employeeNumber: ['employeenumber', 'employee', 'employeeno'], firstName: ['firstname'], lastName: ['lastname'], preferredName: ['preferredname'],
@@ -40,7 +44,7 @@ const ALIASES: Record<string, string[]> = {
 function reader(header: string[], aliases = ALIASES) {
   const columns = header.map(normal)
   const index = Object.fromEntries(Object.entries(aliases).map(([field, names]) => [field, aliases === ALIASES ? columns.findIndex(column => names.includes(column)) : names.map(name => columns.indexOf(name)).find(index => index >= 0) ?? -1]))
-  return { has: (field: string) => (index[field] ?? -1) >= 0, get: (cells: string[], field: string) => (index[field] ?? -1) >= 0 ? (cells[index[field]] ?? '').trim() : '' }
+  return { index, has: (field: string) => (index[field] ?? -1) >= 0, get: (cells: string[], field: string) => (cells[index[field]] ?? '').trim() }
 }
 
 export type DateOrder = 'DMY' | 'MDY' | 'YMD'
@@ -144,9 +148,11 @@ export async function prepareMoveIn(env: Bindings, input: Input, namespace: Impo
   const hasSplitName = read.has('firstName') && read.has('lastName')
   if (rippling) {
     const columns = header.map(name => name.trim().toLowerCase())
-    insist(new Set(columns).size === columns.length, 'rippling_duplicate_headers')
-    if (!read.has('id') || !(read.has('legalName') || hasSplitName) || !read.has('hireDate') || !read.has('jobTitle')) {
-      throw new WillowError('rippling_headers', 400, { found: header, needs: ['Employee ID', 'Employee Full Name or First Name and Last Name', 'Start Date', 'Title'] })
+    const known = new Set(Object.values(RIPPLING_COLUMNS).flat())
+    const recognized = header.map(normal).filter(name => known.has(name))
+    insist(new Set(columns).size === columns.length && new Set(recognized).size === recognized.length, 'rippling_duplicate_headers')
+    if (!read.has('id') || !(read.has('legalName') || hasSplitName || read.has('displayName')) || !read.has('hireDate') || !read.has('jobTitle')) {
+      throw new WillowError('rippling_headers', 400, { found: header, needs: ['Employee ID', 'Employee or First Name and Last Name', 'Start Date', 'Title'] })
     }
   } else if ((!read.has('id') && !read.has('employeeNumber')) || !hasSplitName || !read.has('hireDate')) {
     throw new WillowError('employees_headers', 400, { found: header, needs: ['id or employeeNumber', 'firstName', 'lastName', 'hireDate'] })
@@ -156,9 +162,11 @@ export async function prepareMoveIn(env: Bindings, input: Input, namespace: Impo
     payload: Object.fromEntries(header.map((name, column) => [name || `column ${column + 1}`, cells[column] ?? ''])),
   }))
   const keyOf = (row: (typeof rows)[number]) => row.field('id') ? `id:${row.field('id')}` : !rippling && row.field('employeeNumber') ? `number:${row.field('employeeNumber')}` : ''
+  const nameFields = ['legalName', 'firstName', 'lastName', 'displayName']
+  const ripplingNameFields = (row: (typeof rows)[number]) => row.field('legalName') ? ['legalName']
+    : row.field('firstName') && row.field('lastName') ? ['firstName', 'lastName'] : ['displayName']
   const nameOf = (row: (typeof rows)[number]) => {
-    const first = row.field('firstName'), last = row.field('lastName')
-    return rippling ? (first && last ? `${first} ${last}` : row.field('legalName')) : [first, last].filter(Boolean).join(' ')
+    return (rippling ? ripplingNameFields(row) : ['firstName', 'lastName']).map(row.field).filter(Boolean).join(' ')
   }
   const ripplingRowError = (row: (typeof rows)[number], start: string) => {
     const end = row.field('terminationDate')
@@ -186,11 +194,12 @@ export async function prepareMoveIn(env: Bindings, input: Input, namespace: Impo
     }
   }
   if (!rippling) recordUnits(rows.filter(row => parseDate(row.field('hireDate'), order)))
-  for (const kind of ['person', 'employment']) for (const row of rows) {
+  const recordEmployee = (kind: string, row: (typeof rows)[number], options: Record<string, Json> = {}) => {
     record(kind, `${kind}:${keyOf(row) || `row-${row.row}`}`, {
-      row: row.row, cells: row.payload, ...(rippling ? { provider: namespace } : {}),
+      row: row.row, cells: row.payload, ...(rippling ? { provider: namespace, ...options } : {}),
     }, employeesHash, employees.filename, row.row)
   }
+  if (!rippling) for (const kind of ['person', 'employment']) for (const row of rows) recordEmployee(kind, row)
 
   let balanceRead: ReturnType<typeof reader> | null = null
   if (balances) {
@@ -265,6 +274,9 @@ export async function prepareMoveIn(env: Bindings, input: Input, namespace: Impo
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: employer.timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(Date.now())
 
   const custom=await customImportSource(env,input,today)
+  const headerKeys = header.map(name => name.toLowerCase())
+  const mappedCustom = [...custom.columns].filter(([, name]) => headerKeys.includes(name.toLowerCase()))
+  const nameColumns = new Set<number>()
 
   // Pre-pass: which rows will produce a person, so managers and balances can refer to them.
   const accepted = new Map<string, (typeof rows)[number]>()
@@ -322,6 +334,13 @@ export async function prepareMoveIn(env: Bindings, input: Input, namespace: Impo
           if (conflict('person', personId, source)) return reject(source, 'already imported earlier with different values; edit the person in Willow instead')
           let customValue:Record<string,string>
           try { customValue=custom.forPerson(personId,payload.cells,source.payloadHash) } catch(error) { if(error instanceof WillowError) return reject(source,`custom field: ${error.code}`); throw error }
+          if (rippling) {
+            const fields = ripplingNameFields(row)
+            for (const field of fields) nameColumns.add(read.index[field])
+            const alternate = nameFields.filter(field => !fields.includes(field) && row.field(field)
+              && !mappedCustom.some(([, name]) => name.toLowerCase() === headerKeys[read.index[field]]))
+            if (alternate.length) attention.push({ location: at(source), reason: `Alternate name columns kept in the original only: ${alternate.map(field => header[read.index[field]]).join(', ')}` })
+          }
           if (workEmail) emails.set(workEmail, row.row)
           if (number) numbers.set(number, row.row)
           personOf.set(key, personId)
@@ -344,7 +363,9 @@ export async function prepareMoveIn(env: Bindings, input: Input, namespace: Impo
         const status = end && end < today ? 'former' : start > today ? 'upcoming' : 'active'
         people[status]++
         const typeText = row.field('employmentStatus').toLowerCase()
-        const type = /full/.test(typeText) ? 'full_time' : /part/.test(typeText) ? 'part_time' : /casual/.test(typeText) ? 'casual' : /contract|fixed|temp/.test(typeText) ? 'fixed_term' : 'unknown'
+        const type = rippling
+          ? ripplingEmploymentTypes.get(typeText.replace(/[-_]+/g, ' ').replace(/ employee$/, '').trim()) ?? 'unknown'
+          : /full/.test(typeText) ? 'full_time' : /part/.test(typeText) ? 'part_time' : /casual/.test(typeText) ? 'casual' : /contract|fixed|temp/.test(typeText) ? 'fixed_term' : 'unknown'
         if (type === 'unknown') unknown(label, `employment type ("${row.field('employmentStatus') || 'blank'}")`)
         const resolveUnit = (kind: UnitKind) => {
           const name = row.field(kind)
@@ -437,11 +458,19 @@ export async function prepareMoveIn(env: Bindings, input: Input, namespace: Impo
   if (rippling) {
     // Draft people first so rejected rows contribute no department or location.
     // The persisted order still creates organization units before employment.
+    const customOptions: Record<string, Json> = mappedCustom.length ? { customMapping: mappedCustom, customEffectiveFrom: custom.carry.customEffectiveFrom } : {}
+    for (const row of rows) recordEmployee('person', row, customOptions)
     const employees = records
-    for (const source of employees) if (source.kind === 'person') mapped.set(mappingKey(source), mapping.map(source))
+    for (const source of employees) mapped.set(mappingKey(source), mapping.map(source))
     records = []
     recordUnits(rows.filter(row => accepted.get(keyOf(row)) === row && personOf.has(keyOf(row))))
     records = records.concat(employees)
+    // The reviewed employment can change when another row supplies its manager,
+    // even if this employee's own CSV cells have not changed.
+    for (const row of rows) recordEmployee('employment', row, {
+      ...(row.field('managerEmail') ? { manager: managerKey(row) } : {}),
+      ...(scheduleId ? { scheduleId } : {}),
+    })
   }
   for (const source of records) if (!mapped.has(mappingKey(source))) mapped.set(mappingKey(source), mapping.map(source))
   const entries = [...mapped.values()]
@@ -452,9 +481,11 @@ export async function prepareMoveIn(env: Bindings, input: Input, namespace: Impo
     gaps: rippling ? [
       'This employee report contains one snapshot per worker. Review Start Date and End Date before using it as employment history.',
       'Pay, payroll identifiers, leave balances, documents, job history and lifecycle work need a separate move-in.',
-      ...header.filter(name => name && !Object.values(RIPPLING_COLUMNS).some(columns => columns.includes(normal(name))) &&
-        !custom.definitions.some(definition => name.toLowerCase() === (custom.carry[`customColumn_${definition.key}`] ?? `custom:${definition.key}`).toLowerCase()))
-        .map(name => `Unmapped column: ${name}`),
+      ...(read.has('status') ? [`${header[read.index.status]} is retained in the original. Willow derives employment status from the dates.`] : []),
+      ...header.flatMap((name, index) => nameColumns.has(index)
+        || Object.entries(read.index).some(([field, column]) => !nameFields.includes(field) && column === index)
+        || mappedCustom.some(([, column]) => column.toLowerCase() === headerKeys[index])
+        ? [] : [`Unmapped column: ${name || `(unnamed column ${index + 1})`}`]),
     ] : [
       'BambooHR reports leave out fields the exporting user cannot see; check that every column you need is present.',
       ...(people.former === 0 ? ['No former employees are in this export. BambooHR reports default to active employees: include inactive employees to keep their history.'] : []),

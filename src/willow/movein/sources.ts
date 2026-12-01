@@ -18,7 +18,8 @@ export const importedPersonId = (source: ImportSource, key: string) => sha256(`w
 export const RIPPLING_COLUMNS: Record<string, string[]> = {
   id: ['employeeid'],
   employeeNumber: ['employeenumber'],
-  legalName: ['employeelegalfullname', 'legalfullname', 'employeefullname', 'employee'],
+  legalName: ['employeelegalfullname', 'legalfullname'],
+  displayName: ['employeefullname', 'employeename', 'employee'],
   firstName: ['legalfirstname', 'employeefirstname', 'firstname'],
   lastName: ['legallastname', 'employeelastname', 'lastname'],
   preferredName: ['preferredname', 'preferredfirstname'],
