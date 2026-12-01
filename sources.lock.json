@@ -4746,7 +4746,7 @@
       "executable": false
     },
     "src/server.dev.ts": {
-      "sha256": "4175a66cf5946ce28d0090552ee4838edb3c2e97802156bd046baeddaa685a3a",
+      "sha256": "0588038c7a340878acfff8c0a2803b5db44de172fd1789ca341d8e92f7fe84db",
       "executable": false
     },
     "src/server.ts": {
@@ -6770,7 +6770,7 @@
       "executable": false
     },
     "tests/willow/restore-access.mjs": {
-      "sha256": "eeddf25373cae43083c621481dd67ff86b814753f956763f052b637c9fc01d8c",
+      "sha256": "92d04f3d66892269c9b8d7ea245472015344bb4f30bd5fb2d2e590a4ec014abb",
       "executable": false
     },
     "tests/willow/restore-archive-fixture.mjs": {

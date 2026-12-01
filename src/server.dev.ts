@@ -4,7 +4,7 @@
 // and gives each persona its Willow membership once dev sign-in has created it.
 import worker from './server'
 import { managedInstallation, withDevIdentity } from './modules/operator-auth/dev/index.mjs'
-import { devGate } from './modules/operator-auth/dev-gate.mjs'
+import { devGate } from './modules/operator-auth/index.mjs'
 import { authConfig, runtimeBindings, type Bindings } from './auth.server'
 import { PERSONA_PERMISSIONS, devPersonas } from './dev-personas'
 import { recoverMemberIdentities } from './willow/recover-access'

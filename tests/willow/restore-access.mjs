@@ -89,8 +89,9 @@ async function localRestoreProof(path, archive, member, report, otherReport) {
     const open = output.match(/RER_OWNER_OPEN (\S+)/)?.[1]
     assert.ok(open, 'Preview provides a native owner sign-in')
     const link = new URL(open)
-    const response = await request(base, link.pathname, undefined, { token: link.searchParams.get('token') })
-    assert.equal(response.status, 303, 'Native owner admission bypasses email-link identity recovery')
+    const key = new URLSearchParams(link.hash.slice(1)).get('rer-dev')
+    const response = await request(base, link.pathname, undefined, { key })
+    assert.equal(response.status, 204, 'Native owner admission bypasses email-link identity recovery')
     await confirm(base, response.headers.getSetCookie().map(value => value.split(';', 1)[0]).join('; '))
   } finally {
     await preview.stop()
