@@ -7,16 +7,20 @@ import type { Bindings } from '../../auth.server'
 import { currentActor } from '../actor'
 import { insist, one, WillowError } from '../core'
 import { Input } from '../input'
-import { canonicalJson, sha256, type D1Database, type ImportMapping, type Json } from '../../modules/import-kit/src/d1/index'
+import { canonicalJson, sha256, type D1Database, type ImportMapping, type Json, type SourceRecord } from '../../modules/import-kit/src/d1/index'
 import { createImportOperatorHandler } from '../../modules/import-kit/src/door/operator'
 import { createImportDoorHandler } from '../../modules/import-kit/src/door/index'
 import type { ImportDoorSource } from '../../modules/import-kit/src/door/types'
-import { prepareBamboohr, undoBlockers, type Preview } from './bamboohr'
+import { prepareBamboohr, undoBlockers } from './bamboohr'
 import { willowTargets } from './target'
 import { doorKey, initializeDoor, ownerPredicate } from './authority'
 
 const namespace = 'bamboohr'
 const emptyMapping: ImportMapping = { version: 'bamboohr-people-1', map() { throw new Error('source_not_prepared') } }
+type PreparedSource = ImportDoorSource & {
+  preview: Awaited<ReturnType<typeof prepareBamboohr>>['preview']
+  records: SourceRecord[]
+}
 
 /** Reconstruct the reader from retained original bytes, never from client-supplied effects. */
 async function uploadedSource(env: Bindings, key: string, uploadId: unknown) {
@@ -54,7 +58,20 @@ async function uploadedSource(env: Bindings, key: string, uploadId: unknown) {
       return prepared.records.map(({kind,sourceId,payload}) => ({kind,sourceId,payload}))
     },
   }
-  return {...source,preview:prepared.preview}
+  return {...source,preview:prepared.preview,records:prepared.records}
+}
+
+async function operatorPreview(response: Response, { preview, records }: PreparedSource) {
+  const plan = await response.json() as { rejected: { kind: string; sourceId: string; reason: string }[] }
+  const locations = new Map(records.map(({ kind, sourceId, location }) =>
+    [canonicalJson([kind, sourceId]), `${location.artifact} row ${location.row}`]))
+  const rejected = plan.rejected.map(row =>
+    ({ ...row, location: locations.get(canonicalJson([row.kind, row.sourceId])) ?? row.kind }))
+  const blockedEmployment = new Set(rejected.filter(row => row.kind === 'employment').map(row => row.sourceId))
+  const history = preview.history.filter(row => !blockedEmployment.has(`employment:${row.employeeSourceId}`))
+    .map(({ employeeSourceId: _employeeSourceId, ...row }) => row)
+  const { carry: _carry, ...summary } = preview
+  return Response.json({ ...summary, ...plan, rejected, history }, { headers: response.headers })
 }
 
 export async function importDoorResponse(request: Request, env: Bindings): Promise<Response | null> {
@@ -66,7 +83,7 @@ export async function importDoorResponse(request: Request, env: Bindings): Promi
     const key = await doorKey(env)
     const owner = await one<{id:string}>(env, "SELECT m.id FROM wl_members m JOIN oa_operators o ON lower(o.email)=m.email WHERE o.role='owner' AND o.status='active' AND m.status='active'")
     if (!owner) return Response.json({error:'owner_required'}, {status:401})
-    let prepared: (ImportDoorSource & {preview:Preview}) | null = null
+    let prepared: PreparedSource | null = null
     const body = async () => {
       const length = request.headers.get('content-length')
       insist(!length || Number(length)<=100_000, 'request_too_large', 413)
@@ -126,10 +143,7 @@ export async function importDoorResponse(request: Request, env: Bindings): Promi
         }
       },
     })(request)
-    if(response?.ok && path.endsWith('/plan') && prepared) {
-      const summary=(prepared as {preview:Preview}).preview
-      return Response.json({...summary,...await response.json() as object},{headers:response.headers})
-    }
+    if(response?.ok && path.endsWith('/plan') && prepared) return operatorPreview(response, prepared)
     return response
   } catch (error) {
     const known = error instanceof WillowError

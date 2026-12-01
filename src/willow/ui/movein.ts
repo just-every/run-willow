@@ -12,7 +12,7 @@ import { employer, settings } from '../employer'
 import type { Input } from '../input'
 import { policies } from '../leave'
 import { formatPay } from '../money'
-import { importJobs, prepareBamboohr } from '../movein/bamboohr'
+import { importJobs, prepareBamboohr, type Preview } from '../movein/bamboohr'
 import { fileField, field, form, h, hidden, page, select, table, tag, type Html } from './html'
 
 const IMPORT_RECORDS: Record<string, string> = { person: 'Person', period: 'Employment', terms: 'Employment terms', pay: 'Pay', account: 'Leave account', department: 'Department', location: 'Location', document: 'Document', fieldValue: 'Custom field value', recordRow: 'Record table entry', erasure: 'Erased import source' }
@@ -52,7 +52,7 @@ export async function previewPage(env: Bindings, actor: Actor, input: Input, url
   }
   const prepared = await prepareBamboohr(env, input)
   const plan = await uploadAndPlan(env,request,{...prepared.preview.carry,...(input.flag('catchup')?{catchup:'yes'}:{})})
-  const preview = {...prepared.preview, fingerprint:plan.fingerprint, counts:plan.counts}
+  const preview: Preview = { ...plan, carry: prepared.preview.carry }
 
   const policyList = await policies(env)
   const carried = (except: string[] = []): Html[] => Object.entries(preview.carry).filter(([name]) => !except.some(prefix => name.startsWith(prefix))).map(([name, value]) => hidden(name, value))

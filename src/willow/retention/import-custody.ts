@@ -70,12 +70,16 @@ function cellsOf(record: Pick<SourceRecord, 'payload'>): Record<string, string> 
   return Object.fromEntries(Object.entries(cells).filter((entry): entry is [string, string] => typeof entry[1] === 'string').map(([key, value]) => [normal(key), value.trim()]))
 }
 const field = (cells: Record<string, string>, names: string[]) => names.map(name => cells[name]).find(Boolean) ?? ''
+type BamboohrRecord = Pick<SourceRecord, 'kind' | 'payload'>
+const history = ({ kind }: BamboohrRecord) => kind === 'jobHistory' || kind === 'compensationHistory'
 
 /** Same source-key precedence as BambooHR's parser, independent of door namespace. */
-export function bamboohrErasureKey(record: Pick<SourceRecord, 'payload'>): string | null {
+function bamboohrErasureKey(record: BamboohrRecord): string | null {
   const resolved = payloadOf(record).employeeSourceId
   if (typeof resolved === 'string') return resolved
-  const cells = cellsOf(record), id = field(cells, aliases.id), number = field(cells, aliases.number)
+  const cells = cellsOf(record)
+  const ids = history(record) && ('employeeid' in cells || 'eeid' in cells) ? ['employeeid', 'eeid'] : aliases.id
+  const id = field(cells, ids), number = field(cells, aliases.number)
   return id ? `id:${id}` : number ? `number:${number}` : null
 }
 
@@ -108,7 +112,9 @@ export async function selectImportErasure(env: Bindings, subject: ImportErasureS
         || !!key && sha256(`willow:bamboohr:person:${key}`) === subject.personId
         || !!employeeNumber && field(cells, aliases.number) === employeeNumber
         || emails.has(field(cells, aliases.email).toLowerCase())
-      if (own && key) keys.add(key)
+      // History rows may have inconsistent identifiers. They can be selected
+      // for withdrawal, but cannot establish a new identity for later imports.
+      if (own && key && !history(entry.source)) keys.add(key)
     }
   }
   const source = (record: SourceRecord) => {
@@ -170,7 +176,7 @@ export async function erasedImportKeyStatements(env: Bindings, sourceKeys: strin
 /** Screening returns only matching positions and erasure receipts. The caller
  * must block publication of these source rows, including a pre-existing plan;
  * never retain their raw payload in a supposedly sanitized rejection record. */
-export async function quarantinedImportSources(env: Bindings, records: Pick<SourceRecord, 'payload'>[]) {
+export async function quarantinedImportSources(env: Bindings, records: BamboohrRecord[]) {
   const secret = await one<{ secret: string }>(env, 'SELECT secret FROM wl_retention_import_secret WHERE singleton=1')
   const rows = await all<{ digest: string; receipt_id: string }>(env, 'SELECT digest,receipt_id FROM wl_erased_import_keys')
   insist(secret || !rows.length, 'erasure_import_key_missing', 409)
@@ -179,9 +185,13 @@ export async function quarantinedImportSources(env: Bindings, records: Pick<Sour
   const matches: { index: number; receiptId: string }[] = []
   for (const [index, record] of records.entries()) {
     const key = bamboohrErasureKey(record)
-    if (!key) continue
-    const receiptId = erased.get(await keyedDigest(secret.secret, key))
-    if (receiptId) matches.push({ index, receiptId })
+    const number = history(record) ? field(cellsOf(record), aliases.number) : ''
+    const keys = new Set([key, number ? `number:${number}` : null])
+    for (const candidate of keys) {
+      if (!candidate) continue
+      const receiptId = erased.get(await keyedDigest(secret.secret, candidate))
+      if (receiptId) matches.push({ index, receiptId })
+    }
   }
   return matches
 }

@@ -25,6 +25,14 @@ export async function importErasure(h, owner, f, transfer, planned, person, dire
   assert.equal(repeat.error, 'erased_import_source')
   assert.ok(JSON.stringify(repeat).includes(erased.receipt))
   assert.ok(!JSON.stringify(repeat).includes('Juno'))
+  const roster = employeesCsv({ conflictingEmail: 'nobody@example.com' }).replace(/^104,.*\r?\n/m, '')
+  const historyOnly = await transfer.plan({
+    employees: file('employees.csv', roster),
+    compensationHistory: file('compensation-history.csv',
+      'id,employeeId,startDate,rate,type\r\n4021,104,2020-01-01,76000,Salary\r\n'),
+  }, { status: 409 })
+  assert.equal(historyOnly.error, 'erased_import_source', 'the history row ID cannot hide an erased employee ID')
+  assert.ok(JSON.stringify(historyOnly).includes(erased.receipt))
   const afterRepeat = await findText(directory, ['juno.ashby@example.com', 'E104'])
   assert.deepEqual(Object.keys(afterRepeat), ['wl_retained_records'], 'a refused repeat leaves no newly uploaded unsanitized original')
   const status = (await api('imports')).find(row => row.planId === planned.planId)

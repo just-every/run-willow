@@ -150,11 +150,14 @@ export async function prepareBamboohr(env: Bindings, input: Input) {
   }
   const employeeKey = (id?: string, number?: string) => {
     const keys = number ? numbers.get(number) : undefined
-    if (id) {
-      const key = `id:${id}`
-      return accepted.has(key) && (!number || keys?.has(key)) ? key : null
+    const idKey = `id:${id}`
+    const byId = id ? accepted.get(idKey) : undefined
+    if (byId) {
+      const reportedNumber = byId.field('employeeNumber')
+      return number && (reportedNumber ? number !== reportedNumber : keys?.size) ? null : idKey
     }
-    return keys?.size === 1 ? [...keys][0] : null
+    const numberKey = keys?.size === 1 ? [...keys][0] : null
+    return id && numberKey && accepted.get(numberKey)!.field('id') ? null : numberKey
   }
   const managerNames = new Map<string, Set<string>>()
   for (const [key, row] of accepted) {
@@ -275,7 +278,7 @@ export async function prepareBamboohr(env: Bindings, input: Input) {
   const emails = new Map<string, number>(), periodOf = new Map<string, string>(), personOf = new Map<string, string>()
   const rejected: Preview['rejected'] = [], attention: Preview['attention'] = [...historyAttention], unknowns = new Map<string, Set<string>>()
   const people = { active: 0, former: 0, upcoming: 0 }, balanceList: Preview['balances'] = [], documentList: Preview['documents'] = []
-  const historyList: Preview['history'] = []
+  const historyList: (Preview['history'][number] & { employeeSourceId: string })[] = []
   const create = { departments: [] as string[], locations: [] as string[] }
   const at = ({ location }: Pick<SourceRecord, 'location'>) => `${location.artifact} row ${location.row}`
   const reject = (source: SourceRecord, reason: string) => { rejected.push({ location: at(source), reason }); return { effects: [], rejection: reason } }
@@ -410,7 +413,7 @@ export async function prepareBamboohr(env: Bindings, input: Input) {
           attention.push({ location: at(source), reason: 'repeated history row; one version will be imported' })
           return { effects: [], unmapped: [{ reason: 'Repeated history row' }] }
         }
-        historyList.push({ person: nameOf(accepted.get(row.key)!), date: row.date!, kind: HISTORY_FILES[row.kind],
+        historyList.push({ person: nameOf(accepted.get(row.key)!), date: row.date!, kind: HISTORY_FILES[row.kind], employeeSourceId: row.key,
           ...(row.kind === 'jobHistory' ? { jobTitle: row.values.jobTitle } : { pay: historyPay(row.values, employer.currency)! }) })
         return { effects: [], unmapped: [{ reason: 'Included in the dated employment versions for this person.' }] }
       }
@@ -491,7 +494,7 @@ export async function prepareBamboohr(env: Bindings, input: Input) {
   for (const source of historyLookups) mapRecord(source)
   const entries = [...mapped.values()]
   await validateImportedOrganization(env, entries)
-  const preview: Preview = {
+  const preview = {
     fingerprint: '', counts: {}, people, create, rejected, attention, balances: balanceList, documents: documentList, tables: [...tableList.values()],
     history: historyList.sort((a, b) => a.person.localeCompare(b.person) || a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind)),
     unknowns: [...unknowns].map(([person, missing]) => ({ person, missing: [...missing] })),
@@ -505,7 +508,7 @@ export async function prepareBamboohr(env: Bindings, input: Input) {
       'Keep BambooHR read-only until Willow has produced one reconciled payroll handoff.',
     ],
     carry:{...carry,...custom.carry},
-  }
+  } satisfies Preview
   // Only mapped native documents need loose FILES bytes. Unmapped ZIP entries
   // remain in the opaque retained original, which Base withdraws on erasure.
   const documentHashes = new Set(entries.flatMap(entry => entry.effects ?? []).filter(effect => effect.targetKind === 'document').map(effect => (effect.value as { version: { sha256: string } }).version.sha256))

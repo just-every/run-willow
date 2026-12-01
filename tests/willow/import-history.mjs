@@ -18,11 +18,12 @@ export async function proveBamboohrHistory() {
     }
     const people = () => h.api('people', owner)
     const profile = (person, date, reader = owner) => h.api(`people/${person}?asOf=${date}`, reader)
-    const formPreview = async () => {
+    const formPreview = async (uploads = inputs, catchup = false) => {
       const form = new FormData()
-      for (const [field, upload] of Object.entries(inputs)) {
+      for (const [field, upload] of Object.entries(uploads)) {
         form.set(field, new Blob([Buffer.from(upload.base64, 'base64')], { type: 'text/csv' }), upload.filename)
       }
+      if (catchup) form.set('catchup', 'yes')
       const response = await h.raw('/app/import/preview', { cookie: owner, form })
       const html = await response.text()
       assert.equal(response.status, 200, html.replace(/<[^>]*>/g, ' ').slice(-1300))
@@ -46,16 +47,25 @@ export async function proveBamboohrHistory() {
     const cyclic = { ...inputs, jobHistory: file('job-history.csv',
       jobHistoryCsv + 'E801,2024-03-01,Engineering Manager,Platform,Perth,Sable Mora,Operations\r\n') }
     assert.equal((await operator.plan(cyclic, { status: 409 })).error, 'manager_cycle')
-    const exportColumns = { ...inputs, compensationHistory: file('compensation-history.csv',
-      'id,employeeId,startDate,rate,type,paidPer,currency,Change Reason\r\n'
-      + '1201,802,2021-04-15,€42.37,Hourly,Hour,,Merit\r\n'
-      + '1202,802,2022-04-15,USD 45.00 EUR,Hourly,Hour,,Correction\r\n'
-      + '1203,802,2023-04-15,43.00,Hourly,Hour,AUD,Merit,Unexpected value\r\n') }
+    const exportColumns = {
+      ...inputs,
+      employees: file('employees.csv', historyEmployeesCsv.replace(/^(id|801|802),/gm, '')),
+      compensationHistory: file('compensation-history.csv',
+        'id,employeeId,employeeNumber,startDate,rate,type,paidPer,currency,Change Reason\r\n'
+        + '1201,802,E802,2021-04-15,€42.37,Hourly,Hour,,Merit\r\n'
+        + '1202,802,E802,2022-04-15,USD 45.00 EUR,Hourly,Hour,,Correction\r\n'
+        + '1203,802,E802,2023-04-15,43.00,Hourly,Hour,AUD,Merit,Unexpected value\r\n'),
+    }
     const exported = await operator.plan(exportColumns)
     assert.equal(exported.history.find(row => row.kind === 'Compensation').pay.currency, 'EUR')
     assert.ok(exported.attention.some(row => row.reason === 'Unmapped columns: id, Change Reason'))
     assert.ok(exported.rejected.some(row => row.reason.includes('nonnegative yearly salary or hourly rate')))
     assert.ok(exported.rejected.some(row => row.reason.includes('more cells than headings')))
+    assert.ok(!Object.hasOwn(exported, 'carry'), 'review returns proposed changes without echoing original bytes')
+    await operator.apply(exported)
+    const byNumber = (await people()).find(person => person.name === 'Sable Mora').id
+    assert.deepEqual((await profile(byNumber, '2021-04-15')).employment[0].terms.find(term => term.inForce).pay,
+      { amountCents: 4237, basis: 'hourly', currency: 'EUR' })
     await operator.undo(exported)
     const preview = await formPreview()
     const before = await people()
@@ -112,6 +122,12 @@ export async function proveBamboohrHistory() {
     await applyForm(next)
     const period = (await profile(sable, '2024-01-01')).employment[0]
     await h.api('mover.schedule', owner, { period: period.id, effectiveFrom: '2025-06-01', reason: 'Willow job change', jobTitle: 'Principal Engineer' })
+    const blocked = await formPreview({ ...inputs,
+      compensationHistory: file('compensation-history.csv', compensationHistoryCsv.replace('67,231.11', '70,231.11')),
+    }, true)
+    assert.match(blocked.html, /employees\.csv row 3: Native edit conflict/)
+    assert.doesNotMatch(blocked.html, /70,231\.11/)
+    await operator.undo(blocked)
     assert.equal((await operator.request('undo', { planId: next.planId }, 409)).error, 'undo_blocked')
     assert.equal((await profile(sable, '2025-06-01')).current.jobTitle, 'Principal Engineer')
     assert.equal((await profile(sable, '2021-04-15')).employment[0].terms.find(term => term.inForce).pay.amountCents, 6723111)

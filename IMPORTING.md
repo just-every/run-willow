@@ -67,6 +67,9 @@ The manager must match an employee in the same report by ID, employee number
 or unique name. Unresolved managers are flagged in the preview.
 When a history file includes both `id` and `employeeId`, `id` is a source
 row ID. Willow keeps it with the original and lists it as unmapped.
+When both employee identifiers are available in both files, they must agree.
+An employee report with just employee numbers can match a history row by
+its unique number even when the history also includes an employee ID.
 
 **Compensation history** (optional `.csv`, `compensationHistory`):
 `employeeId` or `employeeNumber`, `startDate` (or `Effective Date`), `rate`
@@ -88,6 +91,7 @@ of that kind, the employee report supplies the job or pay snapshot. Pay reads fo
 Willow's current compensation permissions, including for past dates.
 An untouched history import can be undone. For a catch-up, include all
 previously imported job and pay dates for each employment you are updating.
+The preview flags employment that a later Willow edit prevents from changing.
 
 **Time-off balances** (optional `.csv`; Willow's shape, since BambooHR has no
 single balance export): `id` (or `employeeNumber`), `timeOffType`, `balance`,
