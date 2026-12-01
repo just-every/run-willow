@@ -5,6 +5,7 @@ import { excludesText } from '../retention/excluded'
 import { selfExceptions } from '../self-service/view'
 import { modelDraftSection } from './model-drafts'
 import { payrollLayoutSection } from './payroll-layout'
+import { payrollRosterUrl } from './payroll-roster'
 // Payroll handoff, summaries, agent proposals and the audit trail.
 import type { Bindings } from '../../auth.server'
 import type { Actor } from '../actor'
@@ -25,7 +26,8 @@ export async function payrollPage(env: Bindings, actor: Actor, url: URL) {
   const list = await batches(env, actor)
   const mapping = await payrollLayoutSection(env, actor)
   const revisions = await selfExceptions(env, actor)
-  const body = h`<h1>Payroll handoff</h1><p>Willow hands approved changes to your payroll provider; the provider calculates pay, tax and payments.</p>${mapping}
+  const body = h`<h1>Payroll handoff</h1><p>Willow hands approved changes to your payroll provider; the provider calculates pay, tax and payments.</p>
+<p><a class="button secondary" href="/app/payroll/roster">Pre-payday roster check</a></p>${mapping}
 <section class="card"><h2>Approved profile revisions</h2><p>Private values remain with HR. Review each revision with HR and record the downstream handoff; this is not a provider confirmation.</p>${revisions.length ? table(['Person','Revision','Due','Outcome'],revisions.map(r=>[h`<a href="/app/people/${r.personId}">Person record</a>`,r.kind==='legalName'?'Legal name':'Dependent',formatDate(r.dueDate),r.status==='resolved'?h`${tag('resolved')} ${r.reference}`:form('self.reconcile','/app/payroll',[hidden('change',r.id),field('Handoff reference','reference')],'Record handoff',{secondary:true})])) : h`<p class="muted">No profile revisions.</p>`}</section>
 <section class="card"><h2>New change batch</h2>${form('payroll.draft', '/app/payroll/{id}', [field('Pay period start', 'periodStart', { type: 'date' }), field('Pay period end', 'periodEnd', { type: 'date' })], 'Prepare draft', { layout: 'row-form' })}<p class="muted">A draft gathers every change effective by the period end that has not been handed off yet.</p></section>
 <section class="card"><h2>Batches</h2>${list.length ? table(['Period', 'Status', 'Lines', 'Exceptions', 'Provider reference'], list.map(batch => [h`<a href="/app/payroll/${batch.id}">${formatDate(batch.periodStart)} – ${formatDate(batch.periodEnd)}</a>`, tag(batch.status), batch.lines, batch.exceptions, batch.providerReference ?? '—'])) : h`<p class="muted">No batches yet.</p>`}</section>`
@@ -36,6 +38,7 @@ export async function batchPage(env: Bindings, actor: Actor, id: string, url: UR
   const batch = await batchDetail(env, actor, id)
   const exceptions = batch.exceptions.filter((item, index, rows) => rows.findIndex(other => other.person === item.person && other.reason === item.reason && other.resolved === item.resolved) === index)
   const body = h`<p class="back"><a href="/app/payroll">← Payroll</a></p><div class="title-row"><h1>Changes for ${formatDate(batch.periodStart)} – ${formatDate(batch.periodEnd)}</h1><p>${tag(batch.status)}${batch.providerReference ? ` · provider reference ${batch.providerReference}` : ''}</p></div>
+<p><a href="${payrollRosterUrl(batch.periodStart, batch.periodEnd)}">Check this period’s roster</a></p>
 <section class="card"><h2>Lines</h2>${batch.lines.length ? table(['Provider ID', 'Person', 'Change', 'Effective', 'Units', 'Detail'], batch.lines.map(line => [line.payrollId, line.name, tag(line.kind.replace('_', ' ')), h`${formatDate(line.effectiveDate)}${line.endDate ? h` – ${formatDate(line.endDate)}` : ''}`, line.units ? `${line.units} ${line.unit}` : '—', h`${displayPayText(line.note)}${line.changes?.length ? h`<ul>${line.changes.map(change => h`<li>${change.field}: ${displayPayText(change.from ?? '—')} → ${displayPayText(change.to ?? '—')}</li>`)}</ul>` : ''}`])) : h`<p class="muted">No changes to hand off.</p>`}</section>
 <section class="card"><h2>Exceptions</h2>${exceptions.length ? h`<ul>${exceptions.map(exception => h`<li>${exception.name}: ${exception.reason} ${exception.resolved ? h`${tag('resolved in a later batch')}` : h`${tag('unresolved')} <a href="/app/people/${exception.person}">fix</a>`}</li>`)}</ul>` : h`<p class="muted">None.</p>`}</section>
 ${batch.previewStatus.issues.length ? h`<section class="card"><h2>Export blockers</h2><ul>${batch.previewStatus.issues.map(issue=>h`<li>${issue}</li>`)}</ul><p><a href="/app/payroll">Review layout mapping</a></p></section>` : ''}

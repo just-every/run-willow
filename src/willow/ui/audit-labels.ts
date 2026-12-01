@@ -32,6 +32,7 @@ const ACTIONS: Record<string, string> = {
   'employee.bundle.export': 'Exported employee records and files', 'employee.export': 'Exported employee records',
   'payroll.draft': 'Prepared a payroll batch', 'payroll.discard': 'Discarded a payroll draft',
   'payroll.export': 'Exported a payroll batch', 'payroll.acknowledge': 'Recorded payroll provider acknowledgment',
+  'payroll.roster.read': 'Read a payroll roster check', 'payroll.roster.record': 'Recorded a manual payroll observation',
   'report.compensation.read': 'Read compensation totals', 'recordTable.private.read': 'Read a restricted record table',
   'recordRow.write': 'Saved a record table entry', 'recordRow.remove': 'Removed a record table entry',
   'customField.private.read': 'Read restricted custom fields', 'customField.define': 'Defined a custom field',

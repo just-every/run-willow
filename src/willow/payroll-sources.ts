@@ -5,7 +5,7 @@
 // Private contact values, document bytes and audit events never enter this snapshot.
 import type { Bindings } from '../auth.server'
 import { can, type Actor } from './actor'
-import { guard, insist, one } from './core'
+import { all, guard, insist, one } from './core'
 
 const sources = {
   wl_comp_bonuses: ['id','cycle_id','person_id','period_id','effective_from','amount_cents','recorded_at'],
@@ -70,4 +70,51 @@ export async function payrollSources(env: Bindings, actor: Actor) {
 export function guardPayrollSources(env: Bindings, expected: string, actor: Actor) {
   const query = snapshot(actor)
   return guard(env, 'stale', `${query.sql} = ?`, ...query.params, expected)
+}
+
+export interface RosterPay {
+  basis: 'salary' | 'hourly'
+  amountCents: number
+  currency: string
+}
+
+export interface RosterEvidence extends RosterPay {
+  id: string
+  sourceRevision: string
+  observedOn: string
+  employmentStatus: 'active' | 'former'
+}
+
+interface RosterSource {
+  period: string
+  person: string
+  name: string
+  startDate: string
+  endDate: string | null
+  sourceRevision: string
+  payrollId: string | null
+  payBasis: RosterPay['basis'] | 'unknown' | null
+  amountCents: number | null
+  currency: string | null
+  changedAt: number
+  evidence: string | null
+}
+
+/** One database read of the overlapping roster, its pay and its dated evidence. */
+export async function payrollRosterSources(env: Bindings, start: string, end: string, period: string | null = null) {
+  return all<RosterSource>(env, `
+    SELECT p.id AS period, p.person_id AS person, n.legal_name AS name, p.start_date AS startDate, p.end_date AS endDate,
+      p.revision AS sourceRevision, p.payroll_id AS payrollId, pay.pay_basis AS payBasis, pay.amount_cents AS amountCents, pay.currency,
+      MAX(p.created_at, COALESCE(p.payroll_roster_changed_at, 0),
+        COALESCE((SELECT MAX(MAX(t.recorded_at, COALESCE(t.cancelled_at, 0))) FROM wl_terms t
+        WHERE t.period_id = p.id AND t.effective_from <= MIN(?2, COALESCE(p.end_date, ?2))), 0)) AS changedAt,
+      CASE WHEN e.id IS NOT NULL THEN json_object('id', e.id, 'sourceRevision', e.source_revision, 'observedOn', e.observed_on,
+        'employmentStatus', e.employment_status, 'basis', e.pay_basis, 'amountCents', e.amount_cents, 'currency', e.currency) END AS evidence
+    FROM wl_periods p JOIN wl_people n ON n.id = p.person_id
+    LEFT JOIN wl_term_pay pay ON pay.term_id = (SELECT t.id FROM wl_terms t
+      WHERE t.period_id = p.id AND t.status = 'active' AND t.effective_from <= MIN(?2, COALESCE(p.end_date, ?2))
+      ORDER BY t.effective_from DESC LIMIT 1)
+    LEFT JOIN wl_payroll_roster_evidence e ON e.period_id = p.id AND e.period_start = ?1 AND e.period_end = ?2
+    WHERE p.start_date <= ?2 AND (p.end_date IS NULL OR p.end_date >= ?1) AND (?3 IS NULL OR p.id = ?3)
+    ORDER BY n.legal_name, p.start_date, p.id`, start, end, period)
 }

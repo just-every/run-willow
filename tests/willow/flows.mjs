@@ -25,6 +25,8 @@ const addDays = (date, days) => { const [y, m, d] = date.split('-').map(Number);
 const weekday = date => (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7
 const mondayAfter = (date, weeks = 1) => { let day = addDays(date, 7 * weeks); while (weekday(day) !== 0) day = addDays(day, 1); return day }
 const ids = {}, cookie = {}
+const rosterPeriod = { periodStart: addDays(today, -4), periodEnd: addDays(today, 18) }
+const rosterQuery = new URLSearchParams(rosterPeriod).toString()
 // Private values planted for the access proof (WIL-03).
 const SECRET = { phone: 'PRIV-PHONE-4417', salary: '91234.56', salaryCents: ':9123456', reason: 'PRIV-REASON-7731', endReason: 'PRIV-END-5520', docTitle: 'PRIV-DOC-TITLE-3391', docBytes: 'PRIV-DOC-BYTES-3391' }
 const personOf = async (who, id) => await h.api(`people/${id}`, cookie[who])
@@ -431,6 +433,86 @@ try {
     await h.api(`preview?member=${ids.patMember}&person=${ids.sam}`, cookie.mia, undefined, 403)
   })
 
+  await check('PAYROLL-006', async () => {
+    const missingId = await h.api('joiner.start', cookie.owner, {
+      template: ids.joinerTemplate, legalName: 'Tara Finch', startDate: addDays(today, -80),
+      employmentType: 'full_time', jobTitle: 'Coordinator', payBasis: 'salary', payAmount: '62000',
+    })
+    const path = `payroll/roster?${rosterQuery}`
+    const pagePath = `/app/${path}`
+    const read = () => h.api(path, cookie.pat)
+    const fields = (row, payAmount = (row.willow.pay.amountCents / 100).toFixed(2), employmentStatus = row.willow.employmentStatus, observedOn = today) => ({
+      ...rosterPeriod, period: row.period, sourceRevision: row.sourceRevision, evidenceRevision: row.evidence?.id ?? '',
+      observedOn, employmentStatus, payBasis: row.willow.pay.basis, payAmount, currency: row.willow.pay.currency,
+    })
+    const record = (row, ...values) => h.api('payroll.roster.record', cookie.pat, fields(row, ...values))
+    const rowFor = (report, person) => report.rows.find(row => row.person === person)
+
+    await h.api(path, cookie.hana, undefined, 403)
+    assert.equal((await h.raw(pagePath, { cookie: cookie.mia })).status, 403)
+    const landing = await h.raw('/app/payroll', { cookie: cookie.pat })
+    assert.match(await landing.text(), /href="\/app\/payroll\/roster"/)
+    const initial = await read()
+    assert.equal(initial.status, 'open')
+    assert.equal(initial.evidenceSource, 'manual')
+    assert.ok(initial.rows.every(row => row.issues.includes('missing_evidence')))
+    assert.deepEqual(rowFor(initial, missingId.person).issues, ['missing_payroll_id', 'missing_evidence'])
+    assert.equal(rowFor(initial, ids.lee).willow.employmentStatus, 'former')
+    assert.equal(initial.rows.filter(row => row.person === ids.lee).length, 1, 'the future rehire is outside the dates')
+    await h.api('payroll.roster.record', cookie.hana, fields(rowFor(initial, ids.mia)), 403)
+    await h.api('payroll.roster.record', cookie.pat, fields(rowFor(initial, missingId.person)), 409)
+
+    for (const row of initial.rows.filter(row => row.payrollId)) {
+      if (row.person === ids.mia) await record(row, '63000')
+      else if (row.person === ids.lee) await record(row, '28.50', 'active')
+      else if (row.person === ids.ivan) await record(row, undefined, undefined, addDays(rosterPeriod.periodStart, -1))
+      else await record(row)
+    }
+    let report = await read()
+    assert.equal(report.status, 'open')
+    const mismatch = rowFor(report, ids.mia)
+    assert.equal(mismatch.status, 'differs')
+    assert.deepEqual(mismatch.differences, ['pay'])
+    assert.equal(mismatch.willow.pay.amountCents, 6500000)
+    assert.equal(mismatch.evidence.pay.amountCents, 6300000)
+    assert.deepEqual(rowFor(report, ids.lee).differences, ['employmentStatus'])
+    assert.deepEqual(rowFor(report, ids.ivan).issues, ['stale_evidence'])
+    const page = await h.raw(pagePath, { cookie: cookie.pat })
+    assert.equal(page.status, 200)
+    assert.match(await page.text(), /action="\/app\/do\/payroll\.roster\.record"/)
+
+    await record(rowFor(report, ids.lee))
+    await record(rowFor(report, ids.ivan))
+    report = await read()
+    assert.equal(report.status, 'open', 'the unchanged employee’s salary still differs')
+    const saved = await h.submit('payroll.roster.record', cookie.pat, fields(mismatch), pagePath)
+    assert.equal(saved.pathname, '/app/payroll/roster')
+    assert.equal(saved.searchParams.get('error'), null)
+    report = await read()
+    assert.deepEqual(report.rows.filter(row => row.status !== 'matched').map(row => row.person), [missingId.person])
+    assert.equal(report.status, 'open', 'the missing payroll ID alone keeps the period open')
+    await h.api('period.payroll', cookie.pat, { period: missingId.period, payrollId: 'PAY-tara' })
+    assert.deepEqual(rowFor(await read(), missingId.person).issues, ['missing_evidence'])
+    await record(rowFor(await read(), missingId.person))
+    report = await read()
+    assert.equal(report.status, 'matched')
+    const matched = rowFor(report, ids.mia)
+
+    await h.api('mover.schedule', cookie.owner, { period: matched.period, effectiveFrom: addDays(today, 1), reason: 'Annual raise', payBasis: 'salary', payAmount: '67000' })
+    report = await read()
+    assert.equal(report.status, 'open')
+    const raised = rowFor(report, ids.mia)
+    assert.deepEqual(raised.issues, ['stale_evidence'])
+    assert.deepEqual(raised.differences, ['pay'])
+    assert.equal(raised.evidence.observedOn, today)
+    await h.api('payroll.roster.record', cookie.pat, fields(matched), 409)
+    await record(raised, '67000')
+    assert.equal((await read()).status, 'matched')
+    const earlier = await h.api(`payroll/roster?${new URLSearchParams({ ...rosterPeriod, periodEnd: today })}`, cookie.pat)
+    assert.equal(rowFor(earlier, ids.mia).willow.pay.amountCents, 6500000)
+    assert.equal(rowFor(earlier, ids.mia).evidence, null)
+  })
+
   await check('WIL-03', async () => {
     // ROLE-001: preserve the exact legacy combinations in named levels before
     // crawling every registered door. No preset substitution or extra grants.
@@ -471,6 +553,7 @@ try {
       if (name === 'employeeCsv' || name === 'employeeXlsx') return ['self', 'team', 'organization'].map(scope => `${base}?scope=${scope}&fields=name,phone,payAmount,payrollId` )
       if (name === 'preview') return memberIds.flatMap(member => [ids.sam, ids.lee].map(person => `preview?member=${member}&person=${person}`))
       if (name === 'quote') return [`quote?account=${ids.samAnnual}&startDate=${today}&endDate=${today}`, `quote?account=${ids.samPersonal}&startDate=${today}&endDate=${today}`]
+      if (name === 'payrollRoster') return [`${base}?${rosterQuery}`]
       if (name === 'access') return memberIds.flatMap(member => [ids.sam, ids.lee].map(person => `/app/access?member=${member}&person=${person}`))
       if (name === 'document') return versions.flatMap(id => [`/app/files/document/${id}`, `/app/files/document/${id}?download=1`])
       if (!base.includes('([\\w-]+)')) return [base]

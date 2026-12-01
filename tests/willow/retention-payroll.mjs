@@ -30,11 +30,28 @@ export async function payrollErasure(h, owner, f) {
   const before = await api(`payroll/${draft.id}`)
   assert.ok(before.lines.some(row => row.person === target.person) && before.lines.some(row => row.person === peer.person))
   assert.equal((await h.raw(`/app/payroll/${draft.id}.csv`, { cookie: owner })).status, 200)
+  const dates = { periodStart: day(-100), periodEnd: today }
+  const rosterPath = `payroll/roster?${new URLSearchParams(dates)}`
+  const roster = await api(rosterPath)
+  for (const person of [target, peer]) {
+    const row = roster.rows.find(item => item.period === person.period)
+    await api('payroll.roster.record', {
+      ...dates, period: row.period, sourceRevision: row.sourceRevision, observedOn: today, employmentStatus: row.willow.employmentStatus,
+      payBasis: row.willow.pay.basis, payAmount: (row.willow.pay.amountCents / 100).toFixed(2), currency: row.willow.pay.currency,
+    })
+  }
+  const observed = await api(rosterPath)
+  const erasedObservation = observed.rows.find(row => row.person === target.person).evidence
+  const peerObservation = observed.rows.find(row => row.person === peer.person).evidence
   await api('erasure.request', { person: target.person, source: 'own_request', receivedOn: today })
   const preview = await api(`erasure/preview?person=${target.person}`)
   assert.deepEqual(preview.blockers, [])
   assert.equal(preview.items.find(row => row.id === 'payroll_batches').disposition, 'retained')
+  assert.equal(preview.items.find(row => row.id === 'payroll_roster').disposition, 'retained')
   const erased = await confirmThroughBrowser(h, owner, target.person) ?? await api('erasure.confirm', { person: target.person, digest: preview.digest })
+  const rosterAfterErasure = await api(rosterPath)
+  assert.ok(!rosterAfterErasure.rows.some(row => row.person === target.person || row.evidence?.id === erasedObservation.id))
+  assert.deepEqual(rosterAfterErasure.rows.find(row => row.person === peer.person).evidence, peerObservation)
   const after = await api(`payroll/${draft.id}`)
   assert.deepEqual(after.lines, before.lines.filter(row => row.person !== target.person))
   assert.equal(after.filePreview, null)
@@ -48,6 +65,8 @@ export async function payrollErasure(h, owner, f) {
   assert.equal(custody.length, 1)
   assert.deepEqual(custody[0].values.lines, before.lines.filter(row => row.person === target.person))
   assert.ok(!JSON.stringify(custody).includes(peer.person), 'retained payroll slice contains no other worker')
+  const retainedObservation = (await api('retained')).records.find(row => row.person === erased.label && row.store === 'payroll_roster')
+  assert.equal(retainedObservation.values.id, erasedObservation.id)
   const receipt = await api(`erasure/receipts/${erased.receipt}`)
   assert.ok(receipt.providerRequests.some(row => row.provider === 'Payroll provider (exported handoff files)' && row.open))
   await browserEvidence(h, owner, [['payroll-redacted', `/app/payroll/${draft.id}`], ['directory-after-erasure', '/app/people'], ['access-after-erasure', '/app/access']])
