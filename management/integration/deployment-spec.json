@@ -730,6 +730,12 @@
       "name": "core-0119_hiring_email_provider.sql",
       "sha256": "e0618b6c5cf58f57f1ec384d913ca6cdede7311bcb233127bfd8c0c3e514fb76",
       "sql": "ALTER TABLE wl_hiring_email_deliveries ADD COLUMN provider TEXT\n CHECK (provider IN ('development','sendgrid','resend','cloudflare','rer'));\n"
+    },
+    {
+      "binding": "DB",
+      "name": "core-0120_texas_new_hires.sql",
+      "sha256": "29ed941d08c6d7e465a9081d12039fb1a433b02ef33821c52dd2283d44102a5b",
+      "sql": "CREATE TABLE wl_texas_new_hire_receipts (\n  period_id TEXT PRIMARY KEY REFERENCES wl_periods(id),\n  entity_id TEXT NOT NULL REFERENCES wl_legal_entities(id),\n  entity_name TEXT NOT NULL,\n  employee_name TEXT NOT NULL,\n  start_date TEXT NOT NULL,\n  due_date TEXT NOT NULL,\n  receipt TEXT NOT NULL CHECK (length(trim(receipt)) BETWEEN 1 AND 120),\n  recorded_by TEXT NOT NULL,\n  recorded_at INTEGER NOT NULL\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

@@ -36,7 +36,7 @@ export async function employerPage(env: Bindings, actor: Actor, url: URL) {
 <section class="card">${form('employer.configure', actor.owner?'/app/settings':'/app/employer', [
     field('Employer name', 'name', { value: current?.name ?? '' }),
     select('Time zone', 'timezone', zoneOptions, current?.timezone ?? 'America/Chicago'),
-    field('Country (two-letter code)', 'country', { value: current?.country ?? 'US', hint: 'For example US. Willow encodes no country rules: you supply your own policies.' }),
+    field('Country (two-letter code)', 'country', { value: current?.country ?? 'US', hint: 'For example, US.' }),
     field('Currency (three-letter code)', 'currency', { value: current?.currency ?? 'USD' }),
   ], 'Save')}</section></div>`
   return page('Employer', actor, body, { current: '/app/settings', url, showNav: Boolean(current) })

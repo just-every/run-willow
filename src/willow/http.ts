@@ -1,5 +1,6 @@
 import { leaveImpactPage } from './ui/leave-impact'
 import { proposalInstructionsPage } from './ui/proposal-instructions'
+import { texasNewHirePage, texasNewHiresPage } from './ui/texas-new-hires'
 import { confirmation, consumeConfirmation } from './flash'
 import { signatureTemplateSettings } from './ui/signature-templates'
 import { signaturePayloadFile } from './sign/payloads'
@@ -367,6 +368,8 @@ const pages: Record<string, Page> = {
   request: (env, actor, _request, url, id) => requestPage(env, actor, id, url),
   leaveImpact: (env, actor, _request, url, id) => leaveImpactPage(env, actor, url, id),
   settings: (env, actor, _request, url) => settingsPage(env, actor, url),
+  texasNewHires: (env, actor, _request, url) => texasNewHiresPage(env, actor, url),
+  texasNewHire: (env, actor, _request, url, id) => texasNewHirePage(env, actor, id, url),
   access: (env, actor, request, url) => accessPage(env, actor, request, url),
   w4Forms: (env, actor, _request, url) => w4FormsPage(env, actor, url),
   w4Detail: (env, actor, _request, url, id) => w4DetailPage(env, actor, id, url),

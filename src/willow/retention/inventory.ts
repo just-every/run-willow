@@ -5,6 +5,7 @@ import { AGENT_CUSTODY } from '../agent-door/custody'
 // cannot add a store the erasure forgets.
 // Parameters: ?1 person id, ?2 their member id, ?3 work email, ?4 employee number, ?5 member email (all lower-case, '' when absent).
 import type { ClassKey } from './rules'
+import { TEXAS_NEW_HIRE_WORK_KIND } from '../texas-new-hires'
 
 export type Kind = 'identity' | 'erase' | 'access' | 'authored' | 'history' | 'custody' | { class: ClassKey }
 export interface Store {
@@ -26,6 +27,7 @@ export interface Store {
 }
 
 const PER = '(SELECT id FROM wl_periods WHERE person_id = ?1)'
+const TEXAS_HIRE_WORK = `t.source IN (SELECT '${TEXAS_NEW_HIRE_WORK_KIND}:' || id FROM wl_periods WHERE person_id = ?1)`
 const TERMS = `(SELECT id FROM wl_terms WHERE period_id IN ${PER})`
 const ACC = `(SELECT id FROM wl_leave_accounts WHERE period_id IN ${PER})`
 const REQ = '(SELECT id FROM wl_leave_requests WHERE person_id = ?1)'
@@ -84,6 +86,7 @@ export const STORES: Store[] = [
   s('pay', 'wl_term_pay', 'Compensation on each terms version', cls('payroll'), `t.term_id IN ${TERMS}`),
   s('entities', 'wl_period_entities', 'Legal-entity assignment of each period', cls('payroll'), `t.period_id IN ${PER}`, { ms: 't.set_at' }),
   s('timesheets', 'wl_timesheets', 'Weekly timesheets and punches', cls('payroll'), 't.person_id = ?1', { ms: 'COALESCE(t.approved_at, t.submitted_at, t.created_at)' }),
+  s('texas_new_hire_receipts', 'wl_texas_new_hire_receipts', 'Texas new-hire filing receipts', cls('personnel'), `t.period_id IN ${PER}`, { ms: 't.recorded_at' }),
   s('leave_accounts', 'wl_leave_accounts', 'Leave accounts', cls('payroll'), `t.period_id IN ${PER}`, { ms: 't.created_at' }),
   s('leave_ledger', 'wl_ledger', 'Leave ledger entries', cls('payroll'), `t.account_id IN ${ACC}`, { ms: 't.recorded_at' }),
   s('leave_requests', 'wl_leave_requests', 'Time-off requests and decisions', cls('payroll'), 't.person_id = ?1', { ms: 't.requested_at' }),
@@ -161,7 +164,9 @@ export const STORES: Store[] = [
   s('hiring_team', 'wl_hiring_team', 'Hiring-team memberships', 'access', 't.member_id = ?2'),
   s('notices', 'wl_notices', 'Email notice log entries to the person', 'erase', 't.recipient IN (?2, ?3, ?5)', { ms: 't.created_at' }),
   s('report_deliveries', 'wl_report_deliveries', 'Scheduled-report deliveries to the member', 'erase', 't.recipient IN (?2, ?3, ?5)', { ms: 't.created_at' }),
-  s('work_deliveries', 'wl_work_deliveries', 'Work-reminder deliveries to the member', 'erase', 't.recipient IN (?2, ?3, ?5)', { ms: 't.created_at' }),
+  s('work_deliveries', 'wl_work_deliveries', 'Work reminders to the member or about their Texas filing', 'erase', `t.recipient IN (?2, ?3, ?5) OR ${TEXAS_HIRE_WORK}`, { ms: 't.created_at' }),
+  s('texas_new_hire_work_schedule', 'wl_work_schedule', 'Texas new-hire filing work schedule', 'erase', TEXAS_HIRE_WORK, { ms: 't.updated_at' }),
+  s('texas_new_hire_work_history', 'wl_work_history', 'Texas new-hire filing work history', 'erase', TEXAS_HIRE_WORK, { ms: 't.at' }),
   s('report_recipients', 'wl_report_schedules', 'Report-recipient entries', 'access', "?2 <> '' AND instr(t.recipients_json, ?2) > 0"),
   s('alert_recipients', 'wl_date_alerts', 'Date-alert recipient entries', 'access', "?2 <> '' AND instr(t.recipients_json, ?2) > 0"),
   s('members', 'wl_members', 'Signed-in member record', 'access', 't.id = ?2', { ms: 't.created_at' }),
@@ -201,6 +206,7 @@ export const STORES: Store[] = [
 // Rows another person's records keep: the person's attribution is replaced by the erasure label.
 export const AUTHORED: [string, string][] = [
   ['wl_w4_receipts', 'recorded_by'],
+  ['wl_texas_new_hire_receipts', 'recorded_by'],
   ['wl_sign_cohorts','initiator'], ['wl_sign_cohorts','hr_member'], ['wl_sign_payloads','member_id'], ['wl_sign_events','member_id'], ['wl_sign_requests','hr_member'], ['wl_sign_reviews','actor'], ['wl_sign_templates','recorded_by'], ['wl_sign_template_approvals','approved_by'],
   ['wl_okta_accounts','linked_by'], ['wl_okta_reviews','actor'], ['wl_okta_settings','approved_by'],
   ['wl_ai_policy_escalations','resolved_by'],

@@ -7,6 +7,7 @@ import { can, employerZone, requireOwner, type Actor } from '../actor'
 import { all, auditRead, commit, guard, insist, newId, now, one, sha256Hex, stmt } from '../core'
 import { isDate, today as dayOf } from '../dates'
 import type { Input } from '../input'
+import { pendingTexasHires } from '../texas-new-hires'
 import { holds, type Hold } from './holds'
 import { CATEGORY_SIGNATURE_STORES, signingCategories, signingCategoryStores } from './signatures'
 import { unclaimedFiles } from './blob-custody'
@@ -146,6 +147,9 @@ export async function planErasure(env: Bindings, actor: Actor, personId: string,
   for (const [kind, table, where, reason] of OPEN_WORK) {
     const sql = `SELECT id FROM ${table} WHERE ${where}`
     for (const row of (await env.DB.prepare(sql).bind(personId).all<{ id: string }>()).results) blockers.push({ kind, ref: String(row.id), reason })
+  }
+  for (const hire of await pendingTexasHires(env, personId)) {
+    blockers.push({ kind: 'pending_texas_new_hire', ref: hire.id, reason: 'A Texas new-hire report awaits its filing receipt' })
   }
   if (!adopted) blockers.push({ kind: 'retention_not_adopted', ref: TABLE_VERSION, reason: 'The owner has not adopted the retention table' })
   const states = new Set<string>()

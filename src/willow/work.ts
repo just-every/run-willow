@@ -7,6 +7,7 @@ import { requireDate, today } from './dates'
 import type { Input } from './input'
 import { workMembers, workSources } from './work-sources'
 import { approvalAssignments, workAuthority } from './work-approval'
+import { refreshTexasFilingDeadline, TEXAS_NEW_HIRE_WORK_KIND } from './texas-new-hires'
 
 export async function workPolicy(env: Bindings) {
  const row = await one<Row>(env,'SELECT * FROM wl_work_policy WHERE singleton=1')
@@ -36,6 +37,7 @@ export async function workState(env: Bindings) {
   const substitute = members.find(a=>a.id!==owner?.id && workAuthority(source,a))
   const created = await stmt(env,`INSERT OR IGNORE INTO wl_work_schedule(source,owner,substitute,due_date,next_action,revision,updated_by,updated_at) VALUES(?,?,?,?,?,?,?,?)`,source.key,owner?.id??null,substitute?.id??null,source.due,source.next,newId(),'system',now()).run()
   if (created.meta.changes) await workHistory(env,source.key,'system','work.opened',{owner:owner?.id??null,substitute:substitute?.id??null,dueDate:source.due}).run()
+  else if (source.kind === TEXAS_NEW_HIRE_WORK_KIND) await refreshTexasFilingDeadline(env, source.key, source.due)
  }
  const schedules = new Map((await all(env,'SELECT * FROM wl_work_schedule')).map(r=>[r.source,r]))
  const reroutes: D1PreparedStatement[] = []

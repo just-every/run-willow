@@ -192,6 +192,14 @@ try {
   await signatureTemplateProof(server,owner,s)
   const signingState=await signingRestoreSource(server,owner,s)
   const signatureDefinitions=await api('signature-templates',owner)
+  const texas = await f.api('location.create', { name: 'Austin', timezone: 'America/Chicago', workState: 'TX' })
+  const texasEntity = await f.api('entity.create', { name: 'Restore Texas LLC' })
+  const filedHire = await f.join('filed-texas-hire', { locationId: texas.id })
+  const texasReport = `texas-new-hires/${filedHire.period}`
+  await f.api('period.entity', { period: filedHire.period, entity: texasEntity.id })
+  const { revision } = await api(texasReport, s.hr.cookie)
+  await api('texasNewHire.receipt', s.hr.cookie, { period: filedHire.period, revision, receipt: 'SYNTHETIC-TX-RESTORE-RECEIPT' })
+  const filedBefore = await api(texasReport, s.hr.cookie)
   const policyFollowup=await api('policy.escalate',s.employee.cookie,{})
   // Native level-bound credentials are environment authority, never portable data.
   const credentialReview = await api('level.preview', owner, { kind: 'level', name: 'synthetic-willow-restore-credential', permissions: [], scope: { kind: 'everyone' } })
@@ -256,7 +264,10 @@ try {
   const sourceImportSettings = await api('import-settings', owner)
   assert.equal(sourceImportSettings.enabled, true, 'DATA-001: source Business imports enabled through owner action')
   assert.deepEqual(sourceImportSettings.revokedKids, ['restore-revoked-key'])
-  const pending = await f.join('restorequeue', { startDate: day(10) })
+  const pending = await f.join('restorequeue', { startDate: day(10), locationId: texas.id })
+  await f.api('period.entity', { period: pending.period, entity: texasEntity.id })
+  const pendingTexasReport = `texas-new-hires/${pending.period}`
+  const pendingBefore = await api(pendingTexasReport, s.hr.cookie)
   const pendingCase = await api(`cases/${pending.case}`, owner)
   await api('webhook.run',owner,{})
   const webhookLog=await fetch(origin+'/api/willow/v1/webhooks/'+webhook.data.id+'/deliveries',{headers:{authorization:'Bearer '+webhookKey.token}})
@@ -313,6 +324,9 @@ try {
   const archivedDelivery = hiringRows(items).find(item => item.table === hiringTables[1]).row
   assert.equal(archivedDelivery.id, candidateDelivery.id)
   assert.equal(archivedDelivery.provider, 'sendgrid')
+  const texasReceiptRows = items.filter(item => item.table === 'wl_texas_new_hire_receipts')
+  assert.equal(texasReceiptRows.length, 1)
+  assert.equal(texasReceiptRows[0].row.receipt, filedBefore.receipt.reference)
   assert.ok(!items.some(item => ['wl_api_credentials', 'wl_api_credential_limits','wl_oauth_tokens','wl_oauth_codes','wl_oauth_refresh','wl_webhooks','wl_webhook_deliveries'].includes(item.table)), 'Credential custody and limits have no archived rows')
   for (const table of ['wl_eeo_answers', 'wl_eeo_recorded', 'wl_contractor_status']) assert.ok(items.some(item => item.table === table), `EEO-001: ${table} is in the owner archive`)
   // ROLE-001: portable authority is the exact union of direct and assigned grants.
@@ -514,6 +528,10 @@ try {
   await after('workflow.preview',newOwner,{workflow:workflow.id},409)
   assert.equal(modelCalls,2,'Restored calls are refused before the provider edge')
   assert.deepEqual((await after(`cases/${pending.case}`, newOwner)).tasks, pendingCase.tasks)
+  assert.deepEqual(await after(texasReport, cookies.hr), filedBefore)
+  assert.deepEqual(await after(pendingTexasReport, cookies.hr), pendingBefore)
+  assert.ok((await after('work', cookies.hr)).items.some(item => item.source === `texas-new-hire:${pending.period}`))
+  await after(texasReport, await destination.signIn('managera@example.com'), undefined, 404)
   assert.equal((await after(`payroll/${payroll.id}`, newOwner)).status, 'draft')
   for (const notice of noticeHistory) assert.deepEqual(paused.history.find(row => row.id === notice.id), notice)
   if (process.env.WILLOW_RESTORE_BROWSER === '1') {
@@ -549,19 +567,14 @@ try {
   assert.equal(resumed.model.selected, 'restore-proof-model')
   for (const notice of noticeHistory) assert.deepEqual(resumed.history.find(row => row.id === notice.id), notice, 'old deliveries never replay')
   await destination.close(); destination = null
-  await command(target, ['export', '--output', 'exports/restored-timesheet.rer'])
-  const restoredBytes = await readFile(join(target, 'exports/restored-timesheet.rer'))
-  let restoredSheet
-  for await (const record of readArchive(new ReadableStream({ start(c) { c.enqueue(restoredBytes); c.close() } }))) {
-    if (record.kind === 'part') restoredSheet ??= timesheetRow(record.items, approvedSheet)
-  }
-  assert.deepEqual(restoredSheet, exportedSheet, 'Re-export preserves every stored timesheet field')
   await command(target, ['export', '--output', 'exports/restored.rer'])
   const restoredArchive = await readFile(join(target, 'exports/restored.rer')), restoredItems = []
   for await (const record of readArchive(new ReadableStream({ start(c) { c.enqueue(restoredArchive); c.close() } }))) {
     if (record.kind === 'part') restoredItems.push(...record.items)
   }
   assert.deepEqual(hiringRows(restoredItems), hiringRows(items), 'Candidate correspondence round-trips every archived field')
+  assert.deepEqual(timesheetRow(restoredItems, approvedSheet), exportedSheet, 'Re-export preserves every stored timesheet field')
+  assert.deepEqual(restoredItems.filter(item => item.table === 'wl_texas_new_hire_receipts'), texasReceiptRows, 'The owner archive round-trip preserves every Texas receipt field')
   server = await harness({persistTo:join(source,'.wrangler/state'),port:sourcePort,bindings:modelBindings,provider:provider('source')})
   const unchangedOwner = await server.signIn('owner@example.com')
   assert.equal((await server.raw(careersPath)).status, 200, 'Closing on the restored installation leaves the source posting live')

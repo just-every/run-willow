@@ -4,6 +4,7 @@
 // Patterns are relative to /api/willow/ (API) or absolute (pages).
 export const API_DOORS: [string, string][] = [
   ['^time$', 'time'], ['^time/sheets/([\\w-]+)$', 'timesheet'],
+  ['^texas-new-hires$', 'texasNewHires'], ['^texas-new-hires/([\\w-]+)$', 'texasNewHire'],
   ['^webhooks$','webhooks'],
   ['^training$', 'training'],
   ['^signature-requests$','signatureRequests'],['^signature-requests/([\\w-]+)$','signatureRequest'],
@@ -45,6 +46,7 @@ export const API_DOORS: [string, string][] = [
 
 export const PAGE_DOORS: [string, string][] = [
   ['^/app/time$', 'time'], ['^/app/time/sheets/([\\w-]+)$', 'timesheet'],
+  ['^/app/texas-new-hires$', 'texasNewHires'], ['^/app/texas-new-hires/([\\w-]+)$', 'texasNewHire'],
   ['^/app/proposals/instructions$', 'proposalInstructions'],
   ['^/app/training$', 'training'], ['^/app/settings/training$', 'training'],
   ['^/app/settings/leave-reviews/([\\w-]+)$', 'leaveImpact'],

@@ -64,7 +64,7 @@ Generated from CONTRACT.md. Acceptance and delivery scope remain in that source.
 | SIGN-001 | Offer and policy templates with native e-signature | partial |
 | SIGN-002 | Cohort signature requests and the signed-documents report | partial |
 | US-001 | I-9, E-Verify and W-4 through completion | partial |
-| US-002 | State new-hire reporting and employer administration | missing |
+| US-002 | State new-hire reporting and employer administration | partial |
 | EEO-001 | Voluntary EEO self-identification in self-service | done |
 | EEO-003 | EEO self-identification in preboarding and for applicants | done |
 | EEO-002 | EEO job categories, establishments and the EEO-1 snapshot | done |

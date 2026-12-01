@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "parent": null,
   "edition": "people/willow",
-  "manifest": "08e25ac655152fbb59e7f7b3e13e36a99a30cc03a1a4c1cd8b05bc5ecc3c7454",
+  "manifest": "2abd42c05a4c3c00ba03ecf38d6fb1a9ca87ccf91c48af364cd62c84b51d6a14",
   "toolchain": {
     "id": "runeditrun/edition-authoring",
     "version": "1.1.0",
@@ -128,7 +128,8 @@
           "migrations/core/0116_federal_w4.sql",
           "migrations/core/0117_w4_receipt_erasure.sql",
           "migrations/core/0118_hiring_email.sql",
-          "migrations/core/0119_hiring_email_provider.sql"
+          "migrations/core/0119_hiring_email_provider.sql",
+          "migrations/core/0120_texas_new_hires.sql"
         ]
       },
       "baseline": null
@@ -721,7 +722,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "b643abce6f2440c31aeaaba80c2e80c537fa9a32805aaebe6c32596ec020e7e1",
+      "sha256": "96ca8428e1fa54bb331ed4c9d669cd19219e5a0a0d90740519880c982dfdd036",
       "executable": false
     },
     "agent-surface.json": {
@@ -757,7 +758,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "f717ed3b66eb188de1ad9e0cb2733f4bfbb2934432b15a0b10eb179f3de96a8f",
+      "sha256": "f505d473111b3f0ac180cb959c95ca10c016e49fc9f7f8b80c95f030e6e57e58",
       "executable": false
     },
     "DEMO.md": {
@@ -793,7 +794,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "9b5b884981fe70f616c4bb5e6e4608d8261092bd0b7c1e92f6550f52b6347eda",
+      "sha256": "cd3c14e803785473c1e40daeeaddd6e45277d91980d65462cd487ba41ff8fdfc",
       "executable": false
     },
     "docs/first-day.md": {
@@ -829,7 +830,7 @@
       "executable": false
     },
     "edition.json": {
-      "sha256": "08e25ac655152fbb59e7f7b3e13e36a99a30cc03a1a4c1cd8b05bc5ecc3c7454",
+      "sha256": "2abd42c05a4c3c00ba03ecf38d6fb1a9ca87ccf91c48af364cd62c84b51d6a14",
       "executable": false
     },
     "EXPORTING.md": {
@@ -853,7 +854,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "c5f9dd27269b5f92a276712d79d21ae298f44cb74c7f80b4af4e3508d594d80b",
+      "sha256": "796eff7730fb754e985101bbf24ad46ad57fee688b677c0be4c49b2a2f9b6824",
       "executable": false
     },
     "migrations/base-copies.json": {
@@ -1340,6 +1341,10 @@
       "sha256": "e0618b6c5cf58f57f1ec384d913ca6cdede7311bcb233127bfd8c0c3e514fb76",
       "executable": false
     },
+    "migrations/core/0120_texas_new_hires.sql": {
+      "sha256": "29ed941d08c6d7e465a9081d12039fb1a433b02ef33821c52dd2283d44102a5b",
+      "executable": false
+    },
     "ONBOARDING.md": {
       "sha256": "70696e2e2f1cf5c20d8042cf2d833271656a6d81d1151eb9dd6e236ba3e1c5a9",
       "executable": false
@@ -1637,7 +1642,7 @@
       "executable": false
     },
     "public/willow-layouts.css": {
-      "sha256": "2d72ce91e56cbcbda36d1f661d21c2c15208fc341eb93550c80069f102e027a3",
+      "sha256": "4f74bc0581d439f52929fa6f7f46aaca7b7c8d898477507cde92e28d95085385",
       "executable": false
     },
     "public/willow-progress.css": {
@@ -4969,7 +4974,7 @@
       "executable": false
     },
     "src/willow/actions.ts": {
-      "sha256": "9fed474a91c710127b7d813073539bb4f7222f27eb63536c09e6a6270b9d9f3d",
+      "sha256": "918192ed61221bd5dc1b5ca2d40c7e5c7202769bfed835cd4e469c3ef33f18db",
       "executable": false
     },
     "src/willow/actor.ts": {
@@ -5289,7 +5294,7 @@
       "executable": false
     },
     "src/willow/doors.ts": {
-      "sha256": "30c30a99b2954e27a1bd0c9d249d7208eb57b725fe157cb7f9c8e833134ecfd5",
+      "sha256": "c44d0b328593662596560d765c606969a0805513bff5e2167aea3399dbbcced8",
       "executable": false
     },
     "src/willow/eeo-applicants/answers.ts": {
@@ -5385,7 +5390,7 @@
       "executable": false
     },
     "src/willow/employer.ts": {
-      "sha256": "222894ee04e52ef525da3d2aed51f7e5cb758cd236b3f224683daeab96249b16",
+      "sha256": "92f6b1e77b0162ca140b72fea7125d81a856f2171ba4929f43b3299c9df9ec9a",
       "executable": false
     },
     "src/willow/employment.ts": {
@@ -5437,7 +5442,7 @@
       "executable": false
     },
     "src/willow/http.ts": {
-      "sha256": "9c71b5c786a9b91b8666ee2e23aa27aeec0fd141fbe7c4ea8f472d91f31d9421",
+      "sha256": "763817828cddc720acff9c2b2a975c56b92fbabcb424720349b00f8038dc6153",
       "executable": false
     },
     "src/willow/identity/okta-actions.ts": {
@@ -5933,7 +5938,7 @@
       "executable": false
     },
     "src/willow/retention/erasure.ts": {
-      "sha256": "0f8e574036553764334ef5dfa6e7ac9530b71e4d550efc84ec02e12a74509ba0",
+      "sha256": "7ee455951bd3b9e3116e3454a1d41b56dfafbe34ef4fe12f3a1675d12c0b2919",
       "executable": false
     },
     "src/willow/retention/excluded.ts": {
@@ -5953,7 +5958,7 @@
       "executable": false
     },
     "src/willow/retention/inventory.ts": {
-      "sha256": "d3ae14cee3d62318d8681816a1612ca651f66fc4fd92b98e0572bc775f487fb9",
+      "sha256": "3dd0164a35318ca3fcb51c48949ef239fb495a17438f53e98d22f7148c475238",
       "executable": false
     },
     "src/willow/retention/journal.d.ts": {
@@ -6120,6 +6125,10 @@
       "sha256": "6b6d47f0ad37e549a675fe41f40bdad90be9cfe9557f3aa194cd28ef8629b735",
       "executable": false
     },
+    "src/willow/texas-new-hires.ts": {
+      "sha256": "d7c36efdea9f6815a8fb932f6c5ec784890fbcd406f20de4afddf09679eb0ed7",
+      "executable": false
+    },
     "src/willow/time/actions.ts": {
       "sha256": "b982c8e73fcbdb632f95e09caaae417c42dcd7ae47dc9006a5b682dcfd3236b5",
       "executable": false
@@ -6237,7 +6246,7 @@
       "executable": false
     },
     "src/willow/ui/errors.ts": {
-      "sha256": "a46efbd344d055da848e8de220ec5a3342c3f4c65a3b0656a40d9ef5452d5846",
+      "sha256": "c8b42c6b2e0e8450d037b109bc40b7e9492ef0f2ff50d8b9a048021a1686eeae",
       "executable": false
     },
     "src/willow/ui/hiring.ts": {
@@ -6249,7 +6258,7 @@
       "executable": false
     },
     "src/willow/ui/html.ts": {
-      "sha256": "33d10a32f00573fb58e64d4ad735a65138c476d6713ccb043dfce01cb82f7ab1",
+      "sha256": "58bf4caad03a37339757c5c0e392bd0b3cd1657223c7e3be5e463fff8cf8d622",
       "executable": false
     },
     "src/willow/ui/job-fields.ts": {
@@ -6397,7 +6406,7 @@
       "executable": false
     },
     "src/willow/ui/settings.ts": {
-      "sha256": "910c54f77cbb2ba68003e7c16160427c9cb0276e928bd2f51835e27a3b77dcf3",
+      "sha256": "b8c8bfafcc465aad15f7887b8d90a190f7f1bfa61ab47169c7dfb2bbd3e1dce1",
       "executable": false
     },
     "src/willow/ui/signature-templates.ts": {
@@ -6422,6 +6431,10 @@
     },
     "src/willow/ui/tax-forms.ts": {
       "sha256": "bb33489ad4f23f0acf6ebaf99944b08d912ec2bbdf3f976cf4c0dacd4cfbb5bc",
+      "executable": false
+    },
+    "src/willow/ui/texas-new-hires.ts": {
+      "sha256": "669fa2d20166a5a8894ea74501ed5f13ffc35701c75ca4f3be324ef2319c19b3",
       "executable": false
     },
     "src/willow/ui/time.ts": {
@@ -6453,7 +6466,7 @@
       "executable": false
     },
     "src/willow/views.ts": {
-      "sha256": "fc5dbe28175b5ccc84f74695a0577009448c753cf40166b35348f05b2dfb43f1",
+      "sha256": "433f2a0e72407fce5e807d4d5927197834b7a22a13e237ab0c968cea93da7407",
       "executable": false
     },
     "src/willow/webhooks/crypto.ts": {
@@ -6473,11 +6486,11 @@
       "executable": false
     },
     "src/willow/work-sources.ts": {
-      "sha256": "22c35eaff40c95d5b1d0394f853cf4a5fc878cbfdfe7c064fe1a9d99fdd384d1",
+      "sha256": "e39f2bb82925e9312da1094979c7fc181c77902fc68fd041262419ead108dff2",
       "executable": false
     },
     "src/willow/work.ts": {
-      "sha256": "5ddbd6c47d0ac14712f1d35f4e6c8cba4109c407648504088b42f77345cfd12a",
+      "sha256": "0333f3043d1da7026e589ef3dd2dbc916e3fe2df6d1cac1aebb488c2879e85c6",
       "executable": false
     },
     "src/willow/workflow-plan.ts": {
@@ -6501,7 +6514,7 @@
       "executable": false
     },
     "test-budget.json": {
-      "sha256": "b605bf547d16eab356fbfcba98130f59d4b6273227cd1029fe827475dfb2074c",
+      "sha256": "9ac60c2258d8d53def57cc7f697abe0c930e1f35f8f8904004797092359c034a",
       "executable": false
     },
     "tests/email-link.mjs": {
@@ -6693,7 +6706,7 @@
       "executable": false
     },
     "tests/willow/flows.mjs": {
-      "sha256": "954bb7084d689f3f3bbd6ba1281b94572fb15221c5a3039f71abf1b8d2edd4ba",
+      "sha256": "cef3293c330601395c3613e6b31f5f4c9264ec6e2b93aaee55a43a34bcadc312",
       "executable": false
     },
     "tests/willow/harness.mjs": {
@@ -6969,7 +6982,7 @@
       "executable": false
     },
     "tests/willow/restore-access.mjs": {
-      "sha256": "dc0f4f30a4618f58464f32a74f4828de5946bd846f306d6069d469181160eff1",
+      "sha256": "f360f568fe97da0d5904cc2ad4994b11b6631b4d0fa39c0edba1d658bbf0f2d8",
       "executable": false
     },
     "tests/willow/restore-archive-fixture.mjs": {
@@ -7005,7 +7018,7 @@
       "executable": false
     },
     "tests/willow/retention.mjs": {
-      "sha256": "181c321bbf52f30778719435987960e6b39b2713f6c926dfef1a6c435bc79fb8",
+      "sha256": "2336d428e705105652f3556e555a57f17a392b7d30764fffc16318f484a93b87",
       "executable": false
     },
     "tests/willow/rippling-import.mjs": {

@@ -9,6 +9,7 @@ import { sentence } from './labels'
 import { describeError } from './errors'
 import { DEFAULT_LOCALE, type Locale } from '../locales'
 import { displayText } from './spanish'
+import { managesTexasNewHires, TEXAS_NEW_HIRES_PATH } from '../texas-new-hires'
 export { describeError } from './errors'
 
 export const esc = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]!))
@@ -43,6 +44,7 @@ const NAV: NavItem[][] = [[
   { href: '/app/reports', label: 'Reports', icon: 'chart', show: actor => can(actor, 'reports.read') || hasScopedGrant(actor, 'reports.read') || actor.reports.size > 0 },
   { href: '/app/preboarding', label: 'Preboarding', icon: 'checklist', show: actor => can(actor,'people.manage') },
   { href: '/app/hiring', label: 'Hiring', icon: 'people', show: actor => can(actor, 'people.manage') },
+  { href: TEXAS_NEW_HIRES_PATH, label: 'Texas new-hire reporting', icon: 'document', show: managesTexasNewHires },
   { href: '/app/proposals', label: 'Proposals', icon: 'sparkle', show: actor => can(actor, 'people.manage') },
   { href: '/app/eeo/self', label: 'Voluntary self-ID', icon: 'people', show: actor => !!actor.personId },
   { href: '/app/eeo/person', label: 'EEO compliance', icon: 'shield', show: actor => actor.permissions.has('eeo.individual') || actor.scoped.some(grant => grant.permissions.has('eeo.individual')) },
@@ -129,9 +131,9 @@ export function form(action: string, returnTo: string, fields: unknown, submit: 
 let sequence = 0
 const uid = (name: string) => `f-${name}-${(sequence = (sequence + 1) % 1_000_000)}`
 
-export function field(label: string, name: string, { type = 'text', value = '', required = true, hint = '' }: { type?: string; value?: unknown; required?: boolean; hint?: string } = {}) {
+export function field(label: string, name: string, { type = 'text', value = '', required = true, hint = '', autocomplete }: { type?: string; value?: unknown; required?: boolean; hint?: string; autocomplete?: string } = {}) {
   const id = uid(name)
-  return h`<div class="field"><label for="${id}">${label}</label>${hint ? h`<p class="hint" id="${id}-hint">${hint}</p>` : ''}<input id="${id}" type="${type}" name="${name}" value="${value}"${required ? raw(' required') : ''}${hint ? raw(` aria-describedby="${esc(id)}-hint"`) : ''}></div>`
+  return h`<div class="field"><label for="${id}">${label}</label>${hint ? h`<p class="hint" id="${id}-hint">${hint}</p>` : ''}<input id="${id}" type="${type}" name="${name}" value="${value}"${autocomplete ? h` autocomplete="${autocomplete}"` : ''}${required ? raw(' required') : ''}${hint ? raw(` aria-describedby="${esc(id)}-hint"`) : ''}></div>`
 }
 
 export function area(label: string, name: string, value = '', required = true) {
