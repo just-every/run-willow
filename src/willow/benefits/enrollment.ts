@@ -61,7 +61,7 @@ export async function benefitEnrollments(env: Bindings, actor: Actor) {
           ...(mayManage && !self ? { reference: row.carrier_reference } : {}),
         },
         mayRespond: self && open && row.choice === null,
-        mayConfirm: mayManage && !self && open && status === 'pending_confirmation',
+        mayConfirm: mayManage && !self && status === 'pending_confirmation',
       }
     }),
   }
@@ -142,9 +142,10 @@ export async function confirmBenefitCoverage(env: Bindings, actor: Actor, input:
   insist(coverageStart >= row.start_date && (!row.end_date || coverageStart <= row.end_date), 'invalid_coverageStart')
   await commit(env, [
     enrollmentAuthority(env, actor, row.person_id, true),
-    openPeriodGuard(env, actor, row.period_id, row.person_id),
-    guard(env, 'benefit_period_changed', `EXISTS(SELECT 1 FROM wl_periods
-      WHERE id=? AND start_date<=? AND (end_date IS NULL OR end_date>=?))`, row.period_id, coverageStart, coverageStart),
+    // Carrier evidence can arrive after departure. It must describe coverage within the original period.
+    guard(env, 'benefit_period_changed', `EXISTS(SELECT 1 FROM wl_periods e
+      WHERE e.id=? AND e.person_id=? AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?)
+        AND ${NOT_ERASED})`, row.period_id, row.person_id, coverageStart, coverageStart),
     guard(env, 'benefit_not_pending', "EXISTS(SELECT 1 FROM wl_benefit_offers WHERE id=? AND choice='elect' AND confirmed_at IS NULL)", id),
     stmt(env, 'UPDATE wl_benefit_offers SET carrier_reference=?,coverage_start=?,confirmed_by=?,confirmed_at=? WHERE id=?',
       reference, coverageStart, actor.id, now(), id),

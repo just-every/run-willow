@@ -9,7 +9,7 @@ try {
   assert.equal((await h.raw('/auth/bootstrap', { body: { token: h.vars.SETUP_TOKEN, displayName: 'Olive Owner' } })).status, 303)
   const owner = await h.signIn(h.vars.OWNER_EMAIL)
   await h.raw('/setup', { cookie: owner, form: new URLSearchParams({ confirm: 'yes' }) })
-  const { api, join, staff } = await fixture(h, owner)
+  const { api, join, staff, templates } = await fixture(h, owner)
   const { employee, hr, managera, payroll } = staff
   const other = await join('Upcoming new hire', { workEmail: 'second-hire@example.com', startDate: day(5) })
   const otherMember = await api('access.give', { person: other.person })
@@ -44,7 +44,7 @@ try {
   assert.equal(election.mayRespond, true)
   await h.api('benefits.offer', hr.cookie, offerInput, 409)
   const waiver = await h.api('benefits.offer', hr.cookie, { period: other.period, plan: 'Second plan', deadline })
-  const confirm = { offer: election.id, reference: 'CARRIER-DEMO-419', coverageStart: day(1) }
+  const confirm = { offer: election.id, reference: 'CARRIER-DEMO-419', coverageStart: day(-2) }
   await h.api('benefits.confirm', hr.cookie, confirm, 409)
   await h.api('benefits.respond', managera.cookie, { offer: election.id, choice: 'elect' }, 404)
   await h.api('benefits.respond', otherCookie, { offer: election.id, choice: 'waive' }, 404)
@@ -96,7 +96,10 @@ try {
   await tick(day(2))
   assert.equal(await countReminders(), 4, 'An election and a waiver both stop later reminders')
 
-  assert.match(await html(pagePath, hr.cookie), /action="\/app\/do\/benefits\.confirm"/)
+  await api('leaver.start', { period: employee.period, template: templates.leaver, endDate: day(-1), reason: 'Resigned' })
+  assert.match(await html(pagePath, hr.cookie), /action="\/app\/do\/benefits\.confirm"/,
+    'HR can record late carrier evidence for coverage within the employment period')
+  await h.api('benefits.confirm', hr.cookie, { ...confirm, coverageStart: day(0) }, 400)
   const recorded = await h.submit('benefits.confirm', hr.cookie, confirm, pagePath)
   assert.equal(recorded.searchParams.get('notice'), 'Saved.')
   await h.api('benefits.confirm', hr.cookie, confirm, 409)

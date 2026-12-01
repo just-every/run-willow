@@ -87,6 +87,13 @@ try {
   await api('connections.notices', { enabled: true })
   const leave = await h.api('leave.request', quinnCookie, { account: quinnAccount, startDate: day(3), endDate: day(3), reason: 'synthetic-willow-5' })
   await api('leave.decide', { request: leave.id, decision: 'approve' })
+  const benefitPlan = 'Private benefits erasure fixture'
+  const benefit = await api('benefits.offer', { period: quinn.period, plan: benefitPlan, deadline: day(-1) })
+  await api('work.policy', { offsets: '0', quietStart: 0, quietEnd: 0, defaultDays: 1 })
+  await api('work.run', {})
+  const employeeBenefitWork = (await h.api('work', quinnCookie)).items.find(row => row.source === 'benefit-enrollment:' + benefit.id)
+  assert.equal(employeeBenefitWork.deliveries[0].status, 'accepted')
+  await h.api('benefits.respond', quinnCookie, { offer: benefit.id, choice: 'elect' })
   const signing = await retentionSignatures(h, owner, s, { person: q, cookie: quinnCookie }, directory)
   const leaver = await api('leaver.start', { period: quinn.period, template: f.templates.leaver, endDate: day(-1), reason: 'Resigned' })
 
@@ -155,6 +162,15 @@ try {
   assert.equal(item.people.disposition, 'held', 'identity stays while anything is held')
   assert.equal(item.audit.disposition, 'anonymized')
   assert.equal(item.sessions.disposition, 'erased')
+  assert.equal(item.benefit_offers.rows, 1)
+  assert.equal(item.benefit_work_schedule.rows, 2)
+  assert.ok(item.benefit_work_history.rows >= 2)
+  const benefitDeliveries = (await findText(directory, [benefit.id])).wl_work_deliveries
+  assert.equal(benefitDeliveries, 2)
+  assert.equal(clean.items.filter(row => row.table === 'wl_work_deliveries').reduce((total, row) => total + row.rows, 0),
+    benefitDeliveries, 'Both private reminder deliveries are counted once')
+  assert.equal(clean.copies.providers.find(row => row.provider === 'Email notice provider')?.copies,
+    item.notices.rows + 1, 'The hire’s reminder email is included in the outside copies')
   assert.equal(item.webhook_deliveries.rows,1)
   assert.equal(item.webhook_deliveries.disposition,'erased')
   assert.ok(clean.copies.providers.some(row=>row.provider==='OpenAI (minimized leave inputs)'&&row.copies===1),'A real minimized policy call is declared for provider deletion')
@@ -228,6 +244,12 @@ try {
   await api('self.decide',{change:trainingRequest.id,decision:'approve',comment:'Erasure cannot be undone by a recorded approval'},404)
 
   assert.equal((await webhookLog()).deliveries.length,0,'Erasure removes native webhook delivery custody')
+  assert.ok(!(await api('benefits')).offers.some(offer => offer.id === benefit.id))
+  assert.deepEqual(await findText(directory, [benefitPlan]), {}, 'The private plan is gone from live and retained data')
+  const benefitCustody = await findText(directory, [benefit.id])
+  for (const table of ['wl_benefit_offers', 'wl_work_schedule', 'wl_work_history', 'wl_work_deliveries']) {
+    assert.equal(benefitCustody[table], undefined, `Erasure removes enrollment custody from ${table}`)
+  }
   assert.match(erased.label, /^Former person [0-9a-f]{8}$/)
   assert.equal((await api('erasure.confirm', { person: q, digest: final.digest }, 409)).error, 'erasure_request_required')
   await preview('owner', q, 404)

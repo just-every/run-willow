@@ -124,6 +124,10 @@ try {
   const api = apiAt(origin)
   const f = await fixture({ api, signIn: (email,options) => server.signIn(email,options) }, owner)
   const { staff: s } = f
+  const enrollment = await api('benefits.offer', s.hr.cookie, { period: s.employee.period, plan: 'Archive health plan', deadline: day(-1) })
+  await api('benefits.respond', s.employee.cookie, { offer: enrollment.id, choice: 'elect' })
+  await api('benefits.confirm', s.hr.cookie, { offer: enrollment.id, reference: 'ARCHIVE-CARRIER-REFERENCE', coverageStart: day(0) })
+  const benefitsBefore = (await api('benefits', s.hr.cookie)).offers
   await signatureTemplateProof(server,owner,s)
   const signingState=await signingRestoreSource(server,owner,s)
   const signatureDefinitions=await api('signature-templates',owner)
@@ -209,6 +213,8 @@ try {
   for(const table of ['wl_sign_templates','wl_sign_template_approvals']) assert.ok(header.tables.some(t=>t.name===table),'Native signature definitions and approval history enter the owner archive')
   assert.ok(!header.tables.some(t => /^oa_/.test(t.name)), 'auth credentials, sessions and tokens excluded')
   const items = records.filter(r => r.kind === 'part').flatMap(r => r.items)
+  const benefitRows = items.filter(item => item.table === 'wl_benefit_offers')
+  assert.equal(benefitRows.length, 1, 'The complete benefits record enters the owner archive')
   assert.ok(!items.some(item => ['wl_api_credentials', 'wl_api_credential_limits','wl_oauth_tokens','wl_oauth_codes','wl_oauth_refresh','wl_webhooks','wl_webhook_deliveries'].includes(item.table)), 'Credential custody and limits have no archived rows')
   for (const table of ['wl_eeo_answers', 'wl_eeo_recorded', 'wl_contractor_status']) assert.ok(items.some(item => item.table === table), `EEO-001: ${table} is in the owner archive`)
   // ROLE-001: portable authority is the exact union of direct and assigned grants.
@@ -268,6 +274,12 @@ try {
   assert.equal(report.contentHash, legacyRecords.at(-1).contentHash, 'DATA-001: original content integrity is preserved')
   assert.deepEqual(await readFile(join(target, 'exports/enabled.rer')), oldArchive, 'DATA-001: original backup bytes untouched')
   const targetPort = await setup(target)
+  await command(target, ['export', '--output', 'exports/roundtrip.rer'])
+  const roundtrip = await readFile(join(target, 'exports/roundtrip.rer')), restoredBenefitRows = []
+  for await (const record of readArchive(new Blob([roundtrip]).stream())) {
+    if (record.kind === 'part') restoredBenefitRows.push(...record.items.filter(item => item.table === 'wl_benefit_offers'))
+  }
+  assert.deepEqual(restoredBenefitRows, benefitRows, 'Every exported enrollment column survives import and re-export')
   destination = await harness({persistTo:join(target,'.wrangler/state'),port:targetPort,bindings:modelBindings,provider:provider('restored')})
   restored=destination.origin
   // First restored-member request uses the actual HTML form, before any JSON
@@ -306,6 +318,9 @@ try {
   await assert.rejects(destination.signIn('ended@example.com'), /no sign-in message/)
   console.log('restored ended: denied; source cookie/token: denied; IDs/grants: preserved')
   assert.deepEqual(failures, [], 'every active restored member can sign in')
+  assert.deepEqual((await after('benefits', cookies.hr)).offers, benefitsBefore, 'The restored HR member reads the same benefits record')
+  assert.equal((await after('benefits', cookies.employee)).offers[0].confirmation.reference, undefined)
+  assert.deepEqual((await after('benefits', cookies.payroll)).offers, [])
   for (const [who, expected] of [['employee', 'member'], ['payroll', 'member'], ['hr', 'admin'], ['invited', 'member']]) {
     const session = await (await request(restored, '/auth/session', cookies[who])).json()
     assert.equal(session.operator.role, expected)

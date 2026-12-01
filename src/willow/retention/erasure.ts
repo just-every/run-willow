@@ -238,7 +238,11 @@ export async function previewErasure(env: Bindings, actor: Actor, personId: stri
 /** Outside copies are declared, never claimed removed: exports carry no per-person record, so every earlier export may include the person. */
 async function declaredCopies(env: Bindings, subject: Subject, createdAt: number) {
   const exports = (await one<{ n: number; first: number | null }>(env, "SELECT COUNT(*) AS n, MIN(at) AS first FROM wl_audit WHERE (action LIKE '%export%' OR action LIKE '%bundle%') AND at >= ?", createdAt))!
-  const notices = subject.memberId ? (await one<{ n: number }>(env, "SELECT COUNT(*) AS n FROM wl_notices WHERE recipient = ? AND status IN ('accepted', 'development')", subject.memberId))!.n : 0
+  // Benefits emails to HR carry no hire data. The hire's own email address goes to the provider.
+  const notices = subject.memberId ? (await one<{ n: number }>(env, `SELECT
+    (SELECT COUNT(*) FROM wl_notices WHERE recipient = ?1 AND status IN ('accepted', 'development')) +
+    (SELECT COUNT(*) FROM wl_work_deliveries WHERE recipient = ?1 AND source LIKE 'benefit-enrollment:%'
+      AND status IN ('accepted', 'claimed', 'uncertain')) AS n`, subject.memberId))!.n : 0
   const payroll = (await one<{ n: number }>(env, "SELECT COUNT(*) AS n FROM wl_payroll_batches WHERE status IN ('exported', 'acknowledged') AND instr(lines, ?1) > 0", subject.personId))!.n
   const sso = subject.memberEmail ? (await one<{ n: number }>(env, 'SELECT COUNT(*) AS n FROM oa_external_identities WHERE operator_id IN (SELECT id FROM oa_operators WHERE lower(email) = ?)', subject.memberEmail))!.n : 0
   const model = (await one<{n:number}>(env,'SELECT COUNT(*) AS n FROM wl_ai_calls WHERE person_id=?',subject.personId))!.n
