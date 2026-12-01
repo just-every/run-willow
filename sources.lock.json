@@ -5438,7 +5438,7 @@
       "executable": false
     },
     "src/willow/leave-policy/impact.ts": {
-      "sha256": "e285c2f24a9968d56d808648b692083a433d7d080d037b95d7b5108976f9829c",
+      "sha256": "7f6b6d48daf11dbf1b8f3b6e6768652d47b0f94eb93cb3b60001bb3d3eeb9e1d",
       "executable": false
     },
     "src/willow/leave-policy/index.ts": {
@@ -6750,7 +6750,7 @@
       "executable": false
     },
     "tests/willow/policy-impact.mjs": {
-      "sha256": "0ff3f754f999a5532d358fd5cda406ec534d43b41eb6b17ce1863c42b6cb56d2",
+      "sha256": "a21e0480e476152fe9211ff28f5d12f6070c42aa87c1efda473a3c821b75e7a1",
       "executable": false
     },
     "tests/willow/publish-template.mjs": {

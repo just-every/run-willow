@@ -101,8 +101,12 @@ function project(context: PolicyContext, period: ImpactPeriod, current: Version 
     }
   }
   if (!backlog && candidate && pools.length) {
-    const result = settleCarryoverPools(through, candidate.id, ledger, pools, post)
-    carryover.push(...result.events.map(event => ({ ...event, date: through })))
+    // Carryover can expire after earning stops on the last employment day.
+    const firstSettlement = last < through ? addDays(last, 1) : through
+    for (let date = firstSettlement; date <= through; date = addDays(date, 1)) {
+      const result = settleCarryoverPools(date, candidate.id, ledger, pools, post)
+      carryover.push(...result.events.map(event => ({ ...event, date })))
+    }
   }
   const pool = pools.find(pool => pool.year === through.slice(0, 4))
   const carryoverMinutes = pool && (!pool.expires_on || through <= pool.expires_on)

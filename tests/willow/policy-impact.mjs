@@ -143,7 +143,7 @@ export async function policyImpactProof(h, cookie, ids, today, addDays) {
   assert.deepEqual(missing.issues, ['missing_schedule'], 'HR sees that the schedule needed to book leave is missing')
   const ending = find(hoursReview, departing).proposed
   const decemberCredit = Math.round(earned(365 * 60, 1, year))
-  assert.deepEqual(ending.carryover.map(event => [event.event, event.carryoverMinutes ?? event.expiredMinutes]),
-    [['clamp', decemberCredit], ['expiry', decemberCredit]], 'Projected carryover expires after the last day of employment')
+  assert.deepEqual(ending.carryover.map(event => [event.date, event.event, event.carryoverMinutes ?? event.expiredMinutes]),
+    [[rehireDate, 'clamp', decemberCredit], [addDays(rehireDate, 2), 'expiry', decemberCredit]], 'Projected carryover expires on the first day it can no longer be used')
   assert.equal(ending.vestedMinutes, ending.accrualMinutes - decemberCredit)
 }
