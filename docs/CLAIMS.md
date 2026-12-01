@@ -33,7 +33,7 @@ Generated from CONTRACT.md. Acceptance and delivery scope remain in that source.
 | SELF-001 | Employee and manager self-service portal | done |
 | SELF-002 | Company home: announcements, celebrations and shared files | done |
 | MOBILE-001 | Mobile work and accessible companion apps | partial |
-| LOCALE-001 | Employee-facing languages, starting with Spanish | missing |
+| LOCALE-001 | Employee-facing languages, starting with Spanish | partial |
 | ROLE-001 | Named access levels with field-level rights | done |
 | ROLE-002 | Group-scoped levels and bulk assignment | done |
 | ROLE-003 | Default self-service access and delegated access administration | partial |
@@ -53,7 +53,7 @@ Generated from CONTRACT.md. Acceptance and delivery scope remain in that source.
 | API-002 | Documented employee and roster API | done |
 | API-003 | Signed, replay-protected outbound webhooks | partial |
 | HIRING-001 | Accepted-hire handoffs from Greenhouse, Lever, Workable and JazzHR | missing |
-| HIRING-002 | Job openings, careers page and job-board posting | missing |
+| HIRING-002 | Job openings, careers page and job-board posting | partial |
 | HIRING-003 | Candidate pipeline, hiring-team review and candidate email | partial |
 | HIRING-004 | Offer approval and hire into preboarding without re-keying | partial |
 | HIRING-005 | Background checks on the offer stage through Checkr | missing |
@@ -63,8 +63,8 @@ Generated from CONTRACT.md. Acceptance and delivery scope remain in that source.
 | FLOW-004 | Manager-initiated change requests through approval chains | done |
 | SIGN-001 | Offer and policy templates with native e-signature | partial |
 | SIGN-002 | Cohort signature requests and the signed-documents report | partial |
-| US-001 | I-9, E-Verify and W-4 through completion | missing |
-| US-002 | State new-hire reporting and employer administration | missing |
+| US-001 | I-9, E-Verify and W-4 through completion | partial |
+| US-002 | State new-hire reporting and employer administration | partial |
 | EEO-001 | Voluntary EEO self-identification in self-service | done |
 | EEO-003 | EEO self-identification in preboarding and for applicants | done |
 | EEO-002 | EEO job categories, establishments and the EEO-1 snapshot | done |
@@ -78,7 +78,7 @@ Generated from CONTRACT.md. Acceptance and delivery scope remain in that source.
 | PAYROLL-004 | Live QuickBooks Payroll connection | missing |
 | PAYROLL-005 | Live Paychex Flex connection | missing |
 | PAYROLL-006 | Pre-payday agreement check for every employee | partial |
-| BENEFITS-001 | Enrollment and life events through brokers and carriers | missing |
+| BENEFITS-001 | Enrollment and life events through brokers and carriers | partial |
 | BENEFITS-002 | Benefit deductions and payroll mismatch resolution | missing |
 | BENEFITS-003 | ACA full-time measurement and 1095-C data | missing |
 | RETIRE-001 | Retirement census and contribution handoff | missing |

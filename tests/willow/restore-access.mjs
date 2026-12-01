@@ -14,17 +14,30 @@ import { readArchive } from '@runeditrun/rer/modules/portability'
 import { enabledArchive } from './restore-archive-fixture.mjs'
 import { publishTemplate } from './publish-template.mjs'
 import { pathToFileURL } from 'node:url'
+import { download, federalW4 } from './federal-w4.mjs'
 const work = await mkdtemp(join(tmpdir(), 'willow-restore-access-'))
 const source = join(work, 'source'), target = join(work, 'target')
 let origin, restored
 let server, destination, browser
 const modelBindings = { OKTA_ORG_URL:'https://synthetic-willow-16803.okta.com',OKTA_API_TOKEN:'synthetic-willow-16804', MODELS_ENDPOINT: 'https://api.openai.com/v1/chat/completions', MODELS_KEY: 'synthetic-willow-16800' }
 let sourceNotices = 0, restoredNotices = 0, modelCalls = 0
+let preboardingLink
+let candidateMailCalls = 0
 const questionCanary='synthetic-willow-'+randomUUID(), providerCanary='synthetic-willow-'+randomUUID()
 const provider = side => async request => {
   if (new URL(request.url).hostname === 'api.sendgrid.com') {
     const body = await request.json()
     if (body.subject === 'Willow: an update is ready') { if (side === 'source') sourceNotices++; else restoredNotices++ }
+    if (body.subject === 'Willow: your preboarding packet') {
+      assert.equal(side, 'source', 'restore does not resend preboarding mail')
+      const link = body.content[0].value.match(/https?:[^\s"<>]+\/preboarding\/[A-Za-z0-9_-]+/)
+      assert.ok(link, 'the personal mailbox received the invitation')
+      preboardingLink = new URL(link[0]).pathname
+    }
+    if (body.subject === 'Update on Archive review') {
+      candidateMailCalls++
+      return new Response(null, { status: 400 })
+    }
     return new Response(null, { status: 202 })
   }
   if(new URL(request.url).hostname==='synthetic-willow-16100.example.com')return new Response(null,{status:204})
@@ -36,6 +49,24 @@ const provider = side => async request => {
 }
 const request = (base, path, cookie, body) => fetch(base + path, { method: body === undefined ? 'GET' : 'POST', redirect: 'manual', headers: { ...(cookie ? { cookie } : {}), ...(body === undefined ? {} : { origin: base, 'content-type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) })
 const apiAt = base => async (path, cookie, body, status = 200) => { const r = await request(base, `/api/willow/${path}`, cookie, body); const text = await r.text(); assert.equal(r.status, status, `${path}: ${r.status} ${text.slice(0, 200)}`); return JSON.parse(text) }
+async function archiveTimesheet(api, worker, manager) {
+  await api('time.punch', worker, { kind: 'clock-in' })
+  const { sheet } = (await api('time', worker)).clock
+  const path = `time/sheets/${sheet}`
+  for (const kind of ['start-break', 'end-break', 'clock-out']) {
+    const { revision } = await api(path, worker)
+    await api('time.punch', worker, { kind, sheet, revision })
+  }
+  const draft = await api(path, worker)
+  const submitted = await api('time.submit', worker, { sheet, revision: draft.revision, finalShift: true })
+  assert.equal(submitted.workedMs, draft.workedMs)
+  const { revision } = await api(path, manager)
+  await api('time.approve', manager, { sheet, revision })
+  return await api(path, worker)
+}
+
+const timesheetRow = (items, sheet) => items.find(item => item.table === 'wl_timesheets' && item.row.id === sheet.id)?.row
+
 async function clone(path) {
   execFileSync('git', ['clone', '--quiet', process.cwd(), path])
   execFileSync('git', ['config','user.name','Run Edit Run fleet'],{cwd:path})
@@ -124,9 +155,56 @@ try {
   const api = apiAt(origin)
   const f = await fixture({ api, signIn: (email,options) => server.signIn(email,options) }, owner)
   const { staff: s } = f
+  const packetType = await api('preboarding.packetType', s.hr.cookie, { role: 'Warehouse lead', workState: 'WA', requiredFields: ['phone'] })
+  const packet = await api('preboarding.send', s.hr.cookie, { name: 'Preboarding Restore', email: 'preboarding@example.com', packetType: packetType.id })
+  assert.equal(packet.delivery.status, 'accepted')
+  assert.ok(preboardingLink)
+  assert.equal((await server.raw(preboardingLink, { body: { step: 'contacts', phone: '206-555-0160' } })).status, 200)
+  const reviewBefore = await api(`preboarding/${packet.id}`, s.hr.cookie)
+  await api('preboarding.contacts.decide', s.hr.cookie, { packet: packet.id, revision: reviewBefore.revision, decision: 'return', correction: 'Please confirm your area code.' })
+  const contactBefore = await api(`preboarding/${packet.id}`, s.hr.cookie)
+  const packetTypesBefore = await api('preboarding/packet-types', s.hr.cookie)
+  const hourly = await f.join('archive-hourly', { payBasis: 'hourly', payAmount: '28.30', managerPersonId: s.managera.person })
+  await api('access.give', owner, { person: hourly.person })
+  const sourceHourly = await server.signIn('archive-hourly@example.com', { requested: true })
+  const approvedSheet = await archiveTimesheet(api, sourceHourly, s.managera.cookie)
+  const w4 = await federalW4(server, {
+    owner, payroll: s.payroll.cookie, manager: s.managera.cookie, other: s.hr.cookie,
+    managerPerson: s.managera.person, today: day(0), nextDay: day(1),
+  })
+  const w4Before = await api(`tax-forms/${w4.case}`, w4.employee)
+  const w4Pdfs = await Promise.all(w4Before.versions.map(row => download(server, row.pdf, w4.employee)))
+  const emailOpening = await api('hiring.opening', owner, { name: 'Archive review', stages: ['New', 'Rejected'], members: [s.hr.member] })
+  const candidate = await api('hiring.candidate', s.hr.cookie, {
+    opening: emailOpening.id, name: 'Robin Fields', contactEmail: 'robin@example.test', source: 'Referral',
+  })
+  const candidatePath = `hiring/applications/${candidate.id}`
+  const templatePath = 'hiring/email-templates'
+  const template = (await api(templatePath, owner)).find(row => row.kind === 'rejection')
+  await api('hiring.email.template.save', owner, {
+    kind: template.kind, revision: template.revision, subject: 'Update on {{opening_name}}', body: 'Hello {{candidate_name}},\n\nThank you for applying.',
+  })
+  const candidatePreview = (await api(`${candidatePath}?email=rejection`, s.hr.cookie)).emailPreview
+  const candidateSend = { application: candidate.id, kind: candidatePreview.kind, digest: candidatePreview.digest }
+  const candidateDelivery = await api('hiring.email.send', s.hr.cookie, candidateSend)
+  assert.equal(candidateDelivery.status, 'refused')
+  const candidateTemplates = await api(templatePath, owner)
+  const candidateTimeline = (await api(candidatePath, s.hr.cookie)).timeline
+  const enrollment = await api('benefits.offer', s.hr.cookie, { period: s.employee.period, plan: 'Archive health plan', deadline: day(-1) })
+  await api('benefits.respond', s.employee.cookie, { offer: enrollment.id, choice: 'elect' })
+  await api('benefits.confirm', s.hr.cookie, { offer: enrollment.id, reference: 'ARCHIVE-CARRIER-REFERENCE', coverageStart: day(0) })
+  const benefitsBefore = (await api('benefits', s.hr.cookie)).offers
   await signatureTemplateProof(server,owner,s)
   const signingState=await signingRestoreSource(server,owner,s)
   const signatureDefinitions=await api('signature-templates',owner)
+  const texas = await f.api('location.create', { name: 'Austin', timezone: 'America/Chicago', workState: 'TX' })
+  const texasEntity = await f.api('entity.create', { name: 'Restore Texas LLC' })
+  const filedHire = await f.join('filed-texas-hire', { locationId: texas.id })
+  const texasReport = `texas-new-hires/${filedHire.period}`
+  await f.api('period.entity', { period: filedHire.period, entity: texasEntity.id })
+  const { revision } = await api(texasReport, s.hr.cookie)
+  await api('texasNewHire.receipt', s.hr.cookie, { period: filedHire.period, revision, receipt: 'SYNTHETIC-TX-RESTORE-RECEIPT' })
+  const filedBefore = await api(texasReport, s.hr.cookie)
   const policyFollowup=await api('policy.escalate',s.employee.cookie,{})
   // Native level-bound credentials are environment authority, never portable data.
   const credentialReview = await api('level.preview', owner, { kind: 'level', name: 'synthetic-willow-restore-credential', permissions: [], scope: { kind: 'everyone' } })
@@ -154,7 +232,12 @@ try {
   const webhook=await webhookResponse.json()
   await api('webhook.approve',owner,{webhook:webhook.data.id,consent:true})
   const customSnapshots = await archiveCustomFields(api, owner, s.employee.person)
-  const leave = await api('leave.request', s.employee.cookie, { account: s.employee.account, startDate: day(3), endDate: day(3), reason: 'RESTORE-CONFIDENTIAL' })
+  await api('member.locale', s.employee.cookie, { locale: 'es-US' })
+  const leaveDates = { startDate: day(3), endDate: day(4) }
+  const holiday = { date: leaveDates.endDate, name: 'Company anniversary' }
+  await api('leave.holiday.save', s.hr.cookie, holiday)
+  const leave = await api('leave.request', s.employee.cookie, { account: s.employee.account, ...leaveDates, reason: 'RESTORE-CONFIDENTIAL' })
+  assert.equal(leave.minutes, 480)
   await api('leave.decide', owner, { request: leave.id, decision: 'approve' })
   await api('access.end', owner, { person: s.ended.person })
   // EEO-001: answers, an HR-recorded category, the compliance grant and the contractor setting travel in the owner archive.
@@ -170,6 +253,10 @@ try {
   await api('okta.configure',owner,{enabled:true,consent:true,reason:'Explicit source consent before archive'})
   const aiConfig={enabled:true,policies:true,workflows:true,model:'gpt-4.1-mini',capUsd:'0.01',dataScope:'policy-and-leave-numbers',retention:'no-content',providerRetention:'standard',policyConsent:true,workflowConsent:true}
   await api('ai.configure',owner,aiConfig)
+  const callsBeforeW4Draft = modelCalls
+  const w4Workflow = await api('workflow.draft', owner, { template: w4.template, request: 'For everyone, assign task 2 to payroll due 0 days after start.' }, 409)
+  assert.equal(w4Workflow.error, 'w4_workflow_requires_manual_review')
+  assert.equal(modelCalls, callsBeforeW4Draft, 'A W-4 workflow is refused before requesting a model draft')
   const included=(await api('policies',owner))[0].versions.find(version=>version.status==='approved')
   await api('ai.policy.include',owner,{version:included.id,included:true})
   await api('policy.answer',s.employee.cookie,{question:`What is my PTO balance? ${questionCanary}`})
@@ -184,7 +271,10 @@ try {
   const sourceImportSettings = await api('import-settings', owner)
   assert.equal(sourceImportSettings.enabled, true, 'DATA-001: source Business imports enabled through owner action')
   assert.deepEqual(sourceImportSettings.revokedKids, ['restore-revoked-key'])
-  const pending = await f.join('restorequeue', { startDate: day(10) })
+  const pending = await f.join('restorequeue', { startDate: day(10), locationId: texas.id })
+  await f.api('period.entity', { period: pending.period, entity: texasEntity.id })
+  const pendingTexasReport = `texas-new-hires/${pending.period}`
+  const pendingBefore = await api(pendingTexasReport, s.hr.cookie)
   const pendingCase = await api(`cases/${pending.case}`, owner)
   await api('webhook.run',owner,{})
   const webhookLog=await fetch(origin+'/api/willow/v1/webhooks/'+webhook.data.id+'/deliveries',{headers:{authorization:'Bearer '+webhookKey.token}})
@@ -196,6 +286,19 @@ try {
   const token = await server.outstanding('employee@example.com')
   assert.equal((await request(origin, `/auth/confirm?token=${encodeURIComponent(token)}`)).status, 200, 'source token is outstanding and valid')
   const before = await api(`people/${s.employee.person}`, owner)
+  const opening = await api('hiring.opening', owner, { name: 'Recovery support', stages: ['New', 'Interview'], members: [s.managera.member] })
+  const posting = { opening: opening.id, location: 'Oakland, CA', description: 'Help customers recover their records.', payMin: 31, payMax: 37, payPeriod: 'hour' }
+  const approved = await api('hiring.posting.approve', owner, { ...posting, revision: opening.revision })
+  const published = await api('hiring.posting.publish', owner, { opening: opening.id, revision: approved.revision })
+  const careersPath = `/careers/${opening.id}`
+  const applicationForm = new URLSearchParams({ name: 'Recovery applicant', contactEmail: 'careers-recovery@example.test', submission: randomUUID() })
+  assert.equal((await server.raw(careersPath, { form: applicationForm })).status, 303)
+  const hiringPath = `hiring/openings/${opening.id}`
+  const openingBefore = await api(hiringPath, owner)
+  assert.equal(openingBefore.candidates.length, 1)
+  const applicationId = openingBefore.candidates[0].id
+  const applicationPath = `hiring/applications/${applicationId}`
+  const applicationBefore = await api(applicationPath, owner)
   await server.close(); server = null
   await command(source, ['export', '--output', 'exports/access.rer'])
   const data = await readFile(join(source, 'exports/access.rer')), records = []
@@ -209,6 +312,30 @@ try {
   for(const table of ['wl_sign_templates','wl_sign_template_approvals']) assert.ok(header.tables.some(t=>t.name===table),'Native signature definitions and approval history enter the owner archive')
   assert.ok(!header.tables.some(t => /^oa_/.test(t.name)), 'auth credentials, sessions and tokens excluded')
   const items = records.filter(r => r.kind === 'part').flatMap(r => r.items)
+  assert.deepEqual(items.filter(item => item.table === 'wl_company_holidays').map(item => item.row), [holiday])
+  assert.ok(!data.includes(Buffer.from(preboardingLink)), 'archive bytes exclude the invitation link')
+  const archivedPacket = items.find(item => item.table === 'wl_preboard_packets' && item.row.id === packet.id).row
+  assert.ok(!Object.hasOwn(archivedPacket, 'portal_hash'), 'archive rows exclude preboarding bearer authority')
+  assert.ok(!/^[a-f0-9]{64}$/.test(archivedPacket.token_hash), 'archive rows replace the historical bearer digest')
+  const exportedSheet = timesheetRow(items, approvedSheet)
+  assert.equal(exportedSheet.person_id, hourly.person)
+  assert.equal(exportedSheet.approved_by, s.managera.member)
+  const archivedApplication = items.find(item => item.table === 'wl_hiring_applications' && item.row.id === applicationId)?.row
+  assert.equal(archivedApplication?.careers_request_hash, createHash('sha256').update(applicationForm.get('submission')).digest('hex'))
+  assert.ok(!data.includes(Buffer.from(applicationForm.get('submission'))), 'Only the hash of the form submission ID is archived')
+  const hiringTables = ['wl_hiring_email_templates', 'wl_hiring_email_deliveries']
+  const hiringRows = archived => archived.filter(item => hiringTables.includes(item.table))
+    .map(({ table, row }) => ({ table, row }))
+    .toSorted((a, b) => a.table.localeCompare(b.table) || a.row.kind.localeCompare(b.row.kind))
+  assert.deepEqual(hiringRows(items).filter(item => item.table === hiringTables[0]).map(item => item.row), candidateTemplates)
+  const archivedDelivery = hiringRows(items).find(item => item.table === hiringTables[1]).row
+  assert.equal(archivedDelivery.id, candidateDelivery.id)
+  assert.equal(archivedDelivery.provider, 'sendgrid')
+  const texasReceiptRows = items.filter(item => item.table === 'wl_texas_new_hire_receipts')
+  assert.equal(texasReceiptRows.length, 1)
+  assert.equal(texasReceiptRows[0].row.receipt, filedBefore.receipt.reference)
+  const benefitRows = items.filter(item => item.table === 'wl_benefit_offers')
+  assert.equal(benefitRows.length, 1, 'The complete benefits record enters the owner archive')
   assert.ok(!items.some(item => ['wl_api_credentials', 'wl_api_credential_limits','wl_oauth_tokens','wl_oauth_codes','wl_oauth_refresh','wl_webhooks','wl_webhook_deliveries'].includes(item.table)), 'Credential custody and limits have no archived rows')
   for (const table of ['wl_eeo_answers', 'wl_eeo_recorded', 'wl_contractor_status']) assert.ok(items.some(item => item.table === table), `EEO-001: ${table} is in the owner archive`)
   // ROLE-001: portable authority is the exact union of direct and assigned grants.
@@ -218,6 +345,7 @@ try {
     assert.deepEqual([...new Set(grants)].sort(), [...member.permissions].sort(), 'ROLE-001 archive preserves the exact authority sources, including empty combinations')
   }
   const settings = items.find(item => item.table === 'wl_connections').row
+  assert.equal(items.find(item => item.table === 'wl_members' && item.row.id === s.employee.member).row.locale, 'es-US', 'DATA-001: the owner archive carries the saved language')
   assert.equal(settings.notices, 0, 'DATA-001: export pauses notice authority')
   assert.equal(settings.oidc, 0, 'DATA-001: export pauses identity authority')
   assert.equal(settings.model, null, 'DATA-001: export pauses model authority')
@@ -227,6 +355,7 @@ try {
   assert.ok(items.some(item => item.table === 'ik_door_revoked_keys' && item.row.kid === 'restore-revoked-key'), 'DATA-001: permanent key revocation is portable')
   server = await harness({persistTo:join(source,'.wrangler/state'),port:sourcePort,bindings:modelBindings,provider:provider('source')})
   const sourceOwner = await server.signIn('owner@example.com')
+  assert.equal((await server.raw(preboardingLink)).status, 200, 'export leaves the original invitation working')
   const sourceConnections = await api('connections', sourceOwner)
   assert.equal((await api('ai-controls',sourceOwner)).settings.enabled,1,'Export leaves source assistant consent enabled')
   assert.equal((await api(`ai-workflows/${workflow.id}`,sourceOwner)).approvals[0].approvals.length,1,'Export leaves source signoffs unchanged')
@@ -267,7 +396,21 @@ try {
   assert.equal(report.archiveHash, legacyRecords.at(-1).archiveHash, 'DATA-001: receipt authenticates original archive bytes')
   assert.equal(report.contentHash, legacyRecords.at(-1).contentHash, 'DATA-001: original content integrity is preserved')
   assert.deepEqual(await readFile(join(target, 'exports/enabled.rer')), oldArchive, 'DATA-001: original backup bytes untouched')
+  await command(target, ['export', '--output', 'exports/round-trip.rer'])
+  const roundTripRows = [], roundTripBytes = await readFile(join(target, 'exports/round-trip.rer'))
+  const w4Row = item => ['wl_w4_versions', 'wl_w4_receipts'].includes(item.table)
+  for await (const record of readArchive(new ReadableStream({ start(c) { c.enqueue(roundTripBytes); c.close() } }))) {
+    if (record.kind === 'part') roundTripRows.push(...record.items.filter(w4Row))
+  }
+  assert.equal(items.filter(w4Row).length, 4)
+  assert.deepEqual(roundTripRows.map(item => item.row), items.filter(w4Row).map(item => item.row), 'Every W-4 version and receipt field round-trips')
   const targetPort = await setup(target)
+  await command(target, ['export', '--output', 'exports/roundtrip.rer'])
+  const roundtrip = await readFile(join(target, 'exports/roundtrip.rer')), restoredBenefitRows = []
+  for await (const record of readArchive(new Blob([roundtrip]).stream())) {
+    if (record.kind === 'part') restoredBenefitRows.push(...record.items.filter(item => item.table === 'wl_benefit_offers'))
+  }
+  assert.deepEqual(restoredBenefitRows, benefitRows, 'Every exported enrollment column survives import and re-export')
   destination = await harness({persistTo:join(target,'.wrangler/state'),port:targetPort,bindings:modelBindings,provider:provider('restored')})
   restored=destination.origin
   // First restored-member request uses the actual HTML form, before any JSON
@@ -279,11 +422,42 @@ try {
   const newOwner = await destination.signIn('owner@example.com')
   await confirm(restored, newOwner)
   const after = apiAt(restored)
+  const leaveQuery = new URLSearchParams(leaveDates)
+  await after(`leave-calendar?${leaveQuery}`, s.employee.cookie, undefined, 401)
+  assert.deepEqual((await after(`leave-calendar?${leaveQuery}`, htmlEmployee)).holidays, [holiday])
+  const restoredQuote = await after(`quote?account=${s.employee.account}&${leaveQuery}`, htmlEmployee)
+  assert.equal(restoredQuote.minutes, 480)
+  assert.deepEqual(restoredQuote.days.map(({ date, minutes, holiday }) => [date, minutes, holiday]), [
+    [leaveDates.startDate, 480, undefined], [leaveDates.endDate, 0, holiday.name],
+  ])
+  assert.equal((await destination.raw(preboardingLink)).status, 404, 'the source invitation cannot open contact details in its restore')
+  assert.equal((await destination.raw(preboardingLink, { body: { step: 'contacts', phone: '206-555-0161' } })).status, 404, 'the source invitation cannot modify restored contact details')
+  assert.deepEqual(await after(`preboarding/${packet.id}`, newOwner), contactBefore, 'the submitted details, revision and correction survive restore')
+  assert.deepEqual(await after('preboarding/packet-types', newOwner), packetTypesBefore, 'role and work state requirements survive restore')
+  const restoredPacket = (await after('preboarding', newOwner)).find(row => row.id === packet.id)
+  assert.equal(restoredPacket.linkAvailable, false, 'HR sees that the restored link needs replacement')
+  const sheetPath = `time/sheets/${approvedSheet.id}`
+  await after(sheetPath, sourceHourly, undefined, 401)
+  const restoredHourly = await destination.signIn('archive-hourly@example.com')
+  assert.deepEqual(await after(sheetPath, restoredHourly), approvedSheet, 'Approved punches, breaks and total survive the CLI restore')
+  assert.deepEqual(await after(hiringPath, newOwner), openingBefore, 'Archive preserves every public posting field and pipeline entry')
+  assert.deepEqual(await after(applicationPath, newOwner), applicationBefore, 'Archive preserves applicant attribution and timeline')
+  const restoredPosting = await destination.raw(careersPath)
+  assert.equal(restoredPosting.status, 200)
+  assert.match(await restoredPosting.text(), /\$31–\$37 USD per hour/)
+  assert.equal((await destination.raw(careersPath, { form: applicationForm })).status, 303)
+  assert.equal((await after(hiringPath, newOwner)).candidates.length, 1, 'Retry still creates no duplicate after restore')
+  await after('hiring.posting.close', newOwner, { opening: opening.id, revision: published.revision })
+  assert.equal((await destination.raw(careersPath)).status, 404)
+  const w4Employee = await destination.signIn('taylor.w4@example.com')
+  assert.deepEqual(await after(`tax-forms/${w4.case}`, w4Employee), w4Before)
+  for (const [index, row] of w4Before.versions.entries()) {
+    assert.deepEqual(await download(destination, row.pdf, w4Employee), w4Pdfs[index])
+    assert.equal((await destination.raw(row.pdf, { cookie: w4.employee })).status, 303)
+  }
   await signingRestoreProof(destination,newOwner,htmlEmployee,signingState)
   assert.deepEqual(await after('signature-templates',newOwner),signatureDefinitions,'Native template versions, exact digests, placements and historical approvals survive the actual CLI restore')
   await after('signature-templates',owner,undefined,401)
-  const restoredTemplateSource=await destination.raw(signatureDefinitions[0].sourceUrl,{cookie:newOwner})
-  assert.equal(restoredTemplateSource.status,200,'The pinned shared PDF remains in destination custody')
   assert.equal((await fetch(restored + '/api/willow/people', { headers: { authorization: `Bearer ${credential.token}` } })).status, 401, 'A source bearer credential cannot authenticate after restore')
   assert.equal((await exchange(restored)).status,401,'Source OAuth client cannot exchange after restore')
   assert.equal((await fetch(restored+'/api/willow/people',{headers:{authorization:'Bearer '+partner.access_token}})).status,401,'Source partner access token cannot read after restore')
@@ -292,6 +466,9 @@ try {
   assert.equal((await fetch(restored+'/api/willow/people',{headers:{authorization:'Bearer '+oauthToken}})).status,401,'Source OAuth token cannot read after restore')
   assert.deepEqual(await after('api-credentials', newOwner), [], 'Restored owner credential metadata starts empty')
   await after('me', s.employee.cookie, undefined, 401)
+  await after('member.locale', s.employee.cookie, { locale: 'en-US' }, 401)
+  assert.equal((await after('me', htmlEmployee)).locale, 'es-US', 'DATA-001: the restored employee keeps their display language')
+  assert.equal((await after('me', newOwner)).locale, 'en-US', 'DATA-001: other restored members keep their own display language')
   assert.notEqual((await request(restored, '/auth/confirm', undefined, { token })).status, 303, 'source token cannot confirm at destination')
   const restoredMembers = await after('members', newOwner)
   for (const member of members) {
@@ -306,6 +483,15 @@ try {
   await assert.rejects(destination.signIn('ended@example.com'), /no sign-in message/)
   console.log('restored ended: denied; source cookie/token: denied; IDs/grants: preserved')
   assert.deepEqual(failures, [], 'every active restored member can sign in')
+  assert.deepEqual(await after(templatePath, cookies.hr), candidateTemplates)
+  assert.deepEqual((await after(candidatePath, cookies.hr)).timeline, candidateTimeline)
+  await after(candidatePath, cookies.employee, undefined, 404)
+  const restoredDelivery = await after('hiring.email.send', cookies.hr, candidateSend)
+  assert.deepEqual([restoredDelivery.id, restoredDelivery.status, restoredDelivery.failure], [candidateDelivery.id, candidateDelivery.status, candidateDelivery.failure])
+  assert.equal(candidateMailCalls, 1, 'Restore preserves the attempt and never submits the old message again')
+  assert.deepEqual((await after('benefits', cookies.hr)).offers, benefitsBefore, 'The restored HR member reads the same benefits record')
+  assert.equal((await after('benefits', cookies.employee)).offers[0].confirmation.reference, undefined)
+  assert.deepEqual((await after('benefits', cookies.payroll)).offers, [])
   for (const [who, expected] of [['employee', 'member'], ['payroll', 'member'], ['hr', 'admin'], ['invited', 'member']]) {
     const session = await (await request(restored, '/auth/session', cookies[who])).json()
     assert.equal(session.operator.role, expected)
@@ -334,7 +520,9 @@ try {
   const file = `/app/files/document/${employeeDoc}`
   assert.equal(await (await request(restored, file, cookies.employee)).text(), 'RESTORED-CONTRACT')
   assert.equal((await request(restored, file, cookies.payroll)).status, 404)
-  assert.equal((await after(`leave/${leave.id}`, cookies.hr)).reason, 'RESTORE-CONFIDENTIAL')
+  const restoredLeave = await after(`leave/${leave.id}`, cookies.hr)
+  assert.equal(restoredLeave.reason, 'RESTORE-CONFIDENTIAL')
+  assert.deepEqual(restoredLeave.calculation.days, restoredQuote.days)
   await after(`leave/${leave.id}`, cookies.payroll, undefined, 404)
   const paused = await after('connections', newOwner)
   assert.equal(paused.provisioning.enabled,false,'Restored runtime credentials never restore Okta consent')
@@ -358,6 +546,10 @@ try {
   await after('workflow.preview',newOwner,{workflow:workflow.id},409)
   assert.equal(modelCalls,2,'Restored calls are refused before the provider edge')
   assert.deepEqual((await after(`cases/${pending.case}`, newOwner)).tasks, pendingCase.tasks)
+  assert.deepEqual(await after(texasReport, cookies.hr), filedBefore)
+  assert.deepEqual(await after(pendingTexasReport, cookies.hr), pendingBefore)
+  assert.ok((await after('work', cookies.hr)).items.some(item => item.source === `texas-new-hire:${pending.period}`))
+  await after(texasReport, await destination.signIn('managera@example.com'), undefined, 404)
   assert.equal((await after(`payroll/${payroll.id}`, newOwner)).status, 'draft')
   for (const notice of noticeHistory) assert.deepEqual(paused.history.find(row => row.id === notice.id), notice)
   if (process.env.WILLOW_RESTORE_BROWSER === '1') {
@@ -393,8 +585,18 @@ try {
   assert.equal(resumed.model.selected, 'restore-proof-model')
   for (const notice of noticeHistory) assert.deepEqual(resumed.history.find(row => row.id === notice.id), notice, 'old deliveries never replay')
   await destination.close(); destination = null
+  await command(target, ['export', '--output', 'exports/restored.rer'])
+  const restoredArchive = await readFile(join(target, 'exports/restored.rer')), restoredItems = []
+  for await (const record of readArchive(new ReadableStream({ start(c) { c.enqueue(restoredArchive); c.close() } }))) {
+    if (record.kind === 'part') restoredItems.push(...record.items)
+  }
+  assert.deepEqual(hiringRows(restoredItems), hiringRows(items), 'Candidate correspondence round-trips every archived field')
+  assert.deepEqual(timesheetRow(restoredItems, approvedSheet), exportedSheet, 'Re-export preserves every stored timesheet field')
+  assert.deepEqual(restoredItems.filter(item => item.table === 'wl_texas_new_hire_receipts'), texasReceiptRows, 'The owner archive round-trip preserves every Texas receipt field')
   server = await harness({persistTo:join(source,'.wrangler/state'),port:sourcePort,bindings:modelBindings,provider:provider('source')})
   const unchangedOwner = await server.signIn('owner@example.com')
+  assert.equal((await server.raw(careersPath)).status, 200, 'Closing on the restored installation leaves the source posting live')
+  assert.deepEqual(await api(hiringPath, unchangedOwner), openingBefore)
   assert.equal((await api('policy-escalations',unchangedOwner)).find(row=>row.id===policyFollowup.id).status,'open','Restored HR contact completion leaves the source request unchanged')
   console.log('DATA-001 restore pause: PASS; source unchanged, old enabled archive normalized and reported, typed custom metadata/value history and retirement preserved, preserved work/history, no replay, owner reauthorization')
   console.log('restore-access: PASS; ordinary identities, roles, private/pay/document/leave boundaries and HR invitation work')

@@ -6,7 +6,7 @@ For adapting an installation, also read [AGENTS.consumer.md](AGENTS.consumer.md)
 
 ```sh
 rer install
-rer setup --owner-email you@example.com
+rer setup --owner-email you@example.com --non-interactive
 rer dev
 ```
 
@@ -15,8 +15,9 @@ private answers file inside the checkout: `--answers exports/answers.json
 --non-interactive`). `dev` prints `RER_OPEN`, which opens Willow signed in as
 the owner; `dev --as hr|payroll|it|manager|employee` prints one for a persona
 (real local members at `<as>@dev.localhost`, defined in `src/dev-personas.ts`);
-the legacy `dev --login` flag uses the same automatic sign-in. No external mail is
-sent and no provider account is needed. Stop servers with
+the legacy `dev --login` flag uses the same automatic sign-in. Keep the full
+setup and dev output private, including any line that repeats the sign-in link.
+No external mail is sent and no provider account is needed. Stop servers with
 `rer dev --stop` or `rer preview --stop`
 before build, verification or deployment dry runs.
 
@@ -29,8 +30,9 @@ rer deploy --dry-run
 rer describe
 ```
 
-`verify` checks the source lock and Base copy record, builds, typechecks and
-runs `tests/email-link.mjs` and `tests/willow/flows.mjs`. The browser journey
+`verify` checks the source lock and Base copy records, builds, typechecks and
+runs the core, regression and access suites listed in `scripts/verify-app.mjs`.
+The browser journey
 runs only in a disposable fresh clone: `WILLOW_TEST_CHECKOUT=1 pnpm run
 test:journey` (it runs setup, dev, build, preview, export and import itself).
 Reset is destructive local cleanup; import needs an empty destination. Read
@@ -129,6 +131,10 @@ are high-stakes: they keep their real proofs. No pin tests (hashes, versions,
 file lists, UI copy, thresholds). Prove a one-off fix with before/after
 evidence instead of a new permanent test.
 
+`node scripts/check-test-budget.mjs --count` counts named checks and journey or
+proof modules, including optional browser proofs. Record the total in
+`test-budget.json` when it changes. Verify enforces the 200-test cap.
+
 People records and agent contexts accept `?asOf=YYYY-MM-DD` with current reader permissions. The directory accepts the same date plus `q`, `name`, `location`, `department`, `role` and `status`; `GET /api/willow/organization?asOf=YYYY-MM-DD` returns directory-only manager/report links and its active count. Manager changes and cancellations refuse effective-date cycles, including through BambooHR move-in.
 
 Lifecycle templates save as drafts through `template.create`. Review with `template.preview` and publish the returned review through `template.publish`; any intervening audited event requires a fresh review. Conditional task rules use the same planner for joiners, approved employee-change movers, leavers and reviewed case upgrades (`case.upgrade.preview`, then `case.upgrade`). External steps remain assigned work requiring evidence; `task.fail` leaves them open.
@@ -140,15 +146,19 @@ upload envelope, owner/Business authority, reviewed plans and reversible catch-u
 Migration 0021 adds current kit evolutions and the door without rewriting
 applied migrations. DATA-002's future erasure inventory includes all door custody.
 
-HIRING-003's partial manual pipeline has native forms at `/app/hiring`, `/app/hiring/openings/:id` and `/app/hiring/applications/:id`, using the same actions as its API: `hiring.opening` (HR creates initial name/stages/members), `hiring.team` (HR replaces members with opening/revision), `hiring.candidate` (opening/name/contactEmail/source), `hiring.move` (application/revision/stage) and `hiring.scorecard` (application/version/evidence; author is always the current member). Reads: `hiring`, `hiring/openings/:id`, `hiring/applications/:id`. HR or the current explicit opening team alone can read or act. Contact email is not verified identity; never use it for automatic merging or cross-opening disclosure. Calendar/email and ct's approved verified/reversible merge flow remain unimplemented.
+HIRING-003's partial manual pipeline has native forms at `/app/hiring`, `/app/hiring/openings/:id` and `/app/hiring/applications/:id`, using the same actions as its API: `hiring.opening` (HR creates initial name/stages/members), `hiring.team` (HR replaces members with opening/revision), `hiring.candidate` (opening/name/contactEmail/source), `hiring.move` (application/revision/stage) and `hiring.scorecard` (application/version/evidence; author is always the current member). Reads: `hiring`, `hiring/openings/:id`, `hiring/applications/:id`. HR or the current explicit opening team alone can read or act. Contact email is not verified identity; never use it for automatic merging or cross-opening disclosure. Connected calendars, interview-invitation email, bulk rejection and ct's approved verified/reversible merge flow remain open.
 
 ROLE-002 bulk assignments reuse `level.preview` with `kind: "bulk-assignment"`, `members` and `levels`, then the same one-use `level.apply`. Current owner administration, immutable per-member impact and the audited snapshot fence are shared with single assignments. The batch replaces assigned levels only; direct grants survive. Filter selection uses `selection: "filter"` and existing directory filters at today's employer-local date; the review fixes the resolved member list. `kind: "revert", batch: "<applied-review-id>"` reviews restoring each captured prior assignment, preserving direct grants. Related later business work, ended/changed access and edited level definitions refuse revert; unrelated work and read/download/export audits do not. Revert consumes one immutable review with the same transaction fence. A level's scope rides `level.preview` `kind: "level"` as `scope: {kind: "everyone"|"direct"|"indirect"|"group", dimensions?: {location|department|division|legal_entity|employment_type|field:<id>: [values]}}` (forms: `scopeKind`, `scopeLocation`, `scopeDepartment`, `scopeDivision`, `scopeLegalEntity`, `scopeEmploymentType`, `scopeField`, `scopeFieldValue`). A division groups departments (`division.create`, `department.division`); a legal entity belongs to an employment period (`entity.create`, `period.entity`); omitted keeps the level's scope. Rights of a scoped level are never in `actor.permissions` or `wl_effective_permissions`: read them per person with `canAbout`/`permissionsAbout` (`src/willow/actor.ts`), never `can`, and use `scopeFence` for a per-person write. Only the permissions in `SCOPEABLE` (`src/willow/levels/scope.ts`) may sit in a scoped level; a new per-person door that should follow a scope must use those helpers, and a door that uses `can` stays employer-wide.
 
 ROLE-001 subject-follow is the default-off `followOwnChanges` level setting, reviewed through `level.preview`/`level.apply`. `change-requests/status.ts` is the sole minimal projection for subject-only list/detail reads, used only after existing full-read precedence. It grants no work, attachment or decision authority; direct permissions cannot grant it.
 
+HIRING-003 email templates are edited by HR at `/app/hiring` or with `hiring.email.template.save` (kind, revision, subject, body); the HR JSON read is `hiring/email-templates`. Current HR and opening teammates preview on the application page or JSON read with `?email=acknowledgment` or `?email=rejection`, then confirm with `hiring.email.send` (application, kind, digest). A preview with a `blocked` reason cannot be sent and leaves the attempt available. The application timeline reports the mail transport outcome for one attempt per kind.
+
 HIRING-003 resumes use `hiring.resume` with application, prior version and file. The candidate page lists immutable versions; its `?resume=<id>` download checks the current opening team/HR and application/version pair, then serves a checked attachment. Resume bytes share FILES custody; they never become employee documents. Include this table/blob custody in future DATA-002 erasure.
 
 EEO-003 uses HR `preboarding.send` / `preboarding.withdraw` and `/app/preboarding`; scoped bearer mail links reach only `/preboarding/:token`. `joiner.start` accepts `preboardingPacket` and copies immutable EEO answers atomically without exposing them to HR's response. HR `hiring.selfId.invite` / `hiring.selfId.withdraw` send/revoke `/applicant-self-id/:token`; `hiring.close` records explicit closure with application/opening revisions. Only unscoped `eeo.individual` opens `eeo/preboarding/:id` or closed `eeo/applicants/:id`, and an opening-team member cannot read that opening's applicant answers. The invitation HTTP door accepts JSON with the same scoped authority; it creates no employee session. DATA-002 request/preview/confirm also accept `preboarding` for expired or withdrawn packets. Keep future HIRING-003 merges per application and keep HIRING-004 proposals free of applicant EEO.
+
+FLOW-003 contact requirements are configured on `/app/preboarding` or with `preboarding.packetType` (role, workState, requiredFields). Read `preboarding/packet-types` for IDs and pass `packetType` to `preboarding.send`. The invitation keeps the requirements in effect at send time. The hire submits them on the existing bearer door with `step: "contacts"` and the required fields. Employer-wide People management and Read private contact details are both required to read `preboarding/:id` and call `preboarding.contacts.decide` (packet, revision, decision: approve or return, and correction for a return). An approved packet supplies the new employee's private contact details through `joiner.start`; omit private fields from that joiner input.
 
 
 ## Contract document synchronization

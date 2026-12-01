@@ -4,13 +4,15 @@ import { all, insist, one, stmt } from './willow/core'
 import { addDays } from './willow/dates'
 import { configureEmployer, createCategory, createDepartment, createLocation, createSchedule } from './willow/employer'
 import { Input } from './willow/input'
-import { approveOpening, approvePolicy, createPolicy, openAccount, requestLeave } from './willow/leave'
+import { approveOpening, createPolicy, openAccount, requestLeave } from './willow/leave'
+import { approvePolicy, previewPolicy } from './willow/leave-policy/review'
 import { completeCase, completeTask, createTemplate, scheduleMover, startJoiner, startLeaver } from './willow/lifecycle'
 import { addDocument } from './willow/documents'
 import { previewTemplate, publishTemplate } from './willow/workflow-review'
 import { acknowledgeBatch, createBatch, CSV_COLUMNS, exportBatch } from './willow/payroll'
 import { configureLayout, previewPayroll } from './willow/payroll-layout'
 import { propose } from './willow/proposals'
+import { DEFAULT_LOCALE } from './willow/locales'
 import { approveWorkPolicy } from './willow/work'
 
 /** Invented people from tests/willow/fixtures.mjs, expanded into native records.
@@ -24,7 +26,7 @@ export async function seedDemo(env: Bindings, { ownerEmail, now }: { ownerEmail:
   WHERE o.email = ? AND o.role = 'owner' AND o.status = 'active' AND s.revoked_at IS NULL
   AND s.operator_version = o.version AND s.expires_at > ? ORDER BY s.created_at DESC, s.id LIMIT 1`, ownerEmail, Date.now())
  insist(session, 'demo_owner_session_required', 503)
- const actor: Actor = { id: member.id, sessionId: session.id, email: ownerEmail, name: 'Rowan Hale', owner: true, permissions: new Set(PERMISSIONS), personId: null, reports: new Set(), today: date, followOwnChanges: false, otherPersonal: [], reportGrants: [], documentCategories: [], settingsGrants: [], approvalGrants: [], performanceFields: [], jobFields: [], leaveFields: [], compensationFields: [], scoped: [] }
+ const actor: Actor = { id: member.id, sessionId: session.id, locale: DEFAULT_LOCALE, email: ownerEmail, name: 'Rowan Hale', owner: true, permissions: new Set(PERMISSIONS), personId: null, reports: new Set(), today: date, followOwnChanges: false, otherPersonal: [], reportGrants: [], documentCategories: [], settingsGrants: [], approvalGrants: [], performanceFields: [], jobFields: [], leaveFields: [], compensationFields: [], scoped: [] }
  const input = Input.of
  const stage = async (name: string, run: () => Promise<void>) => {
   if (await one(env, 'SELECT 1 FROM rer_demo WHERE name = ?', `willow:${name}`)) return
@@ -90,7 +92,10 @@ export async function seedDemo(env: Bindings, { ownerEmail, now }: { ownerEmail:
   return { id: version.policy }
  })
  const draft = await one<{id: string}>(env, "SELECT id FROM wl_policy_versions WHERE policy_id = ? AND status = 'draft'", policy.id)
- if (draft) await approvePolicy(env, actor, input({ version: draft.id }))
+ if (draft) {
+  const review = await previewPolicy(env, actor, input({ version: draft.id }))
+  await approvePolicy(env, actor, input({ version: draft.id, review: review.id }))
+ }
  for (let i = 0; i < 9; i++) {
   const record = records[i]
   const account = (await one<{id: string}>(env, 'SELECT id FROM wl_leave_accounts WHERE period_id = ? AND policy_id = ?', record.period, policy.id)) ?? await openAccount(env, actor, input({ period: record.period, policy: policy.id, cutoverDate: addDays(date, -30), openingHours: String(84 + i * 6), note: 'Sample opening balance reviewed at the monthly cutover.' }))

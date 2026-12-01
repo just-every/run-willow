@@ -51,6 +51,9 @@ export function facets(actor: Actor, personId: string): Set<Facet> {
 
 export const sees = (actor: Actor, personId: string, facet: Facet) => facets(actor, personId).has(facet)
 
+/** Benefits records have their own HR projection and a subject-only self-service door. */
+export const managesBenefits = (actor: Actor) => can(actor, 'people.manage')
+
 /** Whether a member may read a document category for a person. */
 export function readsCategory(actor: Actor, personId: string, category: Record<string, any>) {
   if (canAbout(actor, 'documents.private', personId) || documentCategoryGrant(actor,personId,category.category_id ?? category.id)) return true

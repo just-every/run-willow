@@ -12,7 +12,10 @@ import { findText, rowCounts, stubIdentities } from './retention-counts.mjs'
 import { browserEvidence } from './retention-browser.mjs'
 import { payrollErasure } from './retention-payroll.mjs'
 import { retentionSignatures } from './retention-signatures.mjs'
-import { importErasure } from './retention-import.mjs'
+import { importErasure, ripplingErasure } from './retention-import.mjs'
+import { download } from './federal-w4.mjs'
+import { publishTemplate } from './publish-template.mjs'
+import { readZip } from './export-reader.mjs'
 
 const directory = await mkdtemp(join(tmpdir(), 'willow-retention-'))
 const h = await harness({ persistTo: directory, scheduled: true, bindings:{MODELS_ENDPOINT:'https://api.openai.com/v1/chat/completions',MODELS_KEY:'synthetic-willow-17001'}, provider: async request => {
@@ -45,7 +48,16 @@ try {
   assert.equal(webhookResponse.status,200)
   const webhook=await webhookResponse.json()
   await api('webhook.approve',{webhook:webhook.data.id,consent:true})
-  const quinn = await f.join('quinn'), q = quinn.person
+  const austin = await api('location.create', { name: 'Austin', timezone: 'America/Chicago', workState: 'TX' })
+  const taxTemplate = await publishTemplate(h, owner, {
+    kind: 'joiner', name: 'Tax onboarding for Quinn', taskTitle: ['Complete federal W-4'],
+    taskAssignee: ['employee'], taskAction: ['federal_w4'],
+  })
+  const quinn = await f.join('quinn', { template: taxTemplate.id, locationId: austin.id }), q = quinn.person
+  const entity = await api('entity.create', { name: 'Recovery Texas LLC' })
+  await api('period.entity', { period: quinn.period, entity: entity.id })
+  const texasReport = `texas-new-hires/${quinn.period}`
+  const texasWork = `texas-new-hire:${quinn.period}`
   await api('webhook.run',{})
   const webhookLog=async()=>{
    const response=await fetch(h.origin+'/api/willow/v1/webhooks/'+webhook.data.id+'/deliveries',{headers:{authorization:'Bearer '+webhookKey.token}})
@@ -54,6 +66,12 @@ try {
   assert.equal((await webhookLog()).deliveries.length,1,'A real employee delivery exists before erasure')
   const quinnMemberId = (await api('access.give', { person: q })).id
   const quinnCookie = await h.signIn('quinn@example.com', { requested: true })
+  const signedW4 = await h.api('w4.sign', quinnCookie, {
+    case: quinn.case, formYear: '2026', firstName: 'Quinn', lastName: 'Example',
+    address: '42 Invented Avenue', cityStateZip: 'Example City, TX 75000', ssn: '900-12-3456',
+    filingStatus: 'single', declare: 'yes', signature: 'Quinn Example',
+  })
+  const w4Bytes = await download(h, signedW4.pdf, quinnCookie)
   await api('performance.entry',{person:q,field:'oneOnOneNotes',text:'synthetic-willow-20515 retained private note'})
   const trainingCourse=await api('training.course',{title:'synthetic-willow-20510 native training',selfCompletion:true})
   const trainingAssignment=await api('training.assign',{person:q,course:trainingCourse.id,dueDate:day(30)})
@@ -87,14 +105,28 @@ try {
   await api('connections.notices', { enabled: true })
   const leave = await h.api('leave.request', quinnCookie, { account: quinnAccount, startDate: day(3), endDate: day(3), reason: 'synthetic-willow-5' })
   await api('leave.decide', { request: leave.id, decision: 'approve' })
-  const signing = await retentionSignatures(h, owner, s, { person: q, cookie: quinnCookie }, directory)
+  const benefitPlan = 'Private benefits erasure fixture'
+  const benefit = await api('benefits.offer', { period: quinn.period, plan: benefitPlan, deadline: day(-1) })
+  await api('work.policy', { offsets: '0', quietStart: 0, quietEnd: 0, defaultDays: 1 })
+  await api('work.run', {})
+  const employeeBenefitWork = (await h.api('work', quinnCookie)).items.find(row => row.source === 'benefit-enrollment:' + benefit.id)
+  assert.equal(employeeBenefitWork.deliveries[0].status, 'accepted')
+  await h.api('benefits.respond', quinnCookie, { offer: benefit.id, choice: 'elect' })
+  const signing = await retentionSignatures(h, owner, f, { person: q, cookie: quinnCookie }, directory)
   const leaver = await api('leaver.start', { period: quinn.period, template: f.templates.leaver, endDate: day(-1), reason: 'Resigned' })
+  const earlierOpening = await api('hiring.opening', { name: 'Earlier role', stages: ['New', 'Hired'], members: [s.managera.member] })
+  const earlierApplication = await api('hiring.candidate', { opening: earlierOpening.id, name: 'Quinn', contactEmail: 'quinn@example.com', source: 'Referral' })
+  await api('hiring.move', { application: earlierApplication.id, revision: 1, stage: 'Hired' })
+  const earlierPreview = (await api(`hiring/applications/${earlierApplication.id}?email=acknowledgment`)).emailPreview
+  assert.equal((await api('hiring.email.send', { application: earlierApplication.id, kind: earlierPreview.kind, digest: earlierPreview.digest })).status, 'accepted')
+  const candidateMail = { provider: 'sendgrid (candidate email)', copies: 1 }
 
   // Before any decision: every blocker is named and nothing can be confirmed.
   const first = await preview('owner', q)
   const kinds = new Set(first.blockers.map(b => b.kind))
-  for (const kind of ['open_case', 'retention_not_adopted', 'state_unconfirmed', 'unmapped_class', 'pending_self_change']) assert.ok(kinds.has(kind), `${kind} blocks`)
+  for (const kind of ['open_case', 'retention_not_adopted', 'state_unconfirmed', 'unmapped_class', 'pending_self_change', 'pending_w4_receipt']) assert.ok(kinds.has(kind), `${kind} blocks`)
   assert.equal(first.confirmable, false)
+  assert.ok(first.copies.providers.some(copy => copy.provider === candidateMail.provider && copy.copies === candidateMail.copies))
   assert.ok(first.items.some(item=>item.id==='ai_policy_followup'&&item.rows>0),'The real HR contact request is included in the erasure preview')
   const byId = Object.fromEntries(first.items.map(item => [item.id, item]))
   for (const id of ['people', 'private', 'periods', 'terms', 'leave_accounts', 'eeo', 'members', 'sessions', 'audit', 'cases', `custom_field:${badge.id}`, `documents:${offers}`, `documents:${forms}`, 'document_proposals','training_assignments','training_events','training_changes','training_change_decisions','performance_entries']) assert.ok(byId[id]?.rows > 0, `${id} is classified`)
@@ -119,8 +151,9 @@ try {
   await as('hr','self.decide',{change:pendingDocument.id,decision:'reject',comment:'Do not publish a document while this erasure is being reviewed'})
 
   // The owner clears each blocker through the owner-only doors.
+  await as('payroll', 'w4.receive', { version: signedW4.id, effectiveOn: today })
   for (const open of (await api(`people/${q}`)).cases.filter(item => item.status === 'open')) {
-    for (const task of (await as('hr', `cases/${open.id}`)).tasks) await as('hr', 'task.complete', { task: task.id, evidence: 'Done' })
+    for (const task of (await as('hr', `cases/${open.id}`)).tasks.filter(task => task.status === 'open')) await as('hr', 'task.complete', { task: task.id, evidence: 'Done' })
     await as('hr', 'case.complete', { case: open.id })
   }
   assert.equal((await as('hr', 'retention.adopt', { version: '2026-10-21' }, 403)).error, 'owner_required')
@@ -128,6 +161,7 @@ try {
   await api('retention.adopt', { version: '2026-10-21' })
   assert.equal((await as('hr', 'retention.state', { state: 'CA', decision: 'none' }, 403)).error, 'owner_required')
   await api('retention.state', { state: 'CA', decision: 'longer', class: 'payroll', years: 4, citation: 'owner-supplied state wage rule' })
+  await api('retention.state', { state: 'TX', decision: 'none' })
   assert.equal((await api('retention.state', { state: 'CA', decision: 'longer', class: 'payroll', years: 4 }, 400)).error, 'missing_citation')
   await api('retention.map', { kind: 'document_category', ref: forms, class: 'payroll' })
   await api('retention.map', { target: `document_category:${offers}`, class: 'personnel' })
@@ -137,6 +171,15 @@ try {
   const hold = await api('hold.place', { scope: 'document_category', ref: forms, reason: 'Wage claim', holdOwner: s.hr.member, reviewDate: day(30) })
   for (const who of ['hr', 'managera']) await as(who, 'hold.place', { scope: 'employer', reason: 'x', reviewDate: day(30) }, 403)
   assert.equal((await api('hold.place', { scope: 'document_category', ref: forms, reason: 'x', reviewDate: day(-1) }, 400)).error, 'invalid_reviewDate')
+
+  const filingPending = await preview('owner', q)
+  assert.deepEqual(filingPending.blockers.map(({ kind, ref }) => [kind, ref]), [['pending_texas_new_hire', quinn.period]])
+  assert.equal((await api('erasure.confirm', { person: q, digest: filingPending.digest }, 409)).error, 'erasure_blocked')
+  const work = (await as('hr', 'work')).items.find(item => item.source === texasWork)
+  assert.ok(work)
+  const filingReference = 'SYNTHETIC-TX-RETENTION-RECEIPT'
+  const { revision } = await as('hr', texasReport)
+  await as('hr', 'texasNewHire.receipt', { period: quinn.period, revision, receipt: filingReference })
 
   // The populated, clean preview: classified item by item, with the held class shown as held.
   const clean = await preview('owner', q)
@@ -150,11 +193,30 @@ try {
   assert.equal(item[`documents:${offers}`].disposition, 'retained')
   assert.equal(item[`documents:${offers}`].expiry, years(today, 1))
   assert.equal(item.terms.expiry, years(today, 4), 'the confirmed California rule lengthens payroll records, counted from the latest record')
+  assert.equal(item.w4_versions.disposition, 'retained')
+  assert.equal(item.w4_versions.class, 'employment_tax')
+  assert.equal(item.w4_versions.expiry, null)
+  assert.equal(item.w4_versions.bytes, w4Bytes.length)
+  assert.equal(item.w4_receipts.class, 'employment_tax')
   assert.equal(item.cases.expiry, years(today, 1))
   assert.equal(item.eeo.expiry, years(today, 1))
+  assert.equal(item.texas_new_hire_receipts.disposition, 'retained')
+  assert.equal(item.texas_new_hire_work_schedule.rows, 1)
+  assert.ok(item.texas_new_hire_work_history.rows > 0)
   assert.equal(item.people.disposition, 'held', 'identity stays while anything is held')
   assert.equal(item.audit.disposition, 'anonymized')
   assert.equal(item.sessions.disposition, 'erased')
+  assert.equal(item.benefit_offers.rows, 1)
+  assert.equal(item.benefit_work_schedule.rows, 2)
+  assert.ok(item.benefit_work_history.rows >= 2)
+  const benefitDeliveries = (await findText(directory, [benefit.id])).wl_work_deliveries
+  assert.equal(benefitDeliveries, 2)
+  const reminderKeys = [quinnMemberId, benefit.id, texasWork, `w4-receipt:${signedW4.id}`]
+  const reminderRows = (await findText(directory, reminderKeys)).wl_work_deliveries
+  assert.equal(clean.items.filter(row => row.table === 'wl_work_deliveries').reduce((total, row) => total + row.rows, 0),
+    reminderRows, 'Benefits, Texas filing and federal W-4 reminder deliveries are counted once')
+  assert.equal(clean.copies.providers.find(row => row.provider === 'Email notice provider')?.copies,
+    item.notices.rows + 1, 'The hire’s reminder email is included in the outside copies')
   assert.equal(item.webhook_deliveries.rows,1)
   assert.equal(item.webhook_deliveries.disposition,'erased')
   assert.ok(clean.copies.providers.some(row=>row.provider==='OpenAI (minimized leave inputs)'&&row.copies===1),'A real minimized policy call is declared for provider deletion')
@@ -217,6 +279,14 @@ try {
   assert.equal(erased.status, 'confirmed')
   assert.ok(!(await api('training')).assignments.some(row=>row.person===q),'Erasure removes native training from every ordinary projection')
   const retainedTraining=await api('retained')
+  const retainedW4 = retainedTraining.records.find(row => row.store === 'w4_versions' && row.values.id === signedW4.id)
+  const retainedReceipt = retainedTraining.records.find(row => row.store === 'w4_receipts' && row.values.version_id === signedW4.id)
+  assert.equal(retainedReceipt.values.effective_on, today)
+  const retainedPage = await (await h.raw('/app/retention/retained', { cookie: owner })).text()
+  assert.ok(retainedPage.includes(retainedW4.pdf))
+  assert.deepEqual(await download(h, retainedW4.pdf, owner), w4Bytes)
+  assert.equal((await h.raw(retainedW4.pdf, { cookie: s.payroll.cookie })).status, 403)
+  assert.equal((await h.raw(signedW4.pdf, { cookie: s.payroll.cookie })).status, 404)
   assert.ok(JSON.stringify(retainedTraining).includes('synthetic-willow-20512 retained certificate'),'Retained training evidence stays in restricted custody')
   assert.ok(JSON.stringify(retainedTraining).includes('synthetic-willow-20514 reviewed completion'),'Approved training proposal bytes retain personnel custody')
   assert.ok(JSON.stringify(retainedTraining).includes('synthetic-willow-20515 retained private note'),'Private meeting notes retain personnel custody')
@@ -228,16 +298,24 @@ try {
   await api('self.decide',{change:trainingRequest.id,decision:'approve',comment:'Erasure cannot be undone by a recorded approval'},404)
 
   assert.equal((await webhookLog()).deliveries.length,0,'Erasure removes native webhook delivery custody')
+  assert.ok(!(await api('benefits')).offers.some(offer => offer.id === benefit.id))
+  assert.deepEqual(await findText(directory, [benefitPlan]), {}, 'The private plan is gone from live and retained data')
+  const benefitCustody = await findText(directory, [benefit.id])
+  for (const table of ['wl_benefit_offers', 'wl_work_schedule', 'wl_work_history', 'wl_work_deliveries']) {
+    assert.equal(benefitCustody[table], undefined, `Erasure removes enrollment custody from ${table}`)
+  }
   assert.match(erased.label, /^Former person [0-9a-f]{8}$/)
   assert.equal((await api('erasure.confirm', { person: q, digest: final.digest }, 409)).error, 'erasure_request_required')
   await preview('owner', q, 404)
   await api(`people/${q}`, undefined, 404)
+  await api(`hiring/applications/${earlierApplication.id}`, undefined, 404)
   assert.ok(!(await api('people')).some(person => person.id === q), 'the directory no longer lists the person')
   assert.equal((await h.raw('/api/willow/me', { cookie: quinnCookie })).status, 401, 'their session ended')
   await assert.rejects(h.signIn('quinn@example.com'), /no sign-in message/)
   const afterCounts = await rowCounts(directory)
   assert.ok(afterCounts.tables.rer_portability_journal > sourceBefore.tables.rer_portability_journal, 'portability fence advanced in the same batch')
-  const strings = [q, quinnMember, 'quinn@example.com', 'synthetic-willow-3', 'synthetic-willow-6', 'synthetic-willow-7']
+  await api(texasReport, undefined, 404)
+  const strings = [q, quinnMember, 'quinn@example.com', 'synthetic-willow-3', 'synthetic-willow-6', 'synthetic-willow-7', filingReference, texasWork, `w4-receipt:${signedW4.id}`]
   const found = await findText(directory, strings)
   assert.deepEqual(Object.keys(found), ['wl_retained_records'], `only restricted custody holds the person: ${JSON.stringify(found)}`)
   // Nothing else still points at the person: only the stub identity and the audit, request and member rows that carry it.
@@ -258,7 +336,7 @@ try {
   assert.ok(!JSON.stringify(receipt).match(new RegExp([q, quinnMember, 'quinn', 'Quinn'].join('|'))), 'the receipt holds no identifier')
   await browserEvidence(h, owner, [['receipt', `/app/retention/receipts/${erased.receipt}`], ['retained', '/app/retention/retained']])
   assert.equal(receipt.source, 'own_request')
-  assert.deepEqual(receipt.providerRequests.map(r => [r.provider, r.status, r.open]).sort(), [['Email notice provider', 'open', true],['OpenAI (minimized leave inputs)','open',true],['Webhook destination https://synthetic-willow-16002.example.com','open',true]].sort(), 'Every outside recipient gets tracked deletion work')
+  assert.deepEqual(receipt.providerRequests.map(r => [r.provider, r.status, r.open]).sort(), [['Email notice provider', 'open', true],['OpenAI (minimized leave inputs)','open',true],['Webhook destination https://synthetic-willow-16002.example.com','open',true],[candidateMail.provider,'open',true]].sort(), 'Every outside recipient gets tracked deletion work')
   const providerWork = (await get('owner', 'work')).items.find(item => item.kind === 'provider-deletion')
   assert.ok(providerWork, 'the request is the owner\'s FLOW-002 work')
   const requestId = receipt.providerRequests.find(row=>row.provider==='Email notice provider').id
@@ -274,6 +352,7 @@ try {
   const custodyRecords = (await api('retained')).records
   await signing.afterErasure(custodyRecords)
   const kept = Object.fromEntries(custodyRecords.map(record => [record.store, record]))
+  assert.equal(kept.texas_new_hire_receipts.values.receipt, filingReference)
   assert.equal(kept[`documents:${forms}`].hold, hold.id, 'the held document class is in custody under its hold')
   assert.equal(kept.terms.class, 'payroll')
   assert.equal(kept.eeo.values, null, 'EEO values in custody need eeo.individual even for the owner')
@@ -293,6 +372,21 @@ try {
   const pastRun = await api(`custom-reports/${past.id}`)
   assert.equal(pastRun.result.excludesErased, 1)
   assert.ok(!JSON.stringify(pastRun).includes(q) && !JSON.stringify(pastRun).includes('quinn'), 'drill-down never reaches them')
+  const reportPath = `/app/reports/custom/${past.id}`
+  const search = '?q=retired-worker'
+  const searched = await api(`custom-reports/${past.id}${search}`)
+  assert.equal(searched.result.excludesErased, 1)
+  assert.deepEqual(searched.result.rows, [])
+  for (const suffix of ['', '.csv', '.xlsx']) {
+    for (const query of ['', search]) {
+      const response = await h.raw(reportPath + suffix + query, { cookie: owner })
+      assert.equal(response.status, 200)
+      const bytes = Buffer.from(await response.arrayBuffer())
+      const text = suffix === '.xlsx' ? readZip(bytes).get('xl/worksheets/sheet1.xml').toString() : bytes.toString()
+      assert.ok(text.includes('Excludes 1 erased person.'), `Erasure label in report ${suffix || 'page'}${query}`)
+      assert.ok(!text.includes(q) && !/quinn/i.test(text), 'Report does not expose the erased person')
+    }
+  }
 
   // A class whose period has run out is erased with its bytes: an I-9-class document of someone who left years ago.
   const rae = await f.join('rae', { startDate: '2019-01-01' })
@@ -347,19 +441,26 @@ try {
   await api('erasure.request', { application: candidate.id, source: 'other', receivedOn: today }, 409)
   assert.deepEqual((await get('owner', `erasure/preview?application=${candidate.id}`)).blockers.map(b => b.kind), ['open_application'], 'an application still in selection blocks')
   await api('hiring.move', { application: candidate.id, revision: 1, stage: 'Rejected' })
+  const email = (await api(`hiring/applications/${candidate.id}?email=rejection`)).emailPreview
+  assert.equal((await api('hiring.email.send', { application: candidate.id, kind: email.kind, digest: email.digest })).status, 'accepted')
   const applicantPlan = await get('owner', `erasure/preview?application=${candidate.id}`)
   assert.deepEqual(applicantPlan.blockers, [])
-  assert.deepEqual(applicantPlan.items.map(row => [row.id, row.disposition, row.class]).sort(), [['applications', 'retained', 'personnel'], ['events', 'retained', 'personnel'], ['resumes', 'retained', 'personnel'], ['scorecards', 'retained', 'personnel']])
+  assert.deepEqual(applicantPlan.copies.providers, [candidateMail])
+  assert.deepEqual(applicantPlan.items.map(row => [row.id, row.disposition, row.class]).sort(), [['application_email', 'retained', 'personnel'], ['applications', 'retained', 'personnel'], ['events', 'retained', 'personnel'], ['resumes', 'retained', 'personnel'], ['scorecards', 'retained', 'personnel']])
   await as('managera', `erasure/preview?application=${candidate.id}`, undefined, 403)
   const applicantErased = await api('erasure.confirm', { application: candidate.id, digest: applicantPlan.digest })
   assert.match(applicantErased.label, /^Former person [0-9a-f]{8}$/)
   await api(`hiring/applications/${candidate.id}`, undefined, 404)
+  await api('hiring.email.send', { application: candidate.id, kind: email.kind, digest: email.digest }, 404)
   const applicantFound = await findText(directory, ['priya.applicant@example.com', 'Priya Applicant', candidate.id, 'synthetic-willow-10'])
   assert.deepEqual(Object.keys(applicantFound), ['wl_retained_records'], `only custody holds the applicant: ${JSON.stringify(applicantFound)}`)
   assert.ok(!JSON.stringify(await api('audit')).includes('priya.applicant@example.com'))
-  assert.equal((await api(`erasure/receipts/${applicantErased.receipt}`)).totals.retained, applicantPlan.summary.retained)
+  const applicantReceipt = await api(`erasure/receipts/${applicantErased.receipt}`)
+  assert.equal(applicantReceipt.totals.retained, applicantPlan.summary.retained)
+  assert.deepEqual(applicantReceipt.providerRequests.map(row => [row.provider, row.copies, row.open]), [[candidateMail.provider, candidateMail.copies, true]])
 
   await importErasure(h, owner, f, transfer, planned, juno, directory)
+  await ripplingErasure(h, owner, f, directory)
   await payrollErasure(h, owner, f)
 
   // The purge: records warn 30 days ahead and go when their last rule has expired; held and longer-lived ones stay.

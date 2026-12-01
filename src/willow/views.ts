@@ -1,6 +1,9 @@
+import { readPolicyReview } from './leave-policy/review'
 import { audit } from './audit'
+import { texasNewHire, texasNewHires } from './texas-new-hires'
 import { webhookList } from './webhooks'
 import { trainingHome } from './training'
+import { benefitEnrollments } from './benefits/enrollment'
 import { signatureRequests,signatureRequest } from './sign/requests'
 import { signatureTemplates } from './sign/templates'
 import { policyEscalations } from './ai-policy-escalations'
@@ -11,9 +14,10 @@ import { listCredentials } from './api-credentials'
 import { settingAreaData } from './ui/settings-areas'
 import { builtinReports,runBuiltinReport } from './reporting/builtins'
 import { insist } from './core'
-import { packets, packetRecord } from './preboarding'
+import { contactReview, packets, packetRecord, packetTypes } from './preboarding'
 import { applicantRecord, applicantRecordsList } from './eeo-applicants'
 import { hiringOpenings, hiringOpening, hiringApplication } from './hiring'
+import { hiringEmailTemplates } from './hiring-email'
 import { selfWriteModes } from './levels/personal'
 import { levels } from './levels/store'
 import { levelReview } from './levels/actions'
@@ -30,6 +34,7 @@ import { protectedCases, protectedCase } from './protected-leave/records'
 import { leaveOverrides } from './protected-leave/overrides'
 import { savedReports, savedReport } from './reporting/definitions'
 import { runReport } from './reporting/execute'
+import { searchReportRows } from './reporting/search'
 import { scheduleStatus } from './reporting/schedule'
 import { eeoSelf, diversityReport, eeoPerson, eeoPeople, mappingsView, runs, eeoRunReport, runPeople, runAggregate } from './eeo'
 import { retention, erasurePreview, erasureReceipt, retainedRecords } from './retention/view'
@@ -48,10 +53,11 @@ import { PERMISSION_LABELS, can, requirePermission, type Actor } from './actor'
 import { WillowError, all } from './core'
 import { employer, settings } from './employer'
 import { Input } from './input'
-import { readablePolicies, approvals, leaveDetail, policies, quote } from './leave'
+import { readablePolicies, approvals, calendarRange, leaveCalendar, leaveDetail, policies, quote } from './leave'
 import { caseDetail, myTasks, templates } from './lifecycle'
 import { members, visibilityPreview } from './members'
 import { importJobs } from './movein/bamboohr'
+import { w4Detail, w4Forms } from './tax-forms/store'
 import { batchDetail, batches } from './payroll'
 import { directory, personView } from './profile'
 import { directoryFilters, filterDirectory, organizationChart } from './organization'
@@ -72,7 +78,10 @@ const query = (url: URL) => Input.of(Object.fromEntries(url.searchParams))
 import { workList } from './work'
 import { progress } from './progress'
 
+import { timeHome, timesheet } from './time/store'
+
 export const views: Record<string, View> = {
+  time: timeHome, timesheet: (env, actor, _request, id) => timesheet(env, actor, id),
   webhooks:webhookList,
   signatureRequests,signatureRequest:(env,actor,_request,id,url)=>signatureRequest(env,actor,id,url.searchParams.get('asOf')??undefined),
   signatureTemplates,
@@ -83,9 +92,12 @@ export const views: Record<string, View> = {
   apiCredentials:listCredentials,
   settingLocations:(env,actor)=>settingAreaData(env,actor,'locations'),settingSchedules:(env,actor)=>settingAreaData(env,actor,'schedules'),settingCategories:(env,actor)=>settingAreaData(env,actor,'document-categories'),settingPayroll:(env,actor)=>settingAreaData(env,actor,'payroll-connections'),settingSecurity:(env,actor)=>settingAreaData(env,actor,'sign-in'),settingRetention:(env,actor)=>settingAreaData(env,actor,'retention'),
   preboarding: packets, eeoPreboarding: (env,actor,_request,id)=>packetRecord(env,actor,id),
+  preboardingTypes: packetTypes, preboardingReview: (env, actor, _request, id) => contactReview(env, actor, id),
   eeoApplicants: applicantRecordsList, eeoApplicant: (env,actor,_request,id)=>applicantRecord(env,actor,id),
-  hiring: hiringOpenings, hiringOpening: (env,actor,_request,id)=>hiringOpening(env,actor,id), hiringApplication: (env,actor,_request,id)=>hiringApplication(env,actor,id),
+  hiring: hiringOpenings, hiringOpening: (env,actor,_request,id)=>hiringOpening(env,actor,id),
+  hiringApplication: (env,actor,_request,id,url)=>hiringApplication(env,actor,id,url.searchParams.get('email')), hiringEmailTemplates,
   training: trainingHome,
+  benefits: benefitEnrollments,
   performance: performanceHome, performanceCycle: (env,actor,_request,id)=>performanceDetail(env,actor,id), goals: goalHome,
   surveyPlan: (env,actor,_request,id)=>ownSurveyPlan(env,actor,id),
   surveys: surveyList, survey: (env,actor,_request,id)=>surveyDetail(env,actor,id),
@@ -101,7 +113,12 @@ export const views: Record<string, View> = {
   builtinReports,
   builtinReport:(env,actor,_request,id,url)=>runBuiltinReport(env,actor,id,url),
   customReports: savedReports,
-  customReport: async (env,actor,_request,id) => {const report=await savedReport(env,actor,id);return {report,result:await runReport(env,actor,report.definition,report.id),schedule:await scheduleStatus(env,actor,id)}},
+  customReport: async (env, actor, _request, id, url) => {
+    const report = await savedReport(env, actor, id)
+    const [result, schedule] = await Promise.all([runReport(env, actor, report.definition, report.id), scheduleStatus(env, actor, id)])
+    const { query, rows, totalRows } = searchReportRows(result, url.searchParams)
+    return query ? { report, result: { ...result, rows }, schedule, search: { query, totalRows } } : { report, result, schedule }
+  },
   eeoPerson: (env,actor,_request,id,url) => { if([...url.searchParams.keys()].length) throw new WillowError('eeo_filters_not_allowed');return eeoPerson(env,actor,id) }, eeoPeople: (env,actor) => eeoPeople(env,actor),
   eeoMappings: (env,actor) => mappingsView(env,actor), eeoRuns: (env,actor) => runs(env,actor), eeoRun: (env,actor,_request,id) => eeoRunReport(env,actor,id),
   eeoRunPeople: (env,actor,_request,id,url) => runPeople(env,actor,id,url.searchParams), eeoRunAggregate: (env,actor,_request,id) => runAggregate(env,actor,id),
@@ -119,6 +136,8 @@ export const views: Record<string, View> = {
   changeRequests: (env, actor) => changeRequests(env, actor),
   changeRequest: (env, actor, _request, id) => changeRequest(env, actor, id),
   work: workList,
+  texasNewHires,
+  texasNewHire: (env, actor, _request, id) => texasNewHire(env, actor, id),
   progress: (env, actor, _request, _id, url) => progress(env, actor, url.searchParams.get('select') ?? ''),
   connections:(env,actor)=>actor.owner?connections(env,actor):connectionOverview(env,actor),
   payrollLayout: layoutView,
@@ -126,7 +145,7 @@ export const views: Record<string, View> = {
   modelDraft: (env, actor, _request, id) => modelDraft(env, actor, id),
   levels: (env, actor) => levels(env,actor),
   levelReview: (env, actor, request, id) => levelReview(env,actor,id!),
-  me: async (env, actor) => ({ id: actor.id, email: actor.email, name: actor.name, owner: actor.owner, person: actor.personId, permissions: [...actor.permissions], scoped: actor.scoped.map(grant => ({ level: grant.level, scope: grant.scope, permissions: [...grant.permissions].sort(), people: grant.people.size })), selfWriteModes: await selfWriteModes(env,actor), manages: [...actor.reports], today: actor.today, employer: await employer(env) }),
+  me: async (env, actor) => ({ id: actor.id, email: actor.email, name: actor.name, locale: actor.locale, owner: actor.owner, person: actor.personId, permissions: [...actor.permissions], scoped: actor.scoped.map(grant => ({ level: grant.level, scope: grant.scope, permissions: [...grant.permissions].sort(), people: grant.people.size })), selfWriteModes: await selfWriteModes(env,actor), manages: [...actor.reports], today: actor.today, employer: await employer(env) }),
   permissions: async () => PERMISSION_LABELS,
   settings: async (env,actor) => { insist(can(actor,'people.manage')||can(actor,'leave.manage'),'forbidden',403); return settings(env) },
   members: (env, actor, request) => members(env, actor, request),
@@ -144,10 +163,13 @@ export const views: Record<string, View> = {
   templates: async (env, actor) => { requirePermission(actor, 'people.manage'); return await templates(env) },
   case: (env, actor, _request, id) => caseDetail(env, actor, id),
   tasks: (env, actor) => myTasks(env, actor),
+  policyReview: (env,actor,_request,id) => readPolicyReview(env,actor,id),
   policies: (env,actor) => readablePolicies(env,actor),
   leave: (env, actor, _request, id) => leaveDetail(env, actor, id),
+  leaveCalendar: (env, actor, _request, _id, url) => leaveCalendar(env, actor, ...calendarRange(url.searchParams, actor.today)),
   approvals: (env, actor) => approvals(env, actor),
   quote: (env, actor, _request, _id, url) => quote(env, actor, query(url)),
+  w4Forms, w4Detail: (env, actor, _request, id) => w4Detail(env, actor, id),
   payroll: (env, actor) => batches(env, actor),
   batch: (env, actor, _request, id) => batchDetail(env, actor, id),
   reports: (env, actor, _request, _id, url) => summary(env, actor, url),

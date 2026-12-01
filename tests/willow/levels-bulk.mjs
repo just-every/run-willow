@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { imports } from './import-transport.mjs'
 import { HEADERS } from './fixtures.mjs'
 import { file } from './harness.mjs'
+import { taskTooltipProof } from './levels-bulk-browser.mjs'
 
 export async function bulkLevelProof(h, owner, staff, join) {
  const api=(path,body,status)=>h.api(path,owner,body,status)
@@ -305,11 +306,13 @@ export async function defaultAccessProof(h,owner,s) {
  assert.ok((await api('audit')).some(row=>row.action==='access.import'&&row.subject===imported.job.id&&JSON.parse(row.detail).choice==='defer'))
  await apply({kind:'assignment',member:s.hr.member,levels:originalHR})
  await api('access.default',{level:defaults.id,reason:'synthetic-willow-14717'})
- const first=members.find(row=>row.person===people[0])
+ const invitedPerson=result.invited[0]
+ assert.ok(people.includes(invitedPerson))
+ const first=members.find(row=>row.person===invitedPerson)
  const cookie=await h.signIn(first.email,{requested:true})
  assert.deepEqual((await h.api('me',cookie)).permissions,[])
- const own=await h.api('people/'+people[0],cookie)
- await h.api('person.update',cookie,{person:people[0],revision:own.revision,phone:'synthetic-willow-14707'},403)
+ const own=await h.api('people/'+invitedPerson,cookie)
+ await h.api('person.update',cookie,{person:invitedPerson,revision:own.revision,phone:'synthetic-willow-14707'},403)
  const revised=await apply({kind:'level',level:defaults.id,name:'synthetic-willow-14700',permissions:[],selfFields:{phone:'approval'}})
  assert.equal((await api('access.bulk',{people:[s.invited.person],reason:'synthetic-willow-14708'},409)).error,'default_level_changed')
  await api('access.default',{level:defaults.id,reason:'synthetic-willow-14709'})
@@ -338,9 +341,7 @@ export async function defaultAccessProof(h,owner,s) {
     await bulk.getByRole('button',{name:'Invite selected employees'}).click()
     await page.waitForURL(url=>url.searchParams.has('notice'))
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
-    const bell=page.locator('.bell'),tip=page.getByRole('tooltip',{name:'Your tasks'})
-    await bell.hover();await page.waitForTimeout(150);assert.equal(await tip.isVisible(),false);await tip.waitFor({state:'visible'})
-    await page.mouse.move(0,0);await bell.focus();assert.equal(await tip.isVisible(),true)
+    await taskTooltipProof(page)
     await page.screenshot({path:evidenceDirectory+'/ROLE-003-default-access-'+width+'.png',fullPage:true})
     await page.goto(h.origin+'/app/import')
     const importedForm=page.locator('form[action="/app/do/import.access"]').filter({has:page.locator('input[name="job"][value="'+imported.job.id+'"]')})

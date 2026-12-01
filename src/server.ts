@@ -20,6 +20,7 @@ import { willowFrame } from './willow/frame'
 import { lobbyResponse } from './base/lobby'
 import { setupStateResponse } from './base/setup-state'
 import { identity } from './identity'
+import { branding, brandStylesheet, brandTheme } from './branding'
 import { staticAssetResponse } from './base/static-assets'
 import { deploymentHealth } from './base/deployment-health'
 
@@ -44,6 +45,8 @@ export default withDemo({
     await runWebhookScheduler(runtimeBindings(env),event.scheduledTime)
   },
   async fetch(request, env, execution) {
+    const styles = brandStylesheet(request)
+    if (styles) return styles
     const asset = await staticAssetResponse(request, env)
     if (asset) return documentResponse(asset)
     env = runtimeBindings(env)
@@ -53,8 +56,13 @@ export default withDemo({
     if(settings)return settings
     const agent = await willowAgentDoor(env).handle(request)
     if(agent)return documentResponse(agent)
-    const lobby = await lobbyResponse(request, env, identity)
-    if (lobby) return documentResponse(lobby)
+    const lobby = await lobbyResponse(request, env, { ...identity, theme: brandTheme })
+    if (lobby) {
+      const branded = branding.name !== identity.product && lobby.body && lobby.headers.get('content-type')?.includes('text/html')
+        ? new HTMLRewriter().on('[data-rer-name]', { element: element => { element.setInnerContent(branding.name) } }).transform(lobby)
+        : lobby
+      return documentResponse(branded)
+    }
     const state = await setupStateResponse(request, env)
     if (state) return state
     const imported = await importDoorResponse(request, env)

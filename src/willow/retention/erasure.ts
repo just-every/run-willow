@@ -7,13 +7,15 @@ import { can, employerZone, requireOwner, type Actor } from '../actor'
 import { all, auditRead, commit, guard, insist, newId, now, one, sha256Hex, stmt } from '../core'
 import { isDate, today as dayOf } from '../dates'
 import type { Input } from '../input'
+import { pendingTexasHires } from '../texas-new-hires'
 import { holds, type Hold } from './holds'
 import { CATEGORY_SIGNATURE_STORES, signingCategories, signingCategoryStores } from './signatures'
 import { unclaimedFiles } from './blob-custody'
 import { selectImportErasure } from './import-custody'
+import { candidateMailCopies } from './providers'
 import { AUTHORED_STORES, DYNAMIC, OUT_OF_SCOPE, STORES, type Store } from './inventory'
 import { CLASSES, TABLE_VERSION, classExpiry, type ClassKey, type Contractor } from './rules'
-import { adoption, contractorStatus, mappings, stateRules } from './settings'
+import { adoption, contractorStatus, mappings, stateRules, stateRuleYears } from './settings'
 
 export const SOURCES = ['own_request', 'retention_expiry', 'counsel', 'other'] as const
 
@@ -72,11 +74,12 @@ const bindFor = (sql: string, subject: Subject) => {
   return [subject.personId, subject.memberId, subject.workEmail, subject.employeeNumber, subject.memberEmail].slice(0, max)
 }
 
-async function measure(env: Bindings, store: Pick<Store, 'from' | 'ms' | 'date' | 'blob'>, subject: Subject, zone: string) {
-  const sql = `SELECT COUNT(*) AS n, ${store.ms ? `MAX(${store.ms})` : 'NULL'} AS ms, ${store.date ? `MAX(${store.date})` : 'NULL'} AS dt, ${store.blob ? `COALESCE(SUM(${store.blob}), 0)` : '0'} AS bytes FROM ${store.from}`
+async function measure(env: Bindings, store: Pick<Store, 'from' | 'ms' | 'date' | 'blob' | 'inlineBytes'>, subject: Subject, zone: string) {
+  const size = store.blob ?? store.inlineBytes
+  const sql = `SELECT COUNT(*) AS n, ${store.ms ? `MAX(${store.ms})` : 'NULL'} AS ms, ${store.date ? `MAX(${store.date})` : 'NULL'} AS dt, ${size ? `COALESCE(SUM(${size}), 0)` : '0'} AS bytes FROM ${store.from}`
   const row = (await env.DB.prepare(sql).bind(...bindFor(sql, subject)).first<{ n: number; ms: number | null; dt: string | null; bytes: number }>())!
   const day = row.ms ? dayOf(zone, row.ms) : row.dt
-  return { rows: row.n, bytes: row.bytes, blobs: store.blob ? row.n : 0, record: day }
+  return { rows: row.n, bytes: row.bytes, blobs: size ? row.n : 0, record: day }
 }
 
 export interface Context { today: string; hire: string; end: string; contractor: Contractor; holds: Hold[]; periods: { start: string; end: string | null }[]; personId: string; extra: (cls: ClassKey) => number }
@@ -91,12 +94,12 @@ function heldBy(context: Context, cls: ClassKey | null, category: string | null)
   })?.id ?? null
 }
 
-function classify(context: Context, store: { id: string; table: string; label: string; awaiting?: boolean }, kind: Store['kind'], cls: ClassKey | null, measured: { rows: number; bytes: number; blobs: number; record: string | null }, category: string | null = null): Item {
+function classify(context: Context, store: { id: string; table: string; label: string; awaiting?: string }, kind: Store['kind'], cls: ClassKey | null, measured: { rows: number; bytes: number; blobs: number; record: string | null }, category: string | null = null): Item {
   const base = { id: store.id, table: store.table, label: store.label, rows: measured.rows, blobs: measured.blobs, bytes: measured.bytes, class: cls, rule: cls ? CLASSES[cls].citation : null, expiry: null as string | null, hold: null as string | null }
   if (typeof kind === 'object' || cls) {
     const key = cls ?? (kind as { class: ClassKey }).class
     const hold = heldBy(context, key, category)
-    if (store.awaiting) return { ...base, class: key, rule: 'Until the run\'s submission confirmation or abandonment', disposition: hold ? 'held' : 'retained', hold }
+    if (store.awaiting) return { ...base, class: key, rule: store.awaiting, disposition: hold ? 'held' : 'retained', hold }
     const expiry = classExpiry(key, { hire: context.hire, end: context.end, record: measured.record }, context.contractor, context.extra(key))
     if (hold) return { ...base, class: key, rule: CLASSES[key].citation, expiry, disposition: 'held', hold }
     return { ...base, class: key, rule: CLASSES[key].citation, expiry, disposition: expiry > context.today ? 'retained' : 'erased' }
@@ -115,6 +118,9 @@ const OPEN_WORK: [string, string, string, string][] = [
   ['pending_self_change', 'wl_self_changes', 'person_id = ?1 AND id NOT IN (SELECT change_id FROM wl_self_decisions)', 'An undecided personal-detail change'],
   ['open_alert_task', 'wl_date_alert_tasks', "person_id = ?1 AND status = 'open'", 'An open date-alert review task'],
   ['payroll_exception', 'wl_payroll_batches', "status IN ('draft', 'exported') AND instr(exceptions, ?1) > 0", 'An unresolved payroll exception'],
+  ['pending_w4_receipt', 'wl_w4_versions v', `v.case_id IN (SELECT id FROM wl_cases WHERE person_id = ?1)
+    AND NOT EXISTS(SELECT 1 FROM wl_w4_versions n WHERE n.case_id=v.case_id AND n.version>v.version)
+    AND NOT EXISTS(SELECT 1 FROM wl_w4_receipts r WHERE r.version_id=v.id)`, 'Federal W-4 awaiting payroll receipt'],
 ]
 
 export const BUSINESS_SEQUENCE = "COALESCE((SELECT MAX(seq) FROM wl_audit WHERE action NOT LIKE '%.read' AND action <> 'erasure.preview'), 0)"
@@ -122,7 +128,7 @@ export const BUSINESS_SEQUENCE = "COALESCE((SELECT MAX(seq) FROM wl_audit WHERE 
 export interface Plan { sequence: number; view: Awaited<ReturnType<typeof previewErasure>>; subject: Subject; person: { id: string; legal_name: string; preferred_name: string | null; work_email: string | null; employee_number: string | null }; member: { id: string; email: string } | null; context: Context }
 
 /** Classifies every store for one person without writing; the preview and the execution share it. */
-export async function planErasure(env: Bindings, actor: Actor, personId: string) {
+export async function planErasure(env: Bindings, actor: Actor, personId: string, includePreviewAudit = false) {
   await requireNoAgentCustody(env)
   requireOwner(actor)
   const person = await one<{ id: string; legal_name: string; preferred_name: string | null; work_email: string | null; employee_number: string | null; created_at: number }>(env, 'SELECT id, legal_name, preferred_name, work_email, employee_number, created_at FROM wl_people WHERE id = ?', personId)
@@ -142,14 +148,20 @@ export async function planErasure(env: Bindings, actor: Actor, personId: string)
     const sql = `SELECT id FROM ${table} WHERE ${where}`
     for (const row of (await env.DB.prepare(sql).bind(personId).all<{ id: string }>()).results) blockers.push({ kind, ref: String(row.id), reason })
   }
+  for (const hire of await pendingTexasHires(env, personId)) {
+    blockers.push({ kind: 'pending_texas_new_hire', ref: hire.id, reason: 'A Texas new-hire report awaits its filing receipt' })
+  }
   if (!adopted) blockers.push({ kind: 'retention_not_adopted', ref: TABLE_VERSION, reason: 'The owner has not adopted the retention table' })
   const states = new Set<string>()
   for (const term of await all<{ location_id: string | null; work_state: string | null }>(env, `SELECT t.location_id, l.work_state FROM wl_terms t JOIN wl_periods p ON p.id = t.period_id LEFT JOIN wl_locations l ON l.id = t.location_id WHERE p.person_id = ? AND t.location_id IS NOT NULL`, personId)) {
     if (!term.work_state) blockers.push({ kind: 'location_state_missing', ref: term.location_id!, reason: 'A work location has no state' })
     else states.add(term.work_state)
   }
+  const packet = await one<{ work_state: string }>(env, `SELECT c.work_state FROM wl_preboard_contacts c
+    JOIN wl_preboard_packets p ON p.id = c.packet_id WHERE p.linked_person_id = ?`, personId)
+  if (packet) states.add(packet.work_state)
   for (const state of states) if (!rules.some(rule => rule.state === state)) blockers.push({ kind: 'state_unconfirmed', ref: state, reason: `The owner has not confirmed retention rules for ${state}` })
-  const extra = (cls: ClassKey) => Math.max(0, ...rules.filter(rule => states.has(rule.state) && rule.decision === 'longer' && (rule.class === 'all' || rule.class === cls)).map(rule => rule.years ?? 0))
+  const extra = (cls: ClassKey) => stateRuleYears(rules, states, cls)
   const context: Context = { today: actor.today, hire: periods[0]?.start ?? actor.today, end: periods.reduce((latest, period) => period.end && period.end > latest ? period.end : latest, periods[0]?.start ?? actor.today), contractor, holds: activeHolds, periods, personId, extra }
   const items: Item[] = []
   // A record with no date of its own is as recent as the newest record of its class: a child never outlives its parent's rule.
@@ -158,6 +170,9 @@ export async function planErasure(env: Bindings, actor: Actor, personId: string)
   for (const store of [...STORES, ...AUTHORED_STORES]) {
     if (CATEGORY_SIGNATURE_STORES.has(store.id) && !['signature_files', 'signature_reviews'].includes(store.id)) continue
     const measured = await measure(env, store, subject, zone)
+    // The preview itself creates an audit row. Count it in the preview so
+    // the first read of an imported person does not invalidate its own digest.
+    if (includePreviewAudit && store.id === 'audit') measured.rows++
     if (!measured.rows) continue
     staged.push({ store, measured })
     if (typeof store.kind === 'object' && measured.record && measured.record > (latest.get(store.kind.class) ?? '')) latest.set(store.kind.class, measured.record)
@@ -230,7 +245,7 @@ export async function planErasure(env: Bindings, actor: Actor, personId: string)
 }
 
 export async function previewErasure(env: Bindings, actor: Actor, personId: string) {
-  const { view } = await planErasure(env, actor, personId)
+  const { view } = await planErasure(env, actor, personId, true)
   await auditRead(env, actor.id, 'erasure.preview', personId, { digest: view.digest, blockers: view.blockers.length })
   return view
 }
@@ -238,12 +253,19 @@ export async function previewErasure(env: Bindings, actor: Actor, personId: stri
 /** Outside copies are declared, never claimed removed: exports carry no per-person record, so every earlier export may include the person. */
 async function declaredCopies(env: Bindings, subject: Subject, createdAt: number) {
   const exports = (await one<{ n: number; first: number | null }>(env, "SELECT COUNT(*) AS n, MIN(at) AS first FROM wl_audit WHERE (action LIKE '%export%' OR action LIKE '%bundle%') AND at >= ?", createdAt))!
-  const notices = subject.memberId ? (await one<{ n: number }>(env, "SELECT COUNT(*) AS n FROM wl_notices WHERE recipient = ? AND status IN ('accepted', 'development')", subject.memberId))!.n : 0
+  // Fixed reminders disclose the addressee's email address to the provider.
+  const notices = subject.memberId ? (await one<{ n: number }>(env, `SELECT
+    (SELECT COUNT(*) FROM wl_notices WHERE recipient = ?1 AND status IN ('accepted', 'development')) +
+    (SELECT COUNT(*) FROM wl_work_deliveries WHERE recipient = ?1
+      AND (source GLOB 'benefit-enrollment:*' OR source GLOB 'benefit-enrollment-hr:*')
+      AND status IN ('accepted', 'claimed', 'uncertain')) AS n`, subject.memberId))!.n : 0
   const payroll = (await one<{ n: number }>(env, "SELECT COUNT(*) AS n FROM wl_payroll_batches WHERE status IN ('exported', 'acknowledged') AND instr(lines, ?1) > 0", subject.personId))!.n
   const sso = subject.memberEmail ? (await one<{ n: number }>(env, 'SELECT COUNT(*) AS n FROM oa_external_identities WHERE operator_id IN (SELECT id FROM oa_operators WHERE lower(email) = ?)', subject.memberEmail))!.n : 0
   const model = (await one<{n:number}>(env,'SELECT COUNT(*) AS n FROM wl_ai_calls WHERE person_id=?',subject.personId))!.n
   const okta = (await one<{n:number}>(env,'SELECT COUNT(*) AS n FROM wl_okta_accounts WHERE person_id=?',subject.personId))!.n
   const webhooks=await all<{endpoint:string;copies:number}>(env,'SELECT w.endpoint,COUNT(*) AS copies FROM wl_webhook_deliveries d JOIN wl_webhooks w ON w.id=d.webhook_id WHERE d.person_id=? AND d.attempts>0 GROUP BY w.endpoint',subject.personId)
+  const applications = subject.workEmail ? await all<{ id: string }>(env, 'SELECT id FROM wl_hiring_applications WHERE lower(contact_email)=?', subject.workEmail) : []
+  const candidateMail = await candidateMailCopies(env, applications.map(row => row.id))
   return { exports: { count: exports.n, since: exports.first ? new Date(exports.first).toISOString().slice(0, 10) : null, statement: 'Exports and archives made while this person\'s records existed may include them; Willow does not record which people each contained.' },
-    providers: [{provider:'Okta (reviewed account attributes)',copies:okta},{provider:'OpenAI (minimized leave inputs)',copies:model},...webhooks.map(row=>({provider:'Webhook destination '+new URL(row.endpoint).origin,copies:row.copies})),{ provider: 'Email notice provider', copies: notices }, { provider: 'Payroll provider (exported handoff files)', copies: payroll }, { provider: 'Single sign-on provider (identity link)', copies: sso }].filter(provider => provider.copies > 0) }
+    providers: [{provider:'Okta (reviewed account attributes)',copies:okta},{provider:'OpenAI (minimized leave inputs)',copies:model},...webhooks.map(row=>({provider:'Webhook destination '+new URL(row.endpoint).origin,copies:row.copies})),{ provider: 'Email notice provider', copies: notices }, ...candidateMail, { provider: 'Payroll provider (exported handoff files)', copies: payroll }, { provider: 'Single sign-on provider (identity link)', copies: sso }].filter(provider => provider.copies > 0) }
 }

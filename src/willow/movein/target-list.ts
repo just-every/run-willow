@@ -2,6 +2,8 @@
 // and must never be returned through a native person/profile read door.
 import { customImportInventory, customImportValue, customSetGuards } from '../custom-fields/import'
 import type { D1Database, D1Sql, Json, TargetRow } from '../../modules/import-kit/src/d1/index'
+import { canonicalJson } from '../../modules/import-kit/src/d1/index'
+import { historyImage } from './history'
 
 export const PRIVATE = ['personal_email', 'phone', 'address', 'date_of_birth', 'emergency_contact'] as const
 export const DEPENDENTS = {
@@ -11,7 +13,8 @@ export const DEPENDENTS = {
     + (SELECT COUNT(*) FROM wl_members WHERE person_id = ?1) + (SELECT COUNT(*) FROM wl_terms WHERE manager_person_id = ?1 AND origin = 'native')
     + (SELECT COUNT(*) FROM wl_cases WHERE person_id = ?1) + (SELECT COUNT(*) FROM wl_leave_requests WHERE person_id = ?1) + (SELECT COUNT(*) FROM wl_acknowledgements WHERE person_id = ?1) + (SELECT COUNT(*) FROM wl_custom_field_values WHERE person_id = ?1 AND origin = 'native') + (SELECT COUNT(*) FROM wl_record_rows WHERE person_id = ?1 AND origin = 'native'))`,
   period: `((SELECT COUNT(*) FROM wl_terms WHERE period_id = ?1 AND origin = 'native') + (SELECT COUNT(*) FROM wl_leave_accounts WHERE period_id = ?1 AND origin = 'native')
-    + (SELECT COUNT(*) FROM wl_cases WHERE period_id = ?1) + (SELECT COUNT(*) FROM wl_payroll_items WHERE source_id = ?1 AND source_kind IN ('start', 'end')))`,
+    + (SELECT COUNT(*) FROM wl_cases WHERE period_id = ?1) + (SELECT COUNT(*) FROM wl_payroll_items WHERE source_id = ?1 AND source_kind IN ('start', 'end'))
+    + (SELECT COUNT(*) FROM wl_payroll_items i JOIN wl_terms t ON t.id = i.source_id WHERE t.period_id = ?1 AND i.source_kind = 'terms'))`,
   account: '((SELECT COUNT(*) FROM wl_ledger WHERE account_id = ?1) + (SELECT COUNT(*) FROM wl_leave_requests WHERE account_id = ?1))',
   record: "((SELECT COUNT(*) FROM wl_record_row_versions WHERE row_id = ?1 AND origin = 'native') + (SELECT COUNT(*) FROM wl_case_tasks WHERE record_row_id = ?1))",
   document: '((SELECT COUNT(*) FROM wl_document_versions WHERE document_id = ?1 AND number > 1) + (SELECT COUNT(*) FROM wl_acknowledgements a JOIN wl_document_versions v ON v.id = a.version_id WHERE v.document_id = ?1))',
@@ -34,13 +37,14 @@ const projections: Record<string, Projection> = {
   },
   period: {
     table: 'wl_periods',
-    joins: "LEFT JOIN wl_terms t ON t.id = (SELECT id FROM wl_terms WHERE period_id = r.id AND origin = 'import' LIMIT 1) LEFT JOIN wl_term_pay p ON p.term_id = t.id",
+    joins: "LEFT JOIN wl_terms t ON t.id = (SELECT id FROM wl_terms WHERE period_id = r.id AND origin = 'import' AND effective_from = r.start_date LIMIT 1) LEFT JOIN wl_term_pay p ON p.term_id = t.id",
     fields: [['person', 'r.person_id'], ['startDate', 'r.start_date'], ['endDate', 'r.end_date'], ['endReason', 'r.end_reason'], ['employmentType', 'r.employment_type'], ['payrollId', 'r.payroll_id'],
       ['terms.id', 't.id'], ['terms.jobTitle', 't.job_title'], ['terms.departmentId', 't.department_id'], ['terms.locationId', 't.location_id'], ['terms.managerPersonId', 't.manager_person_id'], ['terms.scheduleId', 't.schedule_id'], ['terms.reason', 't.reason'], ['terms.status', 't.status'],
-      ['pay.basis', 'p.pay_basis'], ['pay.amountCents', 'p.amount_cents'], ['pay.currency', 'p.currency']],
+      ['pay.basis', 'p.pay_basis'], ['pay.amountCents', 'p.amount_cents'], ['pay.currency', 'p.currency'],
+      ['history', historyImage('r.id', 'r.start_date')]],
     // These are also required by the single-row matches guard, even though they
     // are not separate fields in the public kit value.
-    valid: '(SELECT COUNT(*) FROM wl_terms WHERE period_id = r.id) = 1 AND t.effective_from IS r.start_date AND p.term_id IS NOT NULL',
+    valid: '(SELECT COUNT(*) FROM wl_terms WHERE period_id = r.id AND effective_from = r.start_date) = 1 AND t.fte IS NULL AND p.term_id IS NOT NULL',
   },
   account: {
     table: 'wl_leave_accounts',
@@ -71,6 +75,12 @@ function valueOf(kind: string, row: Value): Record<string, Json> {
     else value[parent] = row[`f${index}`]
   })
   if (kind === 'period' && value.terms.id === null) { value.terms = null; value.pay = null }
+  if (kind === 'period') {
+    const history = JSON.parse(value.history)
+    delete value.history
+    // Keep the exact shape of existing before-images and fingerprints.
+    if (history.length) value.history = history
+  }
   if (row.dependents) value.dependents = row.dependents
   return value
 }
@@ -107,7 +117,9 @@ export function matchesTargetSet(rows: TargetRow[], destination: string): D1Sql[
   const guards: D1Sql[] = []
   for (const [kind, p] of Object.entries(projections)) {
     const members = rows.filter(row => row.targetKind === kind).sort((a, b) => byteOrder(a.targetId, b.targetId))
-    const expected = members.map(row => [row.targetId, row.revision, ...p.fields.map(([path]) => path.split('.').reduce<any>((value, part) => value?.[part], row.value)), (row.value as Value).dependents ?? 0, 1].map(field).join('')).join('')
+    const expected = members.map(row => [row.targetId, row.revision, ...p.fields.map(([path]) => path === 'history'
+      ? canonicalJson((row.value as Value).history ?? [])
+      : path.split('.').reduce<any>((value, part) => value?.[part], row.value)), (row.value as Value).dependents ?? 0, 1].map(field).join('')).join('')
     const columns = ['id', 'revision', ...p.fields.map((_, index) => `f${index}`), 'dependents', 'valid']
     const bytes = columns.map(column => `CASE WHEN ${column} IS NULL THEN 'n' ELSE length(CAST(CAST(${column} AS TEXT) AS BLOB))||':'||CAST(${column} AS TEXT) END`).join('||')
     guards.push(

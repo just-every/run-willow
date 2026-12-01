@@ -10,15 +10,16 @@ import { approvals } from './leave'
 import { caseDetail } from './lifecycle'
 import { directory } from './profile'
 import { workList } from './work'
-import { followup, type Followup } from './progress-followup'
+import { followup, followupOwner, type Followup } from './progress-followup'
 import { ASSIGNEE_LABELS, KIND_LABELS, hoursLabel } from './ui/labels'
 
 export type CellState = 'done' | 'wait' | 'open' | 'alert' | 'none'
 export interface Cell { state: CellState; text: string; detail?: string }
-export interface Step { state: CellState; title: string; detail: string; note?: string }
+export interface Step { state: CellState; title: string; detail: string; note?: string; signers?: { name: string; status: string; path: string }[] }
 type Case = Awaited<ReturnType<typeof caseDetail>>
 type Task = Case['tasks'][number]
 type Work = Awaited<ReturnType<typeof workList>>
+type WorkItem = Work['items'][number]
 type Request = Awaited<ReturnType<typeof approvals>>[number]
 interface Row {
   key: string; kind: string; path: string; person: { id: string; name: string; role: string | null }
@@ -29,7 +30,7 @@ interface Row {
 
 const NONE: Cell = { state: 'none', text: 'Not applicable' }
 
-const overdueDays = (task: Task, today: string) => task.status === 'open' && task.dueDate < today ? daysBetween(task.dueDate, today) : 0
+const overdueDays = (task: Task, today: string, due = task.dueDate) => task.status === 'open' && !task.blockedBy.length && due < today ? daysBetween(due, today) : 0
 const dayCount = (days: number) => `${days}\u00a0day${days === 1 ? '' : 's'}`
 const pastDue = (days: number) => `${dayCount(days)} past due`
 
@@ -39,6 +40,7 @@ function tasksCell(tasks: Task[], today: string, doneText = 'Done'): Cell {
   const late = tasks.find(task => overdueDays(task, today))
   if (late) return { state: 'alert', text: 'Overdue', detail: dayCount(overdueDays(late, today)) }
   const open = tasks.filter(task => task.status === 'open')
+  if (open.length && open.every(task => task.blockedBy.length)) return { state: 'wait', text: 'Waiting on prerequisites' }
   if (open.length) return { state: open.length === tasks.length ? 'open' : 'wait', text: open.length === tasks.length ? 'Open' : `${tasks.length - open.length} of ${tasks.length} done`, detail: `due ${formatDay(open[0].dueDate, today).replace(/^\w+, /, '')}` }
   return { state: 'done', text: doneText }
 }
@@ -70,6 +72,13 @@ export async function progress(env: Bindings, actor: Actor, selected = '') {
   const [people, work, waiting] = await Promise.all([directory(env, actor), workList(env, actor), approvals(env, actor)])
   const named = new Map(people.map(person => [person.id, person]))
   const items = new Map(work.items.map(item => [item.source, item]))
+  const signing = new Map<string, WorkItem[]>()
+  for (const item of work.items) {
+    if (!item.workflowTask) continue
+    const signers = signing.get(item.workflowTask) ?? []
+    signers.push(item)
+    signing.set(item.workflowTask, signers)
+  }
   const handoff = can(actor, 'payroll.handoff') && can(actor, 'pay.read') ? await handoffs(env) : null
   const cases: Case[] = []
   for (const row of await all(env, "SELECT id FROM wl_cases WHERE status = 'open' ORDER BY anchor_date, opened_at")) {
@@ -84,13 +93,23 @@ export async function progress(env: Bindings, actor: Actor, selected = '') {
   const rows: Row[] = []
   for (const item of cases) {
     const open = item.tasks.filter(task => task.status === 'open').sort((a, b) => a.dueDate.localeCompare(b.dueDate))
-    const late = open.find(task => overdueDays(task, today))
-    const accountable = open[0] ? items.get(`task:${open[0].id}`) : items.get(`information:${item.id}`)
+    const prerequisites = new Set(open.flatMap(task => task.blockedBy.map(dep => dep.id)))
+    const actions = open.flatMap(task => {
+      const assigned = items.get(`task:${task.id}`)
+      return (signing.get(task.id) ?? (assigned?.ready ? [assigned] : [])).map(work => ({ task, work }))
+    })
+    actions.sort((a, b) => Number(prerequisites.has(b.task.id)) - Number(prerequisites.has(a.task.id)) || a.work.dueDate.localeCompare(b.work.dueDate))
+    const current = actions[0]
+    const accountable = current?.work ?? items.get(`information:${item.id}`)
+    const late = actions.find(({ work }) => work.overdue)
     const role = named.get(item.person.id)?.jobTitle ?? null
     const after = item.kind === 'mover' ? await roleAt(item.person.id, item.anchorDate) : null
     const payrollTasks = tasksCell(item.tasks.filter(task => task.assignee === 'payroll'), today)
     const handed = handoff?.(await changeKey(env, item)) ?? null
-    const exception = late ? `${late.title} is ${pastDue(overdueDays(late, today))}.` : item.missing.length && item.anchorDate <= today ? 'Required information is still missing.' : null
+    const pending = open.filter(task => prerequisites.has(task.id)).map(task => task.title)
+    const exception = pending.length ? `Waiting on ${pending.join(', ')}.`
+      : late ? `${late.task.title} is ${pastDue(overdueDays(late.task, today, late.work.dueDate))}.`
+      : item.missing.length && item.anchorDate <= today ? 'Required information is still missing.' : null
     rows.push({
       key: `case:${item.id}`, kind: item.kind, path: `/app/cases/${item.id}`, person: { id: item.person.id, name: item.person.name, role },
       what: KIND_LABELS[item.kind], detail: after && after !== role ? `to ${after}` : item.template.name,
@@ -98,8 +117,8 @@ export async function progress(env: Bindings, actor: Actor, selected = '') {
       payroll: payrollTasks.state === 'alert' || !handed ? payrollTasks : handed,
       records: item.missing.length ? { state: 'wait', text: `${item.missing.length} missing`, detail: item.missing.map(field => field.replace(/_/g, ' ')).join(', ') } : can(actor, 'people.manage') ? { state: 'done', text: 'Complete' } : NONE,
       access: tasksCell(item.tasks.filter(task => task.assignee === 'it' || task.action === 'end_access' || task.system), today, item.kind === 'leaver' ? 'Removed' : 'Ready'),
-      owner: accountable ? { name: accountable.ownerName, role: open[0] ? ASSIGNEE_LABELS[open[0].assignee] : 'HR' } : null,
-      exception, needsYou: Boolean(late?.mine || (exception && !late && can(actor, 'people.manage'))),
+      owner: accountable ? { name: followupOwner(accountable), role: accountable.kind === 'signature' ? 'Signer' : current ? ASSIGNEE_LABELS[current.task.assignee] : 'HR' } : null,
+      exception, needsYou: Boolean(actions.some(({ task, work }) => (work.overdue || prerequisites.has(task.id)) && (work.kind === 'signature' ? work.owner === actor.id : task.mine)) || (item.missing.length && item.anchorDate <= today && can(actor, 'people.manage'))),
       source: accountable?.source ?? null, case: item,
     })
   }
@@ -121,23 +140,20 @@ export async function progress(env: Bindings, actor: Actor, selected = '') {
     people: new Set(rows.map(row => row.person.id)).size,
     needYou: new Set(rows.filter(row => row.needsYou).map(row => row.person.id)).size,
     rows: rows.map(({ case: _case, request: _request, ...row }) => row),
-    selected: chosen ? await detail(env, actor, chosen, work, items, today) : null,
+    selected: chosen ? await detail(env, actor, chosen, work, items, signing, today) : null,
   }
 }
 
-async function detail(env: Bindings, actor: Actor, row: Row, work: Work, items: Map<string, Work['items'][number]>, today: string) {
+async function detail(env: Bindings, actor: Actor, row: Row, work: Work, items: Map<string, WorkItem>, signing: Map<string, WorkItem[]>, today: string) {
   const item = row.source ? items.get(row.source) ?? null : null
-  const agent: Followup | null = await followup(env, actor, work, item, row.owner?.name ?? null)
+  const agent: Followup | null = await followup(env, actor, work, item)
   const steps: Step[] = []
   let expected: { title: string; detail: string } | null = null, observed: { title: string; detail: string } | null = null
   if (row.case) {
     for (const task of row.case.tasks) {
-      const late = overdueDays(task, today)
-      steps.push(task.status === 'done'
-        ? { state: 'done', title: task.title, detail: `${ASSIGNEE_LABELS[task.assignee]} · ${task.completedAt ? formatInstant(task.completedAt, work.timezone) : 'done'}`, note: task.evidence ?? undefined }
-        : { state: late ? 'alert' : 'open', title: task.title, detail: `${ASSIGNEE_LABELS[task.assignee]}${task.system ? ` · ${task.system}` : ''} · due ${formatDay(task.dueDate, today)}${late ? ` · ${pastDue(late)}` : ''}`, note: task.evidenceRequired ? 'Done only with evidence of what was done.' : undefined })
+      steps.push(taskStep(task, items.get(`task:${task.id}`), signing.get(task.id), today, work.timezone))
     }
-    const late = row.case.tasks.find(task => overdueDays(task, today))
+    const late = row.case.tasks.find(task => !signing.has(task.id) && items.get(`task:${task.id}`)?.overdue)
     const done = row.case.tasks.filter(task => task.status === 'done').length
     if (late) {
       expected = { title: `Done by ${formatDay(late.dueDate, today)}`, detail: `${ASSIGNEE_LABELS[late.assignee]} records ${late.evidenceRequired ? 'evidence' : 'completion'}` }
@@ -153,8 +169,23 @@ async function detail(env: Bindings, actor: Actor, row: Row, work: Work, items: 
   }
   if (agent?.next) steps.push({ state: 'none', title: 'Willow checks again', detail: agent.next })
   return { key: row.key, kind: row.kind, path: row.path, person: row.person, what: row.what, detail: row.detail, effective: row.effective, endDate: row.endDate ?? null,
-    status: row.exception ? 'overdue' : row.kind === 'leave' ? 'pending' : 'open', exception: row.exception,
+    status: row.case?.tasks.some(task => task.blockedBy.length) ? 'blocked' : row.exception ? 'overdue' : row.kind === 'leave' ? 'pending' : 'open', exception: row.exception,
     tasks: row.case ? { done: row.case.tasks.filter(task => task.status === 'done').length, total: row.case.tasks.length } : null,
     template: row.case ? `${row.case.template.name} (v${row.case.template.version})` : null,
     steps, expected, observed, agent }
+}
+
+function taskStep(task: Task, assigned: WorkItem | undefined, pending: WorkItem[] | undefined, today: string, timezone: string): Step {
+  const title = task.title, role = ASSIGNEE_LABELS[task.assignee]
+  if (task.status === 'done') return { state: 'done', title, detail: `${role} · ${task.completedAt ? formatInstant(task.completedAt, timezone) : 'done'}`, note: task.evidence ?? undefined }
+  if (task.blockedBy.length) return { state: 'wait', title, detail: `Blocked by ${task.blockedBy.map(dep => dep.title).join(', ')}` }
+  if (pending) return {
+    state: pending.some(item => item.overdue) ? 'alert' : 'wait', title, detail: 'Waiting for required signatures',
+    signers: pending.map(item => ({ name: followupOwner(item), status: `${item.progress} · due ${formatDay(item.dueDate, today)}`, path: item.path })),
+  }
+  const late = assigned?.overdue ? overdueDays(task, today) : 0
+  const owner = assigned?.ready ? followupOwner(assigned) : role
+  return { state: assigned?.ready === false ? 'wait' : late ? 'alert' : 'open', title,
+    detail: `${owner}${task.system ? ` · ${task.system}` : ''} · due ${formatDay(task.dueDate, today)}${late ? ` · ${pastDue(late)}` : ''}`,
+    note: task.action === 'signature' ? assigned?.progress : task.evidenceRequired ? 'Done only with evidence of what was done.' : undefined }
 }

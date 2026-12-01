@@ -5,6 +5,7 @@ import { all, commit, guard, insist, json, newId, now, one, stmt, type Row } fro
 import type { Input } from './input'
 import { answersFor, taskAssignments } from './lifecycle'
 import { termsOn } from './people'
+import { W4_ACTION } from './tax-forms/form'
 import { plannedTasks, workflowContext } from './workflow-plan'
 import { auditSequence, readReview, reviewGuards, saveReview } from './workflow-review'
 import { mayReadSigningEvidence, signingAssignment } from './workflow-signing'
@@ -38,7 +39,7 @@ export async function previewUpgrade(env: Bindings, actor: Actor, input: Input) 
     requiredFields: { before: json((await one(env, 'SELECT required_fields FROM wl_templates WHERE id=?', plan.current.template_id))?.required_fields, []), after: json(plan.template.required_fields, []) },
     retainedCompleted: await Promise.all(plan.completed.map(async t => ({ id: t.id, title: t.title, action: t.action, evidence: await mayReadSigningEvidence(env, actor, t) ? t.evidence : null }))),
     supersededOpen: plan.previous.filter(t => t.status === 'open').map(t => ({ id: t.id, title: t.title, failure: t.failure })),
-    tasks: await Promise.all(plan.selected.map(async t => ({ position: t.position, title: t.title, assignee: t.assignee, dueDate: t.dueDate, system: t.system, ...(t.signature ? { signature: await signingAssignment(env, actor, t.signature, plan.current.person_id) } : {}), dependencies: t.dependencies.filter(p => plan.selected.some(s => s.position === p)), reusedCompletion: t.retained }))),
+    tasks: await Promise.all(plan.selected.map(async t => ({ position: t.position, title: t.title, assignee: t.assignee, dueDate: t.dueDate, system: t.system, action: t.action, ...(t.signature ? { signature: await signingAssignment(env, actor, t.signature, plan.current.person_id) } : {}), dependencies: t.dependencies.filter(p => plan.selected.some(s => s.position === p)), reusedCompletion: t.retained }))),
     revision: plan.current.revision }
   return saveReview(env, actor, 'upgrade', caseId, templateId, plan.current.anchor_date, sequence, detail)
 }
@@ -68,6 +69,7 @@ export async function failTask(env: Bindings, actor: Actor, input: Input) {
   const current = (await one(env, 'SELECT * FROM wl_cases WHERE id=?', stored.case_id))!
   const [task] = await taskAssignments(env, [stored], actor.today, current)
   insist(answersFor(actor, task, current), 'not_your_task', 403)
+  insist(task.action !== W4_ACTION, 'w4_signature_required', 409)
   const failure = input.text('failure', { max: 2000 })
   await commit(env, [...(task.assignee === 'manager' ? [guard(env, 'access_changed', '(SELECT COALESCE(MAX(seq),0) FROM wl_audit)=?', snapshot)] : []), guard(env, 'stale', "EXISTS(SELECT 1 FROM wl_case_tasks WHERE id=? AND status='open' AND superseded_at IS NULL)", task.id),
     stmt(env, 'UPDATE wl_case_tasks SET failure=? WHERE id=?', failure, task.id), stmt(env, 'UPDATE wl_cases SET revision=? WHERE id=?', newId(), current.id)],

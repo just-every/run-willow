@@ -5,6 +5,7 @@ import { file } from './harness.mjs'
 import { employeesCsv } from './fixtures.mjs'
 import { findText, originalPayloadCount } from './retention-counts.mjs'
 import { browserEvidence } from './retention-browser.mjs'
+import { imports } from './import-transport.mjs'
 
 export async function importErasure(h, owner, f, transfer, planned, person, directory) {
   const api = f.api
@@ -25,6 +26,14 @@ export async function importErasure(h, owner, f, transfer, planned, person, dire
   assert.equal(repeat.error, 'erased_import_source')
   assert.ok(JSON.stringify(repeat).includes(erased.receipt))
   assert.ok(!JSON.stringify(repeat).includes('Juno'))
+  const roster = employeesCsv({ conflictingEmail: 'nobody@example.com' }).replace(/^104,.*\r?\n/m, '')
+  const historyOnly = await transfer.plan({
+    employees: file('employees.csv', roster),
+    compensationHistory: file('compensation-history.csv',
+      'id,employeeId,startDate,rate,type\r\n4021,104,2020-01-01,76000,Salary\r\n'),
+  }, { status: 409 })
+  assert.equal(historyOnly.error, 'erased_import_source', 'the history row ID cannot hide an erased employee ID')
+  assert.ok(JSON.stringify(historyOnly).includes(erased.receipt))
   const afterRepeat = await findText(directory, ['juno.ashby@example.com', 'E104'])
   assert.deepEqual(Object.keys(afterRepeat), ['wl_retained_records'], 'a refused repeat leaves no newly uploaded unsanitized original')
   const status = (await api('imports')).find(row => row.planId === planned.planId)
@@ -32,4 +41,34 @@ export async function importErasure(h, owner, f, transfer, planned, person, dire
   const undo = await transfer.request('undo', { planId: planned.planId }, 409)
   assert.ok(JSON.stringify(undo).includes(erased.receipt), 'undo names the erasure that withdrew its original')
   await browserEvidence(h, owner, [['import-receipt', `/app/retention/receipts/${erased.receipt}`], ['import-history', '/app/import']])
+}
+
+export async function ripplingErasure(h, owner, f, directory) {
+  const api = f.api
+  const transfer = imports(h, owner, 'rippling')
+  const header = 'Employee ID,Employee,Work Email,Start Date,End Date,Title,Manager - Work Email,Manager Email\n'
+  const email = 'jules.hart@rippling-fixture.example'
+  const manager = `rpm-014,Jules Hart,${email},2018-07-12,2020-12-10,Team lead,,\n`
+  const worker = `rpm-015,Mae Brooks,mae@rippling-fixture.example,2019-06-05,,Analyst,${email},${email}\n`
+  const source = csv => ({ employees: file('employee-grid.csv', header + csv) })
+  const planned = await transfer.plan(source(manager + worker))
+  const { job } = await transfer.apply(planned)
+  const person = (await api('people')).find(row => row.workEmail === email)
+  const peer = (await api('people')).find(row => row.workEmail === 'mae@rippling-fixture.example')
+  assert.ok(person && peer)
+  assert.ok(await originalPayloadCount(directory, job.id) > 0)
+  await api('erasure.request', { person: person.id, source: 'own_request', receivedOn: today })
+  const preview = await api(`erasure/preview?person=${person.id}`)
+  assert.deepEqual(preview.blockers, [])
+  const erased = await api('erasure.confirm', { person: person.id, digest: preview.digest })
+  assert.equal(await originalPayloadCount(directory, job.id), 0)
+  assert.ok((await api('people')).some(row => row.id === peer.id))
+  const custody = Object.keys(await findText(directory, [email, 'Jules Hart']))
+  assert.ok(custody.every(table => table === 'wl_retained_records'), `the erased identity is absent from ordinary stores: ${custody}`)
+  for (const csv of [manager, worker.replace(`,${email},`, ',,')]) {
+    const refused = await transfer.plan(source(csv), { status: 409 })
+    assert.equal(refused.error, 'erased_import_source')
+    assert.ok(JSON.stringify(refused).includes(erased.receipt))
+  }
+  assert.equal((await transfer.request('undo', { planId: planned.planId }, 409)).error, 'import_withdrawn_by_erasure')
 }

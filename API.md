@@ -325,6 +325,19 @@ cancel approved leave or change balances directly. The served OpenAPI includes
 request and success and refusal schemas for this route.
 
 
+### Search a saved workforce report
+
+With a signed-in Willow session, add `?q=VALUE` to
+`GET /api/willow/custom-reports/ID` to search the readable cells in the
+saved report's selected columns. The match is a case-insensitive substring.
+Withheld and blank cells never match. `result.rows` contains the matches
+and `search.totalRows` counts all visible rows before the search. The
+calculations in `result.totals` still describe the full saved report.
+
+The same parameter on `/app/reports/custom/ID.csv` and
+`/app/reports/custom/ID.xlsx` returns the matching table without report
+totals. Omit the parameter for the original full report and totals.
+
 ### Native custom-field value requests
 
 Issue the explicit `custom-fields.approval` scope to submit
@@ -474,3 +487,18 @@ access; a level never reveals another author's entries. Approval mode queues
 the exact before and proposed bytes for a different HR member to decide.
 `GET /api/willow/performance` returns permitted `fieldEntries` and current
 entry choices. These records grant no release, survey, payroll or agent access.
+
+## PTO policy impact review
+
+In Leave policies in Settings, an employer-wide leave manager can preview a
+draft over a date range. The signed-in JSON door is
+`POST /api/willow/policy.preview` with `{ version, from?, through? }`. Dates
+are employer-local calendar dates. The default range starts today and includes
+366 days. The preview records a review receipt and returns its `id` and the
+per-period comparison of eligibility, accrual, carryover and vested balances.
+
+Read the same review with `GET /api/willow/policy-reviews/:id`. The owner can
+send `{ version, review: id }` to `POST /api/willow/policy.approve` while the
+reviewed data is current. If the records change, start a fresh preview. New
+accounts use the latest approved version. Existing accounts retain their
+assigned versions and ledger entries.

@@ -1,4 +1,6 @@
+import { leaveImpactPage } from './ui/leave-impact'
 import { proposalInstructionsPage } from './ui/proposal-instructions'
+import { texasNewHirePage, texasNewHiresPage } from './ui/texas-new-hires'
 import { confirmation, consumeConfirmation } from './flash'
 import { signatureTemplateSettings } from './ui/signature-templates'
 import { signaturePayloadFile } from './sign/payloads'
@@ -23,12 +25,14 @@ import { credentialsPage } from './ui/api-credentials'
 import { redirectIssuedCredential } from './api-credentials/disclosure'
 import { settingAreaPage } from './ui/settings-areas'
 import { invitationResponse } from './invitation-http'
-import { preboardingPage, applicantRecordsPage } from './ui/preboarding'
+import { preboardingPage, preboardingReviewPage, applicantRecordsPage } from './ui/preboarding'
 import { packetRecord } from './preboarding'
 import { applicantRecord } from './eeo-applicants'
 import { invitationRecordPage } from './ui/eeo-invitations'
 import { hiringPage, hiringOpeningPage, hiringApplicationPage } from './ui/hiring'
+import { timePage, timesheetPage } from './ui/time'
 import { trainingPage } from './ui/training'
+import { benefitsPage } from './ui/benefits'
 import { reconcileRecipients } from './performance/store'
 import { performancePage, reviewPage, goalsPage } from './ui/performance'
 import { performanceFile } from './performance/views'
@@ -64,19 +68,29 @@ import { employeeExport } from './employee-export'
 import { employeeBundle } from './employee-bundle'
 import { employer } from './employer'
 import { Input } from './input'
+import { retainedW4File, w4File } from './tax-forms/store'
+import { w4DetailPage, w4FormsPage } from './ui/tax-forms'
 import { batchFile } from './payroll'
 import { summary, summaryCsv } from './reports'
 import { tableReportCsv } from './record-tables/report'
 import { h, page } from './ui/html'
 import { describeError, formErrorCode } from './ui/errors'
 import { casePage, homePage, tasksPage } from './ui/home'
+import { DEFAULT_LOCALE } from './locales'
+import { displayText } from './ui/spanish'
 import { leavePage, requestPage } from './ui/leave'
 import { importPage, previewPage } from './ui/movein'
 import { importErrorPage } from './ui/movein-error'
 import { directoryPage, personPage } from './ui/people'
 import { accessPage, customFieldsPage, employerPage, settingsPage } from './ui/settings'
 import { auditPage, batchPage, payrollPage, proposalPage, proposalsPage, reportsPage } from './ui/work'
-import { PAGE_DOORS, INVITATION_DOORS, PUBLIC_API_DOORS, match } from './doors'
+import { PAGE_DOORS, INVITATION_DOORS, PUBLIC_API_DOORS, CAREERS_DOORS, match } from './doors'
+import { careersPage, careersOpeningPage, careersReceiptPage } from './ui/careers'
+import { applyForOpening } from './hiring'
+import { AuthStore } from '../modules/operator-auth/accounts/store.mjs'
+import { hashToken } from '../modules/operator-auth/crypto.mjs'
+import { readInput } from '../modules/operator-auth/input.mjs'
+import { rejectedResponse } from '../base/rejected-response'
 import { route } from './views'
 import { connectionsPage } from './ui/connections'
 import { progressPage } from './ui/progress'
@@ -100,6 +114,8 @@ function failure(error: unknown): { code: string; status: number; detail?: unkno
 export async function willowResponse(request: Request, original: Bindings): Promise<Response | null> {
   const env = runtimeBindings(original)
   const url = new URL(request.url)
+  const career = match(CAREERS_DOORS, url.pathname)
+  if (career) return careersResponse(env, request, career)
   if(url.pathname==='/api/willow/oauth/token')return oauthTokenResponse(env,request)
   const api = url.pathname.startsWith('/api/willow/')
   if (!request.headers.has('authorization')) {
@@ -137,8 +153,49 @@ export async function willowResponse(request: Request, original: Bindings): Prom
       return request.headers.has('authorization')?credentialResponse(request,response):response
     }
     if (url.pathname.startsWith('/app/import')) return importErrorPage(actor,{code,status,detail})
-    if (status === 404) return page('Not found', actor, h`<h1>Not found</h1><p>There is nothing here you can open.</p><p><a href="/app">Back to Willow</a></p>`, { status: 404 })
-    return page('Something went wrong', actor, h`<h1>That did not work</h1><p>${describeError(code)}</p><p><a href="/app">Back to Willow</a></p>`, { status })
+    const leaveDoor = match(PAGE_DOORS, url.pathname)
+    const locale = (leaveDoor?.name === 'leave' || leaveDoor?.name === 'request') ? actor?.locale ?? DEFAULT_LOCALE : DEFAULT_LOCALE
+    const text = (label: string) => displayText(locale, label)
+    const back = h`<p><a href="/app">${text('Back to Willow')}</a></p>`
+    if (status === 404) return page(text('Not found'), actor, h`<h1>${text('Not found')}</h1><p>${text('There is nothing here you can open.')}</p>${back}`, { status, locale })
+    return page(text('Something went wrong'), actor, h`<h1>${text('That did not work')}</h1><p>${describeError(code, null, locale)}</p>${back}`, { status, locale })
+  }
+}
+
+async function careersResponse(env: Bindings, request: Request, door: { name: string; id: string }) {
+  const opening = door.name === 'careersOpening'
+  if (request.method === 'GET' || request.method === 'HEAD') {
+    if (opening) return careersOpeningPage(env, door.id)
+    return door.name === 'careersReceipt' ? careersReceiptPage(env) : careersPage(env)
+  }
+  if (!opening || request.method !== 'POST') {
+    return new Response(null, { status: 405, headers: { allow: opening ? 'GET, HEAD, POST' : 'GET, HEAD' } })
+  }
+  if (new URL(request.url).origin !== env.AUTH_ORIGIN || request.headers.get('origin') !== env.AUTH_ORIGIN) {
+    return rejectedResponse(request, new Response('Forbidden', { status: 403 }))
+  }
+  let fields: Record<string, unknown> | undefined
+  try {
+    if (request.headers.get('content-type')?.split(';')[0] !== 'application/x-www-form-urlencoded') {
+      throw new WillowError('unsupported_content_type', 415)
+    }
+    // Share Base's bounded reader and installation-local, keyed rate counters.
+    const ip = request.headers.get('CF-Connecting-IP') || 'unavailable'
+    const key = await hashToken(env.SESSION_SECRET, 'careers-rate', ip)
+    const at = Date.now(), window = 60_000
+    const [attempts] = await new AuthStore(env.DB).limits([key], at, window)
+    if (attempts > 30) {
+      const retryAfter = String(Math.ceil((window - at % window) / 1000))
+      return rejectedResponse(request, new Response('Too many applications. Please try again in a minute.', {
+        status: 429, headers: { 'retry-after': retryAfter, 'cache-control': 'no-store' },
+      }))
+    }
+    fields = await readInput(request)
+    await applyForOpening(env, door.id, Input.of(fields))
+    return new Response(null, { status: 303, headers: { location: '/careers/application-received', 'cache-control': 'no-store' } })
+  } catch (error) {
+    const { code, status } = failure(error)
+    return rejectedResponse(request, await careersOpeningPage(env, door.id, { code, status, fields }))
   }
 }
 
@@ -148,6 +205,7 @@ async function apiResponse(env: Bindings, actor: Actor, request: Request, url: U
     const action = Object.hasOwn(actions, path) ? actions[path] : undefined
     if (!action) throw new WillowError('not_found', 404)
     const result = await action(env, actor, await Input.from(request), request)
+    if (path === 'policy.preview') return json(result)
     if (path === 'apiKey.issue' || path === 'apiKey.rotate' || path === 'oauth.authorize') return json(result)
     await reconcileRecipients(env,actor.today)
     const notices = await notifyAction(env, path, result)
@@ -176,6 +234,7 @@ async function pageResponse(env: Bindings, actor: Actor, request: Request, url: 
     if (name === 'policy.answer') policyUrl.searchParams.set('person',input.text('person',{optional:true}) || 'me')
     try {
       const result = await action(env, actor, input, request) as { id?: string; notice?: string } | null
+      if (name === 'policy.preview') return redirect(env, returnTo.replace('{id}', encodeURIComponent(result?.id ?? '')), 'notice', 'PTO impact reviewed.')
       if (name === 'signature.prepare') return signatureConsentPage(actor,result,url)
       if (name === 'signature.preview' || name === 'task.signature.preview') return signaturePreviewPage(actor,result,url)
       if (name === 'policy.answer') return policyAssistantPage(env,actor,policyUrl,result as unknown as Awaited<ReturnType<typeof policyAnswer>>)
@@ -188,6 +247,11 @@ async function pageResponse(env: Bindings, actor: Actor, request: Request, url: 
       const { code, status, detail } = failure(error)
       if (name === 'policy.answer' && error instanceof WillowError) return policyAssistantPage(env,actor,policyUrl,{status:'unavailable',claims:[],withheld:[],needsHr:true,escalation:POLICY_ESCALATION_PATH,message:'No supported policy answer is available. HR must resolve the source or provider limitation before you rely on an entitlement or take action.'})
       if (status >= 500) throw error
+      if (name === 'policy.preview') return redirect(env, '/app/settings', 'error', code)
+      if (name === 'leave.request' && returnTo === '/app/leave/{id}') {
+        const response = await leavePage(env, actor, new URL('/app/leave', url), { input, code, status })
+        return refusedForm(response, name, input)
+      }
       if (['joiner.start', 'mover.schedule', 'compensation.pay', 'payroll.layout'].includes(name!)) {
         const person = name === 'joiner.start' || name === 'compensation.pay'
           ? input.text('person', { optional: true })
@@ -219,6 +283,8 @@ type Page = (env: Bindings, actor: Actor, request: Request, url: URL, id: string
 const csv = (body: string, filename: string) => new Response(body, { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${filename}"`, 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' } })
 
 const pages: Record<string, Page> = {
+  time: (env, actor, _request, url) => timePage(env, actor, url),
+  timesheet: (env, actor, _request, url, id) => timesheetPage(env, actor, id, url),
   proposalInstructions: (_env, actor, _request, url) => proposalInstructionsPage(actor, url),
   webhooks:(env,actor,_request,url)=>webhooksPage(env,actor,url),
   apiCredentials:(env,actor,request,url)=>credentialsPage(env,actor,url,request),
@@ -229,6 +295,7 @@ const pages: Record<string, Page> = {
   settingSecurity:(env,actor,_request,url)=>settingAreaPage(env,actor,'sign-in',url),
   settingRetention:(env,actor,_request,url)=>settingAreaPage(env,actor,'retention',url),
   preboarding: (env,actor,_request,url)=>preboardingPage(env,actor,url),
+  preboardingReview: (env, actor, _request, url, id) => preboardingReviewPage(env, actor, url, id),
   eeoPreboarding: async (env,actor,_request,url,id)=>{const data=await packetRecord(env,actor,id);return invitationRecordPage(actor,`Preboarding EEO record: ${data.packet.name}`,data,url)},
   eeoApplicants: (env,actor,_request,url)=>applicantRecordsPage(env,actor,url),
   eeoApplicant: async (env,actor,_request,url,id)=>{const data=await applicantRecord(env,actor,id);return invitationRecordPage(actor,`Applicant EEO record: ${data.application.name}`,data,url)},
@@ -236,6 +303,7 @@ const pages: Record<string, Page> = {
   hiringOpening: (env,actor,request,url,id)=>hiringOpeningPage(env,actor,request,url,id),
   hiringApplication: (env,actor,_request,url,id)=>hiringApplicationPage(env,actor,url,id),
   training: (env,actor,_request,url)=>trainingPage(env,actor,url),
+  benefits: (env,actor,_request,url)=>benefitsPage(env,actor,url),
   performance: (env,actor,_request,url)=>performancePage(env,actor,url),
   performanceCycle: (env,actor,_request,url,id)=>reviewPage(env,actor,id,url),
   performanceFile: (env,actor,_request,_url,id)=>performanceFile(env,actor,id),
@@ -262,8 +330,8 @@ const pages: Record<string, Page> = {
   builtinReportXlsx:(env,actor,_request,url,id)=>builtinReportFile(env,actor,id,'xlsx',url),
   customReports: (env,actor,_request,url) => customReportsPage(env,actor,url),
   customReport: (env,actor,_request,url,id) => customReportPage(env,actor,id,url),
-  customReportCsv: (env,actor,_request,_url,id) => customReportFile(env,actor,id,'csv'),
-  customReportXlsx: (env,actor,_request,_url,id) => customReportFile(env,actor,id,'xlsx'),
+  customReportCsv: (env,actor,_request,url,id) => customReportFile(env,actor,id,'csv',url.searchParams),
+  customReportXlsx: (env,actor,_request,url,id) => customReportFile(env,actor,id,'xlsx',url.searchParams),
   eeoSelf: async (env,actor,_request,url) => {if(url.searchParams.has('person')) throw new WillowError('eeo_filters_not_allowed');return eeoSelfPage(actor,await eeoSelf(env,actor),url)},
   eeoPerson: async (env,actor,_request,url,id) => eeoPersonPage(actor,await eeoPerson(env,actor,id),url),
   eeoPeople: async (env,actor,_request,url) => eeoPeoplePage(actor,await eeoPeople(env,actor),url),
@@ -277,6 +345,7 @@ const pages: Record<string, Page> = {
   erasure: (env,actor,_request,url) => erasurePage(env,actor,url),
   erasureReceipt: async (env,actor,_request,url,id) => receiptPage(actor,await erasureReceipt(env,actor,id),url),
   retained: async (env,actor,_request,url) => retainedPage(actor,await retainedRecords(env,actor),url),
+  retainedW4File: (env, actor, _request, _url, id) => retainedW4File(env, actor, id),
   retentionReview: async (env,actor,_request,url) => retentionReviewPage(actor,await reviewList(env,actor),url),
   selfChanges: (env,actor,_request,url) => selfChangesPage(env,actor,url),
   selfChange: (env,actor,_request,url,id) => selfChangePage(env,actor,id,url),
@@ -299,8 +368,14 @@ const pages: Record<string, Page> = {
   case: (env, actor, _request, url, id) => casePage(env, actor, id, url),
   leave: (env, actor, _request, url) => leavePage(env, actor, url),
   request: (env, actor, _request, url, id) => requestPage(env, actor, id, url),
+  leaveImpact: (env, actor, _request, url, id) => leaveImpactPage(env, actor, url, id),
   settings: (env, actor, _request, url) => settingsPage(env, actor, url),
+  texasNewHires: (env, actor, _request, url) => texasNewHiresPage(env, actor, url),
+  texasNewHire: (env, actor, _request, url, id) => texasNewHirePage(env, actor, id, url),
   access: (env, actor, request, url) => accessPage(env, actor, request, url),
+  w4Forms: (env, actor, _request, url) => w4FormsPage(env, actor, url),
+  w4Detail: (env, actor, _request, url, id) => w4DetailPage(env, actor, id, url),
+  w4File: (env, actor, _request, _url, id) => w4File(env, actor, id),
   payroll: (env, actor, _request, url) => payrollPage(env, actor, url),
   batchFile: (env, actor, _request, _url, id) => batchFile(env, actor, id),
   batch: (env, actor, _request, url, id) => batchPage(env, actor, id, url),

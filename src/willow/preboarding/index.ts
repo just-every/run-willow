@@ -3,3 +3,5 @@ export { packetSelf, writePacketSelf, declinePacketSelf, packetRecord } from './
 export { packetSelf as packetInvitation, writePacketSelf as submitPacket } from './portal'
 export { promotePacketStatements, validatePrepare } from './promote'
 export type { PacketDelivery } from './mail'
+export { CONTACT_FIELDS, packetTypes, savePacketType } from './types'
+export { contactReview, decideContacts, submitContacts } from './contacts'

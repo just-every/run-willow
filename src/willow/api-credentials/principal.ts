@@ -3,6 +3,7 @@ import type { Bindings } from '../../auth.server'
 import { employerZone, type Actor, type Permission } from '../actor'
 import { all, insist } from '../core'
 import { today } from '../dates'
+import { DEFAULT_LOCALE } from '../locales'
 import type { CategoryMode } from '../levels/documents'
 import type { JobField } from '../levels/job'
 import type { LeaveField } from '../levels/leave'
@@ -38,7 +39,7 @@ export async function compileCredentialPrincipal(env:Bindings,row:CredentialRow,
  const writeScopes=JSON.parse(row.write_scopes) as string[]
  const fine=<T extends string>(rules:{field:T;mode:string}[],scope?:string)=>Object.fromEntries(rules.filter(rule=>rule.mode!=='none').map(rule=>[rule.field,scope&&writeScopes.includes(scope)&&['approval','edit'].includes(rule.mode)?'approval':'view'])) as Partial<Record<T,'view'|'approval'>>
  const level=row.level_id,people=scope.kind==='everyone'?null:members
- const actor:Actor={id:`credential:${row.id}`,sessionId:'',email:'',name:row.name,owner:false,personId:null,reports:new Set(),today:date,
+ const actor:Actor={id:`credential:${row.id}`,sessionId:'',locale:DEFAULT_LOCALE,email:'',name:row.name,owner:false,personId:null,reports:new Set(),today:date,
   permissions:scope.kind==='everyone'?rights:new Set(),
   scoped:scope.kind==='everyone'?[]:[{level,scope,permissions:rights,people:members}],
   jobFields:[{level,scope,members,fields:{self:{},others:fine(jobs,'job.approval')}}],

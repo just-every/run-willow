@@ -45,7 +45,7 @@ ${board.rows.map((row, index) => h`<tr${rowClass(index)}>
 </tbody></table></div></section>`
 }
 
-const step = (item: Step) => h`<li class="step step-${item.state}">${item.state === 'none' ? raw('<span class="mark mark-next" aria-hidden="true"></span>') : mark(item.state)}<div><p>${item.title}</p><small>${item.detail}</small>${item.note ? h`<small class="note">${item.note}</small>` : ''}</div></li>`
+const step = (item: Step) => h`<li class="step step-${item.state}">${item.state === 'none' ? raw('<span class="mark mark-next" aria-hidden="true"></span>') : mark(item.state)}<div><p>${item.title}</p><small>${item.detail}</small>${item.signers?.map(signer => h`<small class="note"><a href="${signer.path}">${signer.name}</a> · ${signer.status}</small>`) ?? ''}${item.note ? h`<small class="note">${item.note}</small>` : ''}</div></li>`
 
 function explanation(item: Selected, said: Explanation) {
   const part = (title: string, sentences: string[]) => sentences.length ? h`<h4>${title}</h4>${sentences.map(sentence => h`<p>${sentence}</p>`)}` : ''

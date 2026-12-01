@@ -19,7 +19,7 @@ Under **Leave policies**, write each policy in your own words, with how many wee
 
 ## Make your checklists
 
-Under **Lifecycle templates**, make a template for each kind of change: **Joiner**, **Mover** and **Leaver**. Give it a name and up to five tasks. For each task choose who does it (HR, the manager, IT, payroll or the employee), when it is due in days after the start, end or change date (negative for before), and whether it needs evidence. A task for an external system or device always needs evidence of what was done. Each case keeps the template version it started from.
+Under **Lifecycle templates**, make a template for each kind of change: **Joiner**, **Mover** and **Leaver**. Give it a name and up to five tasks in the settings form. For each task choose who does it (HR, the manager, IT, payroll or the employee), when it is due in calendar days from the start, end or change date (negative for before), and whether it needs evidence. A task for an external system or device always needs evidence of what was done. Save the draft, select **Review publication**, then publish the reviewed template before opening a case. Each case keeps the template version it started from.
 
 ## Invite your team
 

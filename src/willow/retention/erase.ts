@@ -8,11 +8,11 @@ import { confirmPreboarding } from './preboarding'
 import { erasureStatements, invalidateTransfersStatements, redactionStatements } from '@runeditrun/rer/modules/portability/journal'
 import type { Bindings } from '../../auth.server'
 import { requireOwner, type Actor } from '../actor'
-import { addDays } from '../dates'
 import { all, commit as commitBatch, guard, insist, newId, now, one, stmt, WillowError } from '../core'
 import type { Input } from '../input'
 import { confirmApplicant } from './applicant'
 import { redactPayroll } from './payroll'
+import { providerRequestStatements } from './providers'
 import { captureErasureSql, retireImportCustody } from './import-custody'
 import { AUTHORED, AUTHORED_STORES, STORES, type Store } from './inventory'
 import { COMPENSATION_AUTHORSHIP, compensationRedactions } from './compensation'
@@ -91,9 +91,11 @@ export async function moveRows(env: Bindings, rowTargets: RowTarget[], ids: Map<
     const meta = target as RowTarget & { rowid: boolean; pk: string[] }
     const where = meta.rowid ? 'rowid IN (SELECT value FROM json_each(?1))' : `json_array(${meta.pk.join(', ')}) IN (SELECT value FROM json_each(?1))`
     if (target.item.disposition === 'retained' || target.item.disposition === 'held') {
-      const columns = (await all<{ name: string }>(env, `PRAGMA table_info(${target.table})`)).map(row => row.name).filter(name=>name!=='token_hash')
+      const columns = (await all<{ name: string; type: string }>(env, `PRAGMA table_info(${target.table})`)).filter(column => !['token_hash', 'portal_hash'].includes(column.name))
+      // SQLite JSON objects cannot contain BLOBs. Keep their exact bytes as hex in restricted custody.
+      const values = columns.map(({ name, type }) => `'${name}', ${type === 'BLOB' ? `CASE WHEN t.${name} IS NOT NULL THEN hex(t.${name}) END` : `t.${name}`}`)
       statements.push(stmt(env, `INSERT INTO wl_retained_records (erasure_id, store, table_name, class, rule, expiry, hold_id, row_json, created_at)
-        SELECT ?2, ?3, ?4, ?5, ?6, ?7, ?8, json_object(${columns.map(column => `'${column}', t.${column}`).join(', ')}), ?9 FROM ${target.table} t WHERE ${meta.rowid ? 't.rowid' : `json_array(${meta.pk.map(column => `t.${column}`).join(', ')})`} IN (SELECT value FROM json_each(?1))`,
+        SELECT ?2, ?3, ?4, ?5, ?6, ?7, ?8, json_object(${values.join(', ')}), ?9 FROM ${target.table} t WHERE ${meta.rowid ? 't.rowid' : `json_array(${meta.pk.map(column => `t.${column}`).join(', ')})`} IN (SELECT value FROM json_each(?1))`,
         JSON.stringify(list), erasureId, target.id, target.table, target.item.class, target.item.rule, target.item.expiry, target.item.hold, at))
     }
     // Peer awards and shared signing records stay live with anonymized attribution.
@@ -146,6 +148,12 @@ export async function confirmErasure(env: Bindings, actor: Actor, input: Input) 
     stmt(env, "INSERT INTO wl_members (id, email, name, person_id, status, created_at) VALUES (?, ?, ?, ?, 'ended', ?)", stubMember, `erased-${hex(8)}@erased.invalid`, label, stubPerson, at),
   ]
   for (const [store, table] of recipientStores) if (subject.memberId) statements.push(stmt(env, `UPDATE ${table} SET recipients_json = (SELECT COALESCE(json_group_array(value), '[]') FROM json_each(recipients_json) WHERE value NOT IN (?1, 'member:' || ?1, ?2, ?3)) WHERE ?1 <> '' AND instr(recipients_json, ?1) > 0`, subject.memberId, subject.workEmail, subject.memberEmail))
+  // Reminder events use their work source as the audit subject. Replace
+  // references to work about this person before deleting its schedules.
+  const privateWorkSources = rowTargets.filter(target => target.table === 'wl_work_schedule')
+    .map(target => `SELECT t.source FROM ${target.from}`).join(' UNION ALL ')
+  if (privateWorkSources) statements.push(stmt(env,
+    `UPDATE wl_audit SET subject = ?2 WHERE subject IN (${privateWorkSources})`, subject.personId, stubPerson))
   statements.push(...await moveRows(env, rowTargets, ids, erasureId, at), ...redactSigningReviews(env, subject.personId, subject.memberId, stubMember, at), ...await redactPayroll(env, subject, view.items.find(item => item.id === 'payroll_batches'), erasureId, at))
   for (const { tbl, col, parent } of fk) {
     if (tbl === 'wl_members' && col === 'person_id') continue
@@ -163,7 +171,7 @@ export async function confirmErasure(env: Bindings, actor: Actor, input: Input) 
   statements.push(
     stmt(env, 'INSERT INTO wl_erasure_receipts (id, request_id, label, source, received_on, approved_by, approved_at, digest, counts_json, blobs_total, blobs_bytes, scrubbed_json, copies_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       erasureId, request.id, label, request.source, request.received_on, actor.id, at, digest, JSON.stringify(counts), blobList.length, blobList.reduce((sum, [, size]) => sum + size, 0), JSON.stringify(scrubbed), JSON.stringify(view.copies)),
-    ...view.copies.providers.map(provider => stmt(env, 'INSERT INTO wl_provider_requests (id, erasure_id, provider, copies, assignee, due_date, opened_at) VALUES (?, ?, ?, ?, ?, ?, ?)', newId(), erasureId, provider.provider, provider.copies, actor.id, addDays(actor.today, 30), at)),
+    ...providerRequestStatements(env, actor, erasureId, at, view.copies.providers),
     ...blobList.map(([sha, size]) => stmt(env, 'INSERT INTO wl_erasure_blobs (erasure_id, sha256, size) VALUES (?, ?, ?)', erasureId, sha, size)),
     stmt(env, "UPDATE wl_erasure_requests SET status = 'confirmed', confirmed_digest = ?, confirmed_by = ?, confirmed_at = ?, receipt_id = ? WHERE id = ? AND status = 'open'", digest, actor.id, at, erasureId, request.id),
     ...await erasureStatements(env.DB, 'wl_people', { id: subject.personId }), ...await redactionStatements(env.DB), ...await invalidateTransfersStatements(env.DB),

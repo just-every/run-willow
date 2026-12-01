@@ -1,3 +1,4 @@
+import { approvePolicy } from './approve-policy.mjs'
 // FLOW-002: real Worker, storage, scheduler, pages and forms; mail alone is a network-edge fake.
 import assert from 'node:assert/strict'
 import { publishTemplate } from './publish-template.mjs'
@@ -59,9 +60,9 @@ try {
  const api=(path,body,status)=>h.api(path,owner,body,status)
  const list=(cookie=owner)=>h.api('work',cookie)
  const item=async key=>(await list()).items.find(w=>w.source===key)
- const schedule=async(key,extra={})=>{
+ const schedule=async(key,extra={},status)=>{
   const w=await item(key)
-  return api('work.schedule',{source:key,revision:w.revision,owner:s.hr.member,substitute:(await api('me')).id,dueDate:today,nextAction:'Review the checklist and record evidence',...extra})
+  return api('work.schedule',{source:key,revision:w.revision,owner:s.hr.member,substitute:(await api('me')).id,dueDate:today,nextAction:'Review the checklist and record evidence',...extra},status)
  }
  const template=await publishTemplate(h, owner,{kind:'joiner',name:'New hire follow-up',requiredFields:['address'],taskTitle:['Prepare equipment return evidence'],taskAssignee:['hr'],taskDueDays:['0'],taskEvidence:['yes']})
  const person=await f.join('Avery Brooks',{template:template.id,workEmail:'avery@example.com',startDate:today})
@@ -149,7 +150,7 @@ try {
  const policy=await api('policy.write',{name:'Draft review',summary:'Employer-reviewed policy',accrualWeeks:'2',negativeLimitHours:'0'})
  assert.ok((await list()).items.some(w=>w.source===`policy:${policy.id}`))
  // A separately approved policy supplies a real opening-balance review.
- await api('policy.approve',{version:policy.id})
+ await approvePolicy(api, policy.id)
  const balance=await api('account.open',{period:s.managerb.period,policy:policy.policy,cutoverDate:today,openingHours:'0',note:'Cutover'})
  assert.ok((await list()).items.some(w=>w.source===`opening:${balance.id}`))
  const category=await api('category.create',{name:'Policy receipts',subjectReads:true,acknowledgement:true})
@@ -168,6 +169,23 @@ try {
  assert.ok((await list()).items.some(w=>w.source===`payroll-receipt:${clean.id}`))
  await api('payroll.acknowledge',{batch:clean.id,reference:'PROVIDER-RECEIPT-19'})
  assert.ok(!(await list()).items.some(w=>w.source===`payroll-receipt:${clean.id}`))
+ const w4Template=await publishTemplate(h,owner,{kind:'joiner',name:'Federal forms',taskTitle:['Sign federal W-4'],taskAssignee:['employee'],taskAction:['federal_w4']})
+ const w4Hire=await f.join('Cameron',{template:w4Template.id})
+ await api('access.give',{person:w4Hire.person})
+ const w4Employee=await h.signIn('cameron@example.com',{requested:true})
+ const w4=await h.api('w4.sign',w4Employee,{case:w4Hire.case,formYear:'2026',firstName:'Cameron',lastName:'Example',address:'42 Invented Avenue',cityStateZip:'Example City, TX 75000',ssn:'900-12-3456',filingStatus:'single',signature:'Cameron Example',declare:'yes'})
+ const w4Key=`w4-receipt:${w4.id}`
+ assert.ok(!(await list(s.managera.cookie)).items.some(w=>w.source===w4Key))
+ await schedule(w4Key,{owner:s.managera.member,dueDate:today},403)
+ await schedule(w4Key,{owner:s.payroll.member,dueDate:today,nextAction:'Review signed federal withholding certificate'})
+ const beforeW4Reminder=messages.length
+ await tick(today)
+ assert.deepEqual((await item(w4Key)).deliveries.map(d=>[d.recipient,d.status]),[[s.payroll.member,'accepted']])
+ const payrollReminder=messages.slice(beforeW4Reminder).find(m=>m.personalizations.some(p=>p.to.some(recipient=>recipient.email==='payroll@example.com')))
+ assert.ok(payrollReminder)
+ assert.doesNotMatch(JSON.stringify(payrollReminder),/Cameron|900-12-3456|Invented Avenue|withholding certificate/)
+ await h.api('w4.receive',s.payroll.cookie,{version:w4.id,effectiveOn:today})
+ assert.equal(await item(w4Key),undefined)
  // Browser uses the home entry point, policy form and scheduling form at both widths.
  await browserProof(owner,'/app','FLOW-002-home',async(page,width)=>{
   await page.screenshot({path:`${process.env.WILLOW_EVIDENCE_DIR}/FLOW-002-home-entry-${width}.png`,fullPage:true})

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import Ajv from 'ajv/dist/2020.js'
 import { day } from './regression-fixture.mjs'
+import { taskTooltipProof } from './levels-bulk-browser.mjs'
 
 export async function apiRosterProof(h,owner,fx) {
  await nativeRequestUpgradeProof()
@@ -495,14 +496,7 @@ export async function apiBrowserProof(h,owner,hr,pending,changePath,writeLevel,w
     }
     await page.evaluate(()=>document.fonts.ready)
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),state+' fits '+width)
-    const bell=page.locator('.bell'),tip=page.getByRole('tooltip',{name:'Your tasks'})
-    await bell.hover()
-    await page.waitForTimeout(150)
-    assert.equal(await tip.isVisible(),false,'Hover hint waits approximately 300 ms')
-    await tip.waitFor({state:'visible'})
-    await page.mouse.move(0,0)
-    await bell.focus()
-    assert.equal(await tip.isVisible(),true,'Keyboard focus shows the hint immediately')
+    await taskTooltipProof(page)
     await page.screenshot({path:evidenceDirectory+'/API-002-'+state+(writeLevel?'-'+writeScope:'')+'-'+width+'.png',fullPage:true})
    }
    await context.close()

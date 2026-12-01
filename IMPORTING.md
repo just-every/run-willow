@@ -1,4 +1,4 @@
-# Moving in from BambooHR
+# Moving in
 
 Willow's signed-in owner opens **Move in** (`/app/import`). The page, `rer` /
 Business clients share Base's single import door: upload → plan → reviewed
@@ -17,7 +17,8 @@ bundle bytes, a journal and the source row behind every native record.
 The public owner transport is POST `/api/operator/import/{uploads,plan,apply,
 status,reconcile,undo}`, with the ordinary signed-in cookie, exact `Origin`,
 `Content-Type: application/json` and `X-Import-Source: bamboohr`. Upload a JSON
-bundle whose `employees`, optional `balances` and `documents` values contain
+bundle whose `employees`, optional `jobHistory`, `compensationHistory`,
+`balances`, `documents` and `tables` values contain
 `{filename,base64}`; `dateFormat`, `schedule` and `map_<normalized-type>` select
 the same mappings as the form. The string fields `employees_name` plus
 `employees_b64` (and the corresponding optional file pairs) are also accepted
@@ -40,7 +41,16 @@ connections, while keeping custody, approvals and permanent revocations.
 DATA-002 must cover door uploads, snapshots, lineage and grant metadata when
 native retention/erasure is added; this adoption does not claim erasure exists.
 
-## Files
+## Rippling employee report
+
+Follow the [Rippling download and upload steps](docs/move-in.md#rippling) to
+bring across one employment period per worker. For API clients use the same
+upload envelope with just `employees` and any date, schedule or custom field
+options. Send `X-Import-Source: rippling` for each owner request, or request a
+Business grant with namespace `rippling`. Preview, history, repeat import,
+reconciliation and undo use the same door.
+
+## BambooHR files
 
 **Employee report** (required, `.csv` or `.xlsx`, first sheet). Columns are
 matched by BambooHR's documented field names (documentation.bamboohr.com,
@@ -55,8 +65,42 @@ punctuation ignored, so `Employee #` matches `employeeNumber`):
 | `homeEmail`, `mobilePhone`, `address1`, `address2`, `city`, `state`, `zipcode`, `country`, `dateOfBirth` | private details |
 | `hireDate` (required), `terminationDate`, `status` | the employment period; `Inactive` without a termination date is rejected |
 | `employmentStatus` | Full-Time, Part-Time, Casual, Contract/Fixed term; anything else is imported as unknown |
-| `jobTitle` (required), `department`, `location`, `supervisorEId` (or `reportsTo`) | the first terms; missing departments and locations are created |
+| `jobTitle` (required when there is no usable job history), `department`, `location`, `supervisorEId` (or `reportsTo`) | job details for employees without job history; missing departments and locations are created |
 | `payRate`, `payType`, `paidPer` | pay when it is a yearly salary or an hourly rate; otherwise pay is imported as unknown |
+
+**Job history** (optional `.csv`, `jobHistory`): `employeeId` or
+`employeeNumber`, `date` (or `Effective Date`), and `jobTitle`.
+Each row is a job snapshot. Optional `department`, `location` and
+`supervisorEId` or `reportsTo` columns supply the team's details.
+The manager must match an employee in the same report by ID, employee number
+or unique name. Unresolved managers are flagged in the preview.
+When a history file includes both `id` and `employeeId`, `id` is a source
+row ID. Willow keeps it with the original and lists it as unmapped.
+When both employee identifiers are available in both files, they must agree.
+An employee report with just employee numbers can match a history row by
+its unique number even when the history also includes an employee ID.
+
+**Compensation history** (optional `.csv`, `compensationHistory`):
+`employeeId` or `employeeNumber`, `startDate` (or `Effective Date`), `rate`
+(or `Pay Rate`), `type` (or `Pay Type`), optional `paidPer` and `currency`.
+Willow accepts yearly salary and hourly rates in a nonnegative decimal
+amount with up to two decimal places. Supply a three-letter currency in its
+own column or with the rate. Willow recognizes `€` as EUR and `£` as GBP.
+For unlabeled amounts and bare `$` rates, Willow uses the company's currency
+when compatible. Rows with conflicting currency information are rejected.
+
+The owner's preview lists mapped employees, dates, proposed pay rates, unmapped columns and rejected
+rows. History dates must fall within the employment period in the employee
+report. Rows of the same kind with matching mapped values for one person and
+date are collapsed. Rows with conflicting mapped values are rejected. Willow combines job and
+pay changes effective on the same date and carries each forward until its
+next change. If a history CSV has rows for a person, values before the first
+valid date for that kind of history are unknown. For employees with no rows
+of that kind, the employee report supplies the job or pay snapshot. Pay reads follow
+Willow's current compensation permissions, including for past dates.
+An untouched history import can be undone. For a catch-up, include all
+previously imported job and pay dates for each employment you are updating.
+The preview flags employment that a later Willow edit prevents from changing.
 
 **Time-off balances** (optional `.csv`; Willow's shape, since BambooHR has no
 single balance export): `id` (or `employeeNumber`), `timeOffType`, `balance`,
@@ -115,11 +159,10 @@ fields never enter the directory or org chart. Strict undo includes custom
 values: an untouched import can be reversed, while native edits or later work
 depending on those values block destructive undo.
 
-CONNECT-001 and MIGRATE-001/002 require every future provider/source mapping
-to preserve these same definition, validation, permission, dated-history,
-retirement, provenance and guarded-undo guarantees before shipping. This
-first BambooHR report interface does not claim the expanded API adapter or
-any other incumbent kit is implemented.
+CONNECT-001 and MIGRATE-001/002 require provider mappings to preserve these
+same definition, validation, permission, dated-history, retirement, provenance
+and guarded-undo guarantees. Rippling report columns use the same custom field
+mapping.
 
 ## What the preview reports
 
@@ -136,7 +179,7 @@ identifiers, which are not part of these fields, and a missing record-table file
 Missing or unreadable hire dates reject the whole employee row, so they create
 neither a person nor employment. Counts distinguish native entity writes from
 source records processed: person and employment are separate source records,
-as are departments, locations, balances, documents and table rows. A source
+as are departments, locations, history rows, balances, documents and table rows. A source
 record can use an existing department/location without writing it. History
 reports source records processed; six native writes from eight source records
 therefore remains eight source records after completion.
@@ -158,9 +201,17 @@ record; signed-off openings explicitly explain that the permanent ledger
 prevents undo. Existing pre-door imports remain in history with owner undo; no
 separate importer can create or apply them.
 
+## HiBob General report CSV
+
+The [HiBob General report CSV path](docs/move-in.md#move-in-from-hibob) is
+available through the signed-in owner's form and operator API. Use
+`X-Import-Source: hibob` with the employee bundle and custom-field options.
+The plan reports discarded values and unmapped columns. Original report bytes
+remain in private import custody under the same screening and erasure rules.
+
 ## Not yet
 
-Personio (company export ZIPs) and HiBob (People API JSON) kits, and an
-authenticated BambooHR Datasets adapter, are later. The fixtures in
+Personio company export ZIPs, HiBob People API JSON, and an authenticated
+BambooHR Datasets adapter are later. The fixtures in
 `tests/willow/fixtures.mjs` follow the documented field names with invented
 people; a real BambooHR export is the owner trial that confirms them.

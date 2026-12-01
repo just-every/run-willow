@@ -1,4 +1,6 @@
+import { handlesW4, pendingW4Receipts, w4Path } from './tax-forms/store'
 import { trainingWork } from './training'
+import { benefitWork } from './benefits/work'
 import { POLICY_ESCALATION_PATH, reviewsPolicyEscalations } from './ai-policy-escalations'
 import { signatureWork } from './sign/work'
 import { readsSelfChange, reviewsChange, SELF_CHANGE_SELECT } from './self-service/view'
@@ -22,6 +24,7 @@ import { answersTask } from './date-alerts/alerts'
 import { holds } from './retention/holds'
 import { providerRequests } from './retention/providers'
 import { mayDecideLeave } from './leave'
+import { managesTexasNewHires, pendingTexasHires, TEXAS_NEW_HIRES_PATH, TEXAS_NEW_HIRE_WORK_KIND } from './texas-new-hires'
 
 export interface WorkSource {
  key: string; kind: string; title: string; path: string; due: string; preferred?: string | null
@@ -29,7 +32,11 @@ export interface WorkSource {
  visible: (actor: Actor) => boolean
  responsible: (actor: Actor) => boolean
  approval?: boolean
+ fixedSchedule?: boolean
+ recipientPeriod?: string  // Self-service work may start before this employment period begins.
  notificationAllowed?: boolean
+ ready?: boolean
+ workflowTask?: string | null
 }
 
 export async function workMembers(env: Bindings) {
@@ -46,6 +53,11 @@ export async function workSources(env: Bindings, defaultDays: number): Promise<W
  const deadline = (instant: number) => addDays(today(zone, instant), defaultDays)
  const hr = (a: Actor) => can(a,'people.manage'), payroll = (a: Actor) => can(a,'payroll.handoff') && can(a,'pay.read')
  const add = (kind: string, row: Row, title: string, path: string, due: string, visible: WorkSource['visible'], responsible = visible, preferred?: string | null, progress = 'Awaiting action', approval = false) => result.push({ key: `${kind}:${row.id}`, kind, title, path, due, visible, responsible, preferred, progress, approval: approval || kind==='self-change' || kind==='leave', personId: row.person_id??null, next: title })
+ for (const hire of await pendingTexasHires(env)) {
+  add(TEXAS_NEW_HIRE_WORK_KIND, { id: hire.id, person_id: hire.personId }, 'File Texas new-hire report',
+   `${TEXAS_NEW_HIRES_PATH}/${hire.id}`, hire.dueDate, managesTexasNewHires, managesTexasNewHires, null,
+   hire.entityId ? 'Awaiting filing receipt' : 'Awaiting legal entity')
+ }
  for (const r of await all(env,`${SELF_CHANGE_SELECT} WHERE d.change_id IS NULL`)) add('self-change',r,r.kind==='performanceEntry'?'Review authored performance change':r.kind==='training'?'Review training change':r.kind==='goal'?'Review goal change':'Review private profile change',`/app/self-changes/${r.id}`,r.due_date,a=>readsSelfChange(a,r),a=>reviewsChange(a,r)&&a.id!==r.requested_by&&a.personId!==r.person_id)
  for (const r of await all(env,`${SELF_CHANGE_SELECT} WHERE c.kind NOT IN ('goal','training','performanceEntry') AND d.outcome='approved' AND NOT EXISTS(SELECT 1 FROM wl_self_reconciliation reconciled WHERE reconciled.change_id=c.id)`)) add('self-exception',r,'Reconcile approved profile revision','/app/self-changes',r.due_date,a=>r.kind==='document'?readsSelfChange(a,r):a.personId===r.person_id||handlesSelfExceptions(a,r.person_id),a=>r.kind==='document'?reviewsChange(a,r):handlesSelfExceptions(a,r.person_id),null,'Approved revision awaits a recorded downstream handoff; no provider confirmation')
  // SELF-002 read acknowledgments are owned work; completion remains the target member's.
@@ -62,10 +74,22 @@ export async function workSources(env: Bindings, defaultDays: number): Promise<W
  }
 
  for (const r of await all(env,"SELECT o.*,p.person_id FROM wl_leave_overrides o JOIN wl_leave_accounts a ON a.id=o.account_id JOIN wl_periods p ON p.id=a.period_id WHERE NOT EXISTS(SELECT 1 FROM wl_leave_override_decisions d WHERE d.override_id=o.id)")) add('leave-override',r,'Review leave balance override','/app/leave#overrides',deadline(r.requested_at),a=>canAbout(a,'leave.manage',r.person_id),a=>a.owner)
- const tasks = await taskAssignments(env, await all(env, `SELECT t.*,c.person_id,c.kind,c.status AS case_status FROM wl_case_tasks t JOIN wl_cases c ON c.id=t.case_id WHERE t.status='open' AND t.superseded_at IS NULL AND c.status='open'`), today(zone))
+ const signatures = await signatureWork(env,defaultDays)
+ const awaitingSignatures = new Set(signatures.map(source=>source.workflowTask).filter(Boolean))
+ const tasks = await taskAssignments(env, await all(env, `SELECT t.*,c.person_id,c.kind,c.status AS case_status,w.review_id AS signing_review
+  FROM wl_case_tasks t JOIN wl_cases c ON c.id=t.case_id
+  LEFT JOIN wl_workflow_signatures w ON w.task_id=t.id AND w.issued_at IS NOT NULL
+  WHERE t.status='open' AND t.superseded_at IS NULL AND c.status='open'`), today(zone))
  for (const t of tasks) {
- const blocked = await blockedBy(env,t)
- add('task',t,t.title,`/app/cases/${t.case_id}`,t.due_date,a=>sees(a,t.person_id,'lifecycle') || answersFor(a,t,t),a=>answersFor(a,t,t),null,t.failure?'External or assigned work failed; evidence still required':blocked.length?`Blocked by ${blocked.length} prerequisite(s)`:t.system?'External evidence required':'Task open')
+  const blocked = await blockedBy(env,t), signing = awaitingSignatures.has(t.id)
+  const progress = blocked.length ? `Blocked by ${blocked.length} prerequisite(s)`
+   : signing ? 'Waiting for required signatures'
+   : t.failure ? 'External or assigned work failed; evidence still required'
+   : t.signing_review ? 'Review signing results'
+   : t.system ? 'External evidence required' : 'Task open'
+  result.push({key:`task:${t.id}`,kind:'task',title:t.title,path:`/app/cases/${t.case_id}`,due:t.due_date,personId:t.person_id,
+   next:t.signing_review?'Review signing results and verify completed signatures':t.title,progress,ready:!blocked.length&&!signing,
+   visible:a=>sees(a,t.person_id,'lifecycle')||answersFor(a,t,t),responsible:a=>answersFor(a,t,t)})
  }
  const cases = await all(env, `SELECT c.*,t.required_fields FROM wl_cases c JOIN wl_templates t ON t.id=c.template_id WHERE c.status='open'`)
  for (const c of cases) {
@@ -103,6 +127,12 @@ export async function workSources(env: Bindings, defaultDays: number): Promise<W
  for (const r of await all(env,"SELECT id,created_at FROM wl_ai_calls f WHERE status='failed' AND NOT EXISTS(SELECT 1 FROM wl_ai_calls n WHERE n.feature=f.feature AND n.created_at>f.created_at AND n.status='completed')")) add('model-failure',r,'Investigate assistant provider failure','/app/connections',deadline(r.created_at),a=>a.owner,a=>a.owner,null,'Model request failed; no automatic retry')
  const receipts = await all(env, `SELECT v.id,v.uploaded_at,d.person_id,d.category_id,c.subject_reads,c.manager_reads FROM wl_document_versions v JOIN wl_documents d ON d.id=v.document_id JOIN wl_doc_categories c ON c.id=d.category_id WHERE c.acknowledgement=1 AND v.number=(SELECT MAX(v2.number) FROM wl_document_versions v2 WHERE v2.document_id=d.id) AND NOT EXISTS(SELECT 1 FROM wl_acknowledgements a WHERE a.version_id=v.id AND a.person_id=d.person_id)`)
  for (const r of receipts) add('receipt',r,'Acknowledge document receipt',`/app/people/${r.person_id}`,deadline(r.uploaded_at),a=>sees(a,r.person_id,'documents') && readsCategory(a,r.person_id,r),a=>a.personId===r.person_id && !!r.subject_reads,null,'Receipt pending; not a signature')
+ for (const row of await pendingW4Receipts(env)) {
+  const receives = (actor: Actor) => handlesW4(actor) && actor.personId !== row.person_id
+  result.push({ key: `w4-receipt:${row.id}`, kind: 'w4-receipt', title: 'Record federal W-4 receipt',
+   path: w4Path(row.case_id), due: deadline(row.signed_at), next: 'Review the current signed PDF and record the effective date',
+   progress: 'Awaiting payroll receipt', personId: row.person_id, visible: receives, responsible: receives, approval: true })
+ }
  const claims = new Set((await all(env,'SELECT source_kind,source_id FROM wl_payroll_items')).map(r=>`${r.source_kind}:${r.source_id}`))
  for (const r of await all(env,"SELECT id,period_end,status,exceptions FROM wl_payroll_batches WHERE status IN ('draft','exported')")) {
   const open = json<{key:string}[]>(r.exceptions,[]).filter(e=>!claims.has(e.key))
@@ -129,5 +159,5 @@ export async function workSources(env: Bindings, defaultDays: number): Promise<W
   add('provider-deletion',req,`Record ${req.provider} deletion outcome`,'/app/retention',req.dueDate,a=>a.owner||a.id===req.assignee,a=>active?a.id===req.assignee||a.owner:a.owner,active?req.assignee:null,req.status==='failed'?'Deletion failed; the request stays open':'Awaiting the provider\'s answer')
  }
  for (const r of await all(env,"SELECT id,person_id,requested_at FROM wl_erasure_requests WHERE status='open'")) add('erasure-request',r,'Decide erasure request',`/app/retention/erasure?person=${r.person_id}`,deadline(r.requested_at),a=>a.owner)
- return [...result,...await surveyWork(env),...await performanceWork(env),...await trainingWork(env),...await signatureWork(env,defaultDays)]
+ return [...result,...await surveyWork(env),...await performanceWork(env),...await trainingWork(env),...signatures,...await benefitWork(env,today(zone))]
 }

@@ -1,12 +1,13 @@
-// Public invitation authority is scoped to one EEO record, never a Willow session.
+// Public invitation authority is scoped to one invitation, never a Willow session.
 import type { Bindings } from '../auth.server'
 import { AuthError } from '../modules/operator-auth/index.mjs'
 import { WillowError } from './core'
 import { INVITATION_DOORS, match } from './doors'
 import { Input } from './input'
-import { packetInvitation, submitPacket } from './preboarding'
+import { packetInvitation, submitContacts, submitPacket } from './preboarding'
 import { applicantInvitation, submitApplicant } from './eeo-applicants'
 import { invitationPage } from './ui/eeo-invitations'
+import { contactStepSection } from './ui/preboarding'
 import { h, page } from './ui/html'
 
 export async function invitationResponse(env: Bindings,request: Request,url: URL): Promise<Response|null> {
@@ -19,14 +20,18 @@ export async function invitationResponse(env: Bindings,request: Request,url: URL
   if(request.method==='POST') {
    if(request.headers.get('origin')!==env.AUTH_ORIGIN) return json({error:'invalid_origin'},403)
    const input=await Input.from(request)
-   const result=found.name==='preboarding' ? await submitPacket(env,found.id,input) : await submitApplicant(env,found.id,input)
+   const contacts = found.name === 'preboarding' && input.text('step', { optional: true }) === 'contacts'
+   const result = contacts ? await submitContacts(env, found.id, input)
+    : found.name === 'preboarding' ? await submitPacket(env, found.id, input) : await submitApplicant(env, found.id, input)
    if(wantsJson) return json(result)
-   return new Response(null,{status:303,headers:{location:url.pathname+'?notice=Your+answers+were+saved.','cache-control':'no-store','referrer-policy':'strict-origin'}})
+   const notice = contacts ? 'Your+contact+details+were+sent+for+review.' : 'Your+answers+were+saved.'
+   return new Response(null,{status:303,headers:{location:url.pathname+'?notice='+notice,'cache-control':'no-store','referrer-policy':'strict-origin'}})
   }
   if(found.name==='preboarding') {
    const data=await packetInvitation(env,found.id)
    if(wantsJson) return json(data)
-   return invitationPage('preboarding',{...data,expiresAt:data.packet.expiresAt},url.pathname,url)
+   return invitationPage('preboarding',{...data,expiresAt:data.packet.expiresAt},url.pathname,url,
+    data.contacts ? contactStepSection(data.contacts, url.pathname) : undefined)
   }
   const data=await applicantInvitation(env,found.id)
   return wantsJson ? json(data) : invitationPage('applicant',data,url.pathname,url)

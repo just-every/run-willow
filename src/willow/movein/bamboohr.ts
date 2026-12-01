@@ -1,7 +1,7 @@
 import { customImportSource } from '../custom-fields/import'
 import { undoTargetLabel } from './blocker-labels'
 import { doorHistory } from './authority'
-// Move-in kit 1: BambooHR. Reads an employee report (CSV or XLSX) using
+// Employee report move-in, with optional BambooHR companion files. BambooHR uses
 // BambooHR's documented field names (or their report column labels), an
 // optional time-off balance CSV and an optional documents ZIP with a
 // manifest. Through Base's import kit: a dry-run preview that writes nothing,
@@ -21,9 +21,17 @@ import { readCsv, readXlsx, unzip, type Table } from './tables'
 import { sourceIdentity } from '../../modules/import-kit/src/provenance/identity'
 import { KINDS, willowTargets } from './target'
 import { recordTables, validateRowValues, CONTACTS } from '../record-tables/schema'
+import { HISTORY_FILES, HISTORY_REASON, historyEvents, historyFingerprint, historyKinds, historyPay, historyTimeline, readHistory,
+  type HistoryKind, type HistoryRow, type ImportedJob, type ImportedPay } from './history'
 
-const namespace = 'bamboohr', mappingVersion = 'bamboohr-people-1', destination = 'people'
+import { columnKey as normal, IMPORT_SOURCES, importedPersonId, RIPPLING_COLUMNS, type ImportSource } from './sources'
+
+const legacyNamespace = 'bamboohr', legacyVersion = IMPORT_SOURCES.bamboohr.version, destination = 'people'
 const FILE_BYTES = 8_000_000
+const ripplingEmploymentTypes = new Map([
+  ['full time', 'full_time'], ['part time', 'part_time'], ['casual', 'casual'],
+  ['fixed term', 'fixed_term'], ['temporary', 'fixed_term'],
+])
 
 const ALIASES: Record<string, string[]> = {
   id: ['id', 'eeid', 'employeeid'], employeeNumber: ['employeenumber', 'employee', 'employeeno'], firstName: ['firstname'], lastName: ['lastname'], preferredName: ['preferredname'],
@@ -34,12 +42,11 @@ const ALIASES: Record<string, string[]> = {
   timeOffType: ['timeofftype', 'type', 'timeoffcategory'], balance: ['balance', 'available'], units: ['units', 'unit'], asOf: ['asof', 'date', 'balancedate'],
   file: ['file', 'filename'], category: ['category'], title: ['title', 'name', 'documentname'],
 }
-const normal = (header: string) => header.trim().toLowerCase().replace(/[^a-z0-9]/g, '')
 
-function reader(header: string[]) {
+function reader(header: string[], aliases = ALIASES) {
   const columns = header.map(normal)
-  const index = Object.fromEntries(Object.entries(ALIASES).map(([field, names]) => [field, columns.findIndex(column => names.includes(column))]))
-  return { has: (field: string) => index[field] >= 0, get: (cells: string[], field: string) => index[field] >= 0 ? (cells[index[field]] ?? '').trim() : '' }
+  const index = Object.fromEntries(Object.entries(aliases).map(([field, names]) => [field, aliases === ALIASES ? columns.findIndex(column => names.includes(column)) : names.map(name => columns.indexOf(name)).find(index => index >= 0) ?? -1]))
+  return { index, has: (field: string) => (index[field] ?? -1) >= 0, get: (cells: string[], field: string) => (cells[index[field]] ?? '').trim() }
 }
 
 export type DateOrder = 'DMY' | 'MDY' | 'YMD'
@@ -56,7 +63,7 @@ export function parseDate(value: string, order: DateOrder): string | null {
 
 interface KitFile { filename: string; bytes: Uint8Array }
 
-async function kitFile(input: Input, name: string, optional: boolean): Promise<KitFile | null> {
+export async function kitFile(input: Input, name: string, optional: boolean): Promise<KitFile | null> {
   if (input.has(`${name}_b64`)) {
     const base64 = input.text(`${name}_b64`, { max: 12_000_000 })
     insist(/^[A-Za-z0-9+/]*={0,2}$/.test(base64), 'invalid_base64')
@@ -73,14 +80,16 @@ async function table(file: KitFile): Promise<Table> {
 }
 
 const hex = (text: string) => sha256(text)
-export const targetIds = {
-  department: (name: string) => hex(`willow:bamboohr:department:${name.toLowerCase()}`),
-  location: (name: string) => hex(`willow:bamboohr:location:${name.toLowerCase()}`),
-  person: (key: string) => hex(`willow:bamboohr:person:${key}`),
-  period: (key: string, start: string) => hex(`willow:bamboohr:period:${key}:${start}`),
-  account: (key: string, type: string) => hex(`willow:bamboohr:account:${key}:${type.toLowerCase()}`),
-  document: (key: string, file: string) => hex(`willow:bamboohr:document:${key}:${file}`),
-  record: (key: string, table: string, row: string) => hex(`willow:bamboohr:record:${key}:${table}:${row}`),
+function targetIdsFor(source: ImportSource) {
+  return {
+    department: (name: string) => hex(`willow:${source}:department:${name.toLowerCase()}`),
+    location: (name: string) => hex(`willow:${source}:location:${name.toLowerCase()}`),
+    person: (key: string) => importedPersonId(source, key),
+    period: (key: string, start: string) => hex(`willow:${source}:period:${key}:${start}`),
+    account: (key: string, type: string) => hex(`willow:${source}:account:${key}:${type.toLowerCase()}`),
+    document: (key: string, file: string) => hex(`willow:${source}:document:${key}:${file}`),
+    record: (key: string, table: string, row: string) => hex(`willow:${source}:record:${key}:${table}:${row}`),
+  }
 }
 
 export interface Preview {
@@ -94,11 +103,15 @@ export interface Preview {
   balances: { person: string; type: string; hours: string; asOf: string; policy: string }[]
   documents: { person: string; title: string; category: string }[]
   tables: { person: string; table: string; rows: number }[]
+  history: { employeeSourceId?: string; person: string; date: string; kind: string; jobTitle?: string; pay?: ImportedPay }[]
   gaps: string[]
   carry: Record<string, string>
 }
 
-export async function prepareBamboohr(env: Bindings, input: Input) {
+export async function prepareMoveIn(env: Bindings, input: Input, namespace: ImportSource) {
+  const { label: provider, version: mappingVersion } = IMPORT_SOURCES[namespace]
+  const rippling = namespace === 'rippling'
+  const targetIds = targetIdsFor(namespace)
   const employer = await one<{ timezone: string; currency: string }>(env, 'SELECT timezone, currency FROM wl_employer')
   insist(employer, 'employer_not_configured', 409)
   const order = (input.text('dateFormat', { optional: true, max: 3 }) || 'YMD') as DateOrder
@@ -107,9 +120,14 @@ export async function prepareBamboohr(env: Bindings, input: Input) {
   if (scheduleId) insist(await one(env, 'SELECT 1 FROM wl_schedules WHERE id = ?', scheduleId), 'schedule_not_found', 404)
   const employees = (await kitFile(input, 'employees', false))!
   const balances = await kitFile(input, 'balances', true), documents = await kitFile(input, 'documents', true), tableFile = await kitFile(input, 'tables', true)
+  if (rippling) {
+    insist(/\.csv$/i.test(employees.filename), 'rippling_csv_required')
+    insist(!balances && !documents && !tableFile, 'rippling_employee_report_only')
+  }
   const carry: Record<string, string> = { dateFormat: order, ...(scheduleId ? { schedule: scheduleId } : {}) }
   const occurrences=new Map<string,number>()
-  const artifacts: SourceBundle['artifacts'] = [], records: SourceRecord[] = []
+  const artifacts: SourceBundle['artifacts'] = []
+  let records: SourceRecord[] = []
   const addArtifact = async (file: KitFile, key: string) => {
     const base64 = btoa(Array.from(file.bytes, byte => String.fromCharCode(byte)).join(''))
     const hash = await sha256Hex(file.bytes)
@@ -126,18 +144,141 @@ export async function prepareBamboohr(env: Bindings, input: Input) {
 
   // Employees: departments and locations first, then people, then employment (managers exist before references).
   const employeesHash = await addArtifact(employees, 'employees')
-  const sheet = await table(employees)
+  const sheet = rippling ? readCsv(employees.bytes, employees.filename) : await table(employees)
   insist(sheet.rows.length >= 1, 'employees_empty')
-  const read = reader(sheet.rows[0])
-  if ((!read.has('id') && !read.has('employeeNumber')) || !read.has('firstName') || !read.has('lastName') || !read.has('hireDate')) throw new WillowError('employees_headers', 400, { found: sheet.rows[0], needs: ['id or employeeNumber', 'firstName', 'lastName', 'hireDate'] })
-  const rows = sheet.rows.slice(1).map((cells, index) => ({ cells, row: index + 2, field: (name: string) => read.get(cells, name) }))
-  const keyOf = (row: { field: (name: string) => string }) => row.field('id') ? `id:${row.field('id')}` : row.field('employeeNumber') ? `number:${row.field('employeeNumber')}` : ''
-  const departments = new Set<string>(), locations = new Set<string>()
-  for (const row of rows) { if (!parseDate(row.field('hireDate'), order)) continue; if (row.field('department')) departments.add(row.field('department')); if (row.field('location')) locations.add(row.field('location')) }
-  for (const name of departments) record('department', `department:${name.toLowerCase()}`, { name }, employeesHash, employees.filename, 0)
-  for (const name of locations) record('location', `location:${name.toLowerCase()}`, { name }, employeesHash, employees.filename, 0)
-  for (const row of rows) record('person', `person:${keyOf(row) || `row-${row.row}`}`, { row: row.row, cells: Object.fromEntries(sheet.rows[0].map((header, index) => [header || `column ${index + 1}`, row.cells[index] ?? ''])) }, employeesHash, employees.filename, row.row)
-  for (const row of rows) record('employment', `employment:${keyOf(row) || `row-${row.row}`}`, { row: row.row, cells: Object.fromEntries(sheet.rows[0].map((header, index) => [header || `column ${index + 1}`, row.cells[index] ?? ''])) }, employeesHash, employees.filename, row.row)
+  const header = sheet.rows[0]
+  const read = reader(header, rippling ? RIPPLING_COLUMNS : ALIASES)
+  const hasSplitName = read.has('firstName') && read.has('lastName')
+  if (rippling) {
+    const columns = header.map(name => name.trim().toLowerCase())
+    const known = new Set(Object.values(RIPPLING_COLUMNS).flat())
+    const recognized = header.map(normal).filter(name => known.has(name))
+    insist(new Set(columns).size === columns.length && new Set(recognized).size === recognized.length, 'rippling_duplicate_headers')
+    if (!read.has('id') || !(read.has('legalName') || hasSplitName || read.has('displayName')) || !read.has('hireDate') || !read.has('jobTitle')) {
+      throw new WillowError('rippling_headers', 400, { found: header, needs: ['Employee ID', 'Employee or First Name and Last Name', 'Start Date', 'Title'] })
+    }
+  } else if ((!read.has('id') && !read.has('employeeNumber')) || !hasSplitName || !read.has('hireDate')) {
+    throw new WillowError('employees_headers', 400, { found: header, needs: ['id or employeeNumber', 'firstName', 'lastName', 'hireDate'] })
+  }
+  const rows = sheet.rows.slice(1).map((cells, index) => ({
+    cells, row: index + 2, field: (name: string) => read.get(cells, name),
+    payload: Object.fromEntries(header.map((name, column) => [name || `column ${column + 1}`, cells[column] ?? ''])),
+  }))
+  const keyOf = (row: (typeof rows)[number]) => row.field('id') ? `id:${row.field('id')}` : !rippling && row.field('employeeNumber') ? `number:${row.field('employeeNumber')}` : ''
+  const nameFields = ['legalName', 'firstName', 'lastName', 'displayName']
+  const ripplingNameFields = (row: (typeof rows)[number]) => row.field('legalName') ? ['legalName']
+    : row.field('firstName') && row.field('lastName') ? ['firstName', 'lastName'] : ['displayName']
+  const nameOf = (row: (typeof rows)[number]) => {
+    return (rippling ? ripplingNameFields(row) : ['firstName', 'lastName']).map(row.field).filter(Boolean).join(' ')
+  }
+  const ripplingRowError = (row: (typeof rows)[number], start: string) => {
+    const end = row.field('terminationDate')
+    const parsed = parseDate(end, order)
+    if (row.cells.length !== header.length) return 'CSV row has a different number of cells than the header'
+    if (!/^[a-z0-9_.-]{1,200}$/i.test(row.field('id'))) return 'invalid Employee ID'
+    if (!nameOf(row)) return 'missing employee name'
+    if (!row.field('jobTitle')) return 'missing Title'
+    if (end && !parsed) return 'invalid End Date'
+    if (parsed && parsed < start) return 'End Date is before Start Date'
+    if (!end && /^(inactive|terminated|offboarded|former)$/i.test(row.field('status'))) return 'former employee needs an End Date'
+    if (row.field('workEmail') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.field('workEmail'))) return 'invalid Work Email'
+    return null
+  }
+  const recordUnits = (eligible: typeof rows) => {
+    for (const kind of ['department', 'location']) {
+      const units = new Map<string, string>()
+      for (const row of eligible) {
+        const name = row.field(kind)
+        if (!name) continue
+        const key = rippling ? name.toLowerCase() : name
+        if (!units.has(key)) units.set(key, name)
+      }
+      for (const name of units.values()) record(kind, `${kind}:${name.toLowerCase()}`, { name }, employeesHash, employees.filename, 0)
+    }
+  }
+  if (!rippling) recordUnits(rows.filter(row => parseDate(row.field('hireDate'), order)))
+  const recordEmployee = (kind: string, row: (typeof rows)[number], options: Record<string, Json> = {}) => {
+    record(kind, `${kind}:${keyOf(row) || `row-${row.row}`}`, {
+      row: row.row, cells: row.payload, ...(rippling ? { provider: namespace } : {}), ...options,
+    }, employeesHash, employees.filename, row.row)
+  }
+  // Index first occurrences, as the main employee import does for duplicates.
+  const accepted = new Map<string, (typeof rows)[number]>()
+  const sourceNumbers = new Map<string, Set<string>>()
+  for (const row of rows) {
+    const key = keyOf(row), number = row.field('employeeNumber')
+    if (!key || accepted.has(key)) continue
+    accepted.set(key, row)
+    if (!number) continue
+    const keys = sourceNumbers.get(number) ?? new Set<string>()
+    keys.add(key)
+    sourceNumbers.set(number, keys)
+  }
+  const employeeKey = (id?: string, number?: string) => {
+    const keys = number ? sourceNumbers.get(number) : undefined
+    const idKey = `id:${id}`
+    const byId = id ? accepted.get(idKey) : undefined
+    if (byId) {
+      const reportedNumber = byId.field('employeeNumber')
+      return number && (reportedNumber ? number !== reportedNumber : keys?.size) ? null : idKey
+    }
+    const numberKey = keys?.size === 1 ? [...keys][0] : null
+    return id && numberKey && accepted.get(numberKey)!.field('id') ? null : numberKey
+  }
+  const managerNames = new Map<string, Set<string>>()
+  for (const [key, row] of accepted) {
+    const names = [nameOf(row)]
+    if (row.field('preferredName')) names.push(`${row.field('preferredName')} ${row.field('lastName')}`)
+    for (const name of names) {
+      if (!name) continue
+      const folded = name.toLowerCase(), matches = managerNames.get(folded) ?? new Set<string>()
+      matches.add(key)
+      managerNames.set(folded, matches)
+    }
+  }
+  const historyManager = ({ supervisor, reportsTo }: HistoryRow['values']) => {
+    const reference = supervisor || reportsTo
+    if (!reference) return null
+    const wanted = reference.split(',').map(part => part.trim()).reverse().join(' ').toLowerCase()
+    const names = supervisor ? undefined : managerNames.get(wanted)
+    return employeeKey(reference) ?? employeeKey(undefined, reference) ?? (names?.size === 1 ? [...names][0] : null)
+  }
+  const historyByEmployee = new Map<string, HistoryRow[]>()
+  const historyRows = new Map<string, HistoryRow>()
+  const historyAttention: Preview['attention'] = []
+  const historyHashes = new Map<HistoryKind, string>()
+  for (const kind of historyKinds) {
+    const file = await kitFile(input, kind, true)
+    insist(!rippling || !file, 'rippling_employee_report_only')
+    if (!file) continue
+    historyHashes.set(kind, await addArtifact(file, kind))
+    const history = readHistory(file, kind, employeeKey, value => parseDate(value, order))
+    if (history.unmapped.length) historyAttention.push({ location: file.filename, reason: `Unmapped columns: ${history.unmapped.join(', ')}` })
+    for (const row of history.rows) {
+      historyRows.set(`${kind}:${row.location.row}`, row)
+      if (!row.key) continue
+      const group = historyByEmployee.get(row.key) ?? []
+      group.push(row)
+      historyByEmployee.set(row.key, group)
+    }
+  }
+  if (!rippling) {
+    for (const row of rows) recordEmployee('person', row)
+    for (const row of rows) {
+      const history = historyByEmployee.get(keyOf(row))
+      const managers = history?.filter(row => row.kind === 'jobHistory').map(row => historyManager(row.values)).filter((id): id is string => id !== null)
+      recordEmployee('employment', row, {
+        ...(history?.length ? { historyRows: historyFingerprint(history) } : {}),
+        ...(managers?.length ? { historyManagerIds: [...new Set(managers)].sort() } : {}),
+      })
+    }
+  }
+  for (const row of historyRows.values()) {
+    const manager = row.kind === 'jobHistory' ? historyManager(row.values) : null
+    record(row.kind, row.sourceId, { cells: row.cells, ...(row.extraCells.length ? { extraCells: row.extraCells } : {}),
+      ...(row.key ? { employeeSourceId: row.key } : {}),
+      ...(manager ? { historyManagerIds: [manager] } : {}) }, historyHashes.get(row.kind)!, row.location.artifact, row.location.row)
+  }
 
   let balanceRead: ReturnType<typeof reader> | null = null
   if (balances) {
@@ -185,42 +326,76 @@ export async function prepareBamboohr(env: Bindings, input: Input) {
 
   // What already exists in Willow: native people (duplicate conflicts), earlier imports, settings to map onto.
   const existingPeople = await all(env, 'SELECT id, legal_name, work_email, employee_number, origin FROM wl_people')
-  const nativeDepartments = new Map((await all(env, "SELECT id, name FROM wl_departments WHERE origin = 'native'")).map(row => [row.name.toLowerCase(), row.id]))
-  const nativeLocations = new Map((await all(env, "SELECT id, name FROM wl_locations WHERE origin = 'native'")).map(row => [row.name.toLowerCase(), row.id]))
+  type UnitKind = 'department' | 'location'
+  const loadUnits = async (kind: UnitKind) => new Map(
+    (await all<{ id: string; name: string; origin: string }>(env, `SELECT id, name, origin FROM wl_${kind}s ORDER BY origin, id`))
+      .map(row => [row.name.toLowerCase(), row]),
+  )
+  const units = { department: await loadUnits('department'), location: await loadUnits('location') }
+  const unavailableUnit = (kind: UnitKind, name: string) => {
+    const unit = units[kind].get(name.toLowerCase())
+    return unit && unit.id !== targetIds[kind](name) ? unit : null
+  }
   const policies = await all(env, "SELECT p.id, p.name, (SELECT v.id FROM wl_policy_versions v WHERE v.policy_id = p.id AND v.status = 'approved' ORDER BY v.version DESC LIMIT 1) AS version FROM wl_leave_policies p")
   const categories = new Map((await all(env, 'SELECT id, name FROM wl_doc_categories')).map(row => [row.name.toLowerCase(), row.id]))
-  const claimed = new Map((await all(env, "SELECT p.target_kind, p.target_id, p.record_json FROM ik_provenance p JOIN ik_jobs j ON j.id = p.job_id WHERE p.destination = ? AND p.reversed = 0 AND j.namespace = 'bamboohr'", destination)).map(row => [`${row.target_kind}:${row.target_id}`, JSON.parse(row.record_json).sourceIdentity as string]))
+  const claimed = new Map((await all(env, "SELECT p.target_kind, p.target_id, p.record_json FROM ik_provenance p JOIN ik_jobs j ON j.id = p.job_id WHERE p.destination = ? AND p.reversed = 0 AND j.namespace = ?", destination, namespace)).map(row => [`${row.target_kind}:${row.target_id}`, JSON.parse(row.record_json).sourceIdentity as string]))
+  const priorHistory = new Map<string, { effective: string; reason: string }[]>()
+  for (const row of await all<{ period_id: string; effective_from: string; reason: string }>(env,
+    "SELECT period_id, effective_from, reason FROM wl_terms WHERE origin = 'import' AND reason IN (?, ?, ?)", ...Object.values(HISTORY_REASON))) {
+    const dates = priorHistory.get(row.period_id) ?? []
+    dates.push({ effective: row.effective_from, reason: row.reason })
+    priorHistory.set(row.period_id, dates)
+  }
 
-  const seen = new Map<string, number>(), emails = new Map<string, number>(), periodOf = new Map<string, string>(), personOf = new Map<string, string>()
-  const rejected: Preview['rejected'] = [], attention: Preview['attention'] = [], unknowns = new Map<string, Set<string>>()
+  const emails = new Map<string, number>(), numbers = new Map<string, number>(), periodOf = new Map<string, string>(), personOf = new Map<string, string>()
+  const rejected: Preview['rejected'] = [], attention: Preview['attention'] = [...historyAttention], unknowns = new Map<string, Set<string>>()
   const people = { active: 0, former: 0, upcoming: 0 }, balanceList: Preview['balances'] = [], documentList: Preview['documents'] = []
+  const historyList: (Preview['history'][number] & { employeeSourceId: string })[] = []
   const create = { departments: [] as string[], locations: [] as string[] }
-  const at = (source: SourceRecord) => `${source.location.artifact} row ${source.location.row}`
+  const at = ({ location }: Pick<SourceRecord, 'location'>) => `${location.artifact} row ${location.row}`
   const reject = (source: SourceRecord, reason: string) => { rejected.push({ location: at(source), reason }); return { effects: [], rejection: reason } }
   const unknown = (person: string, field: string) => { if (!unknowns.has(person)) unknowns.set(person, new Set()); unknowns.get(person)!.add(field) }
   /** An earlier import's target from a different source row is never overwritten. */
   const conflict = (kind: string, id: string, source: SourceRecord) => { const owner = claimed.get(`${kind}:${id}`); return owner !== undefined && owner !== sourceIdentity(destination, namespace, source.kind, source.sourceId) }
   const effect = (targetKind: string, targetId: string, value: Record<string, Json>): TargetEffect => ({ targetKind, targetId, value })
-  const nameOf = (row: { field: (name: string) => string }) => [row.field('firstName'), row.field('lastName')].filter(Boolean).join(' ')
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: employer.timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(Date.now())
 
   const custom=await customImportSource(env,input,today)
+  const headerKeys = header.map(name => name.toLowerCase())
+  const mappedCustom = [...custom.columns].filter(([, name]) => headerKeys.includes(name.toLowerCase()))
+  const nameColumns = new Set<number>()
 
-  // Pre-pass: which rows will produce a person, so managers and balances can refer to them.
-  const accepted = new Map<string, (typeof rows)[number]>()
-  for (const row of rows) {
-    const key = keyOf(row)
-    if (!key || seen.has(key)) continue
-    seen.set(key, row.row)
-    accepted.set(key, row)
-  }
-  seen.clear()
   const managerKey = (row: (typeof rows)[number]) => {
+    if (rippling) {
+      const managerRow = rows[(emails.get(row.field('managerEmail').toLowerCase()) ?? 0) - 2]
+      return managerRow ? keyOf(managerRow) : null
+    }
     if (row.field('supervisorEId')) return personOf.has(`id:${row.field('supervisorEId')}`) ? `id:${row.field('supervisorEId')}` : null
     const name = row.field('reportsTo')
     if (!name) return null
     const wanted = name.includes(',') ? name.split(',').map(part => part.trim()).reverse().join(' ').toLowerCase() : name.toLowerCase()
     return [...accepted].find(([key, candidate]) => personOf.has(key) && (nameOf(candidate).toLowerCase() === wanted || (candidate.field('preferredName') + ' ' + candidate.field('lastName')).toLowerCase() === wanted))?.[0] ?? null
+  }
+  const historyJob = (row: HistoryRow): ImportedJob | null => {
+    const { jobTitle, department, location, supervisor, reportsTo } = row.values
+    if (!jobTitle) return null
+    const manager = historyManager(row.values)
+    const managerPersonId = manager ? personOf.get(manager) ?? null : null
+    if ((supervisor || reportsTo) && !managerPersonId) attention.push({ location: at(row), reason: 'manager does not match an unambiguous employee in this export; set it in Willow' })
+    const historyUnit = (kind: UnitKind, name: string) => {
+      if (!name) return null
+      const existing = unavailableUnit(kind, name)
+      if (!existing) return targetIds[kind](name)
+      if (existing.origin === 'native') return existing.id
+      attention.push({ location: at(row), reason: `${kind} "${name}" belongs to another import source; set it in Willow` })
+      return null
+    }
+    return {
+      jobTitle,
+      departmentId: historyUnit('department', department),
+      locationId: historyUnit('location', location),
+      managerPersonId,
+    }
   }
 
   const mapping: ImportMapping = {
@@ -229,34 +404,50 @@ export async function prepareBamboohr(env: Bindings, input: Input) {
       const payload = source.payload as any
       if (source.kind === 'department' || source.kind === 'location') {
         const name = payload.name as string
-        if ((source.kind === 'department' ? nativeDepartments : nativeLocations).has(name.toLowerCase())) return { effects: [], unmapped: [{ reason: `uses the existing Willow ${source.kind} ${name}` }] }
-        const id = targetIds[source.kind](name)
-        if (conflict(source.kind, id, source)) return { effects: [], unmapped: [{ reason: 'already imported earlier' }] }
-        create[source.kind === 'department' ? 'departments' : 'locations'].push(name)
-        return { effects: [effect(source.kind, id, source.kind === 'department' ? { name } : { name, timezone: employer.timezone })] }
+        const kind = source.kind
+        const existing = unavailableUnit(kind, name)
+        if (existing) return { effects: [], unmapped: [{ reason: existing.origin === 'native'
+          ? `uses the existing Willow ${kind} ${name}` : `${kind} "${name}" belongs to another import source` }] }
+        const id = targetIds[kind](name)
+        if (conflict(kind, id, source)) return { effects: [], unmapped: [{ reason: 'already imported earlier' }] }
+        create[kind === 'department' ? 'departments' : 'locations'].push(name)
+        return { effects: [effect(kind, id, kind === 'department' ? { name } : { name, timezone: employer.timezone })] }
       }
       if (source.kind === 'person' || source.kind === 'employment') {
-        const row = rows.find(candidate => candidate.row === payload.row)!
+        const row = rows[payload.row - 2]!
         const key = keyOf(row), label = nameOf(row) || `row ${row.row}`
-        if (!key) return reject(source, 'no stable identifier (id or employeeNumber)')
+        if (!key) return reject(source, rippling ? 'missing Employee ID' : 'no stable identifier (id or employeeNumber)')
         if (accepted.get(key) !== row) return reject(source, `duplicate of row ${accepted.get(key)!.row} (same ${key.startsWith('id:') ? 'id' : 'employee number'})`)
         const start = parseDate(row.field('hireDate'), order)
-        if (!start) return reject(source, `missing or unreadable hireDate "${row.field('hireDate')}"; the whole employee row is rejected`)
+        if (!start) return reject(source, `missing or unreadable ${rippling ? 'Start Date' : 'hireDate'} "${row.field('hireDate')}"; the whole employee row is rejected`)
         const personId = targetIds.person(key)
         const workEmail = row.field('workEmail').toLowerCase() || null
         if (source.kind === 'person') {
-          if (!row.field('firstName') || !row.field('lastName')) return reject(source, 'missing firstName or lastName')
+          if (rippling) {
+            const error = ripplingRowError(row, start)
+            if (error) return reject(source, error)
+          } else if (!row.field('firstName') || !row.field('lastName')) return reject(source, 'missing firstName or lastName')
+          const number = row.field('employeeNumber')
+          if (rippling && number && numbers.has(number)) return reject(source, `employee number also used by row ${numbers.get(number)}`)
           if (workEmail && emails.has(workEmail)) return reject(source, `work email also used by row ${emails.get(workEmail)}`)
           const existing = existingPeople.find(person => person.id !== personId && ((workEmail && person.work_email === workEmail) || (row.field('employeeNumber') && person.employee_number === row.field('employeeNumber'))))
           if (existing) return reject(source, `already in Willow as ${existing.legal_name} (same ${existing.work_email === workEmail ? 'work email' : 'employee number'}): resolve before importing this row`)
           if (conflict('person', personId, source)) return reject(source, 'already imported earlier with different values; edit the person in Willow instead')
           let customValue:Record<string,string>
           try { customValue=custom.forPerson(personId,payload.cells,source.payloadHash) } catch(error) { if(error instanceof WillowError) return reject(source,`custom field: ${error.code}`); throw error }
+          if (rippling) {
+            const fields = ripplingNameFields(row)
+            for (const field of fields) nameColumns.add(read.index[field])
+            const alternate = nameFields.filter(field => !fields.includes(field) && row.field(field)
+              && !mappedCustom.some(([, name]) => name.toLowerCase() === headerKeys[read.index[field]]))
+            if (alternate.length) attention.push({ location: at(source), reason: `Alternate name columns kept in the original only: ${alternate.map(field => header[read.index[field]]).join(', ')}` })
+          }
           if (workEmail) emails.set(workEmail, row.row)
+          if (number) numbers.set(number, row.row)
           personOf.set(key, personId)
           const dob = row.field('dateOfBirth') ? parseDate(row.field('dateOfBirth'), order) : null
           if (row.field('dateOfBirth') && !dob) attention.push({ location: at(source), reason: `unreadable date of birth "${row.field('dateOfBirth')}"; left empty` })
-          const address = [row.field('address1'), row.field('address2'), row.field('city'), row.field('state'), row.field('zipcode'), row.field('country')].filter(Boolean).join(', ') || null
+          const address = row.field('homeAddress') || [row.field('address1'), row.field('address2'), row.field('city'), row.field('state'), row.field('zipcode'), row.field('country')].filter(Boolean).join(', ') || null
           for (const [field, value] of [['work email', workEmail], ['personal email', row.field('homeEmail')], ['phone', row.field('mobilePhone')], ['address', address], ['date of birth', dob]] as const) if (!value) unknown(label, field)
           return { effects: [effect('person', personId, { ...customValue, legalName: nameOf(row), preferredName: row.field('preferredName') || null, workEmail, employeeNumber: row.field('employeeNumber') || null, private: { personal_email: row.field('homeEmail').toLowerCase() || null, phone: row.field('mobilePhone') || null, address, date_of_birth: dob, emergency_contact: null } })] }
         }
@@ -266,35 +457,78 @@ export async function prepareBamboohr(env: Bindings, input: Input) {
         if (row.field('terminationDate') && !end) return reject(source, `unreadable terminationDate "${row.field('terminationDate')}"`)
         if (end && end < start) return reject(source, 'terminationDate is before hireDate')
         if (!end && /^inactive$/i.test(row.field('status'))) return reject(source, 'inactive in BambooHR without a terminationDate: add the date there or record the leaver in Willow')
-        if (!row.field('jobTitle')) return reject(source, 'missing jobTitle')
+        const sources = historyByEmployee.get(key) ?? []
+        const hasJobHistory = sources.some(row => row.kind === 'jobHistory')
+        const hasPayHistory = sources.some(row => row.kind === 'compensationHistory')
+        const jobs = historyEvents(sources, 'jobHistory', start, end, historyJob, 'missing jobTitle')
+        const payChanges = historyEvents(sources, 'compensationHistory', start, end,
+          row => historyPay(row.values, employer.currency), 'pay must have a valid currency and a nonnegative yearly salary or hourly rate')
+        if (!row.field('jobTitle') && !jobs.size) return reject(source, rippling ? 'missing Title' : 'missing jobTitle and no usable job history')
         const periodId = targetIds.period(key, start)
         if (conflict('period', periodId, source)) return reject(source, 'already imported earlier with different values; record changes in Willow instead')
+        if (priorHistory.get(periodId)?.some(({ effective, reason }) =>
+          (reason !== HISTORY_REASON.compensationHistory && !jobs.has(effective)) ||
+          (reason !== HISTORY_REASON.jobHistory && !payChanges.has(effective)))) {
+          return reject(source, 'this replacement omits previously imported job or compensation dates; include the full history for this person')
+        }
         periodOf.set(key, periodId)
         const status = end && end < today ? 'former' : start > today ? 'upcoming' : 'active'
         people[status]++
         const typeText = row.field('employmentStatus').toLowerCase()
-        const type = /full/.test(typeText) ? 'full_time' : /part/.test(typeText) ? 'part_time' : /casual/.test(typeText) ? 'casual' : /contract|fixed|temp/.test(typeText) ? 'fixed_term' : 'unknown'
+        const type = rippling
+          ? ripplingEmploymentTypes.get(typeText.replace(/[-_]+/g, ' ').replace(/ employee$/, '').trim()) ?? 'unknown'
+          : /full/.test(typeText) ? 'full_time' : /part/.test(typeText) ? 'part_time' : /casual/.test(typeText) ? 'casual' : /contract|fixed|temp/.test(typeText) ? 'fixed_term' : 'unknown'
         if (type === 'unknown') unknown(label, `employment type ("${row.field('employmentStatus') || 'blank'}")`)
-        const departmentName = row.field('department'), locationName = row.field('location')
-        const departmentId = departmentName ? nativeDepartments.get(departmentName.toLowerCase()) ?? targetIds.department(departmentName) : null
-        const locationId = locationName ? nativeLocations.get(locationName.toLowerCase()) ?? targetIds.location(locationName) : null
-        if (!departmentId) unknown(label, 'department')
-        if (!locationId) unknown(label, 'location')
+        const resolveUnit = (kind: UnitKind) => {
+          const name = row.field(kind)
+          if (name) {
+            const existing = unavailableUnit(kind, name)
+            if (!existing) return targetIds[kind](name)
+            if (existing.origin === 'native') return existing.id
+            attention.push({ location: at(source), reason: `${kind} "${name}" belongs to another import source; set it in Willow` })
+          }
+          if (!hasJobHistory) unknown(label, kind)
+          return null
+        }
+        const departmentId = resolveUnit('department'), locationId = resolveUnit('location')
         const manager = managerKey(row)
-        if ((row.field('supervisorEId') || row.field('reportsTo')) && !manager) attention.push({ location: at(source), reason: `manager "${row.field('supervisorEId') || row.field('reportsTo')}" is not in this export; set it in Willow` })
-        if (!manager) unknown(label, 'manager')
+        const managerReference = row.field('managerEmail') || row.field('supervisorEId') || row.field('reportsTo')
+        if (!hasJobHistory && managerReference && !manager) attention.push({ location: at(source), reason: `manager "${managerReference}" has no accepted row in this export; set it in Willow` })
+        if (!hasJobHistory && !manager) unknown(label, 'manager')
         if (!scheduleId) unknown(label, 'working schedule')
         const rate = row.field('payRate'), currency = rate.match(/\b([A-Z]{3})\b/)?.[1] ?? employer.currency, amount = rate.replace(/[^0-9.]/g, '')
         const payType = row.field('payType').toLowerCase(), per = row.field('paidPer').toLowerCase()
-        let pay: { basis: string; amountCents: number | null; currency: string } = { basis: 'unknown', amountCents: null, currency }
-        if (amount && /^\d+(\.\d+)?$/.test(amount) && payType === 'salary' && (!per || per === 'year')) pay = { basis: 'salary', amountCents: Math.round(Number(amount) * 100), currency }
-        else if (amount && /^\d+(\.\d+)?$/.test(amount) && payType === 'hourly' && (!per || per === 'hour')) pay = { basis: 'hourly', amountCents: Math.round(Number(amount) * 100), currency }
-        else unknown(label, rate || payType ? `pay ("${[rate, payType, per].filter(Boolean).join(' ')}" is not a yearly salary or hourly rate)` : 'pay')
+        let pay: ImportedPay = { basis: 'unknown', amountCents: null, currency: hasPayHistory ? employer.currency : currency }
+        if (!hasPayHistory) {
+          if (amount && /^\d+(\.\d+)?$/.test(amount) && payType === 'salary' && (!per || per === 'year')) pay = { basis: 'salary', amountCents: Math.round(Number(amount) * 100), currency }
+          else if (amount && /^\d+(\.\d+)?$/.test(amount) && payType === 'hourly' && (!per || per === 'hour')) pay = { basis: 'hourly', amountCents: Math.round(Number(amount) * 100), currency }
+          else unknown(label, rate || payType ? `pay ("${[rate, payType, per].filter(Boolean).join(' ')}" is not a yearly salary or hourly rate)` : 'pay')
+        }
+        if (hasJobHistory && !jobs.has(start)) unknown(label, jobs.size ? 'job details before the first job history date' : 'job details (no valid history rows)')
+        if (hasPayHistory && !payChanges.has(start)) unknown(label, payChanges.size ? 'pay before the first compensation history date' : 'pay (no valid history rows)')
+        const reportJob = { jobTitle: row.field('jobTitle'), departmentId, locationId, managerPersonId: manager ? targetIds.person(manager) : null }
+        // Leave the initial snapshot unknown where this person has a history
+        // file. The employee report cannot date those fields before the file.
+        const job = hasJobHistory ? { jobTitle: 'Unknown', departmentId: null, locationId: null, managerPersonId: null } : reportJob
+        const [initial, ...history] = historyTimeline(periodId, start, scheduleId, job, pay, jobs, payChanges)
+        const { effectiveFrom: _effective, basis, amountCents, currency: initialCurrency, ...terms } = initial
         return { effects: [effect('period', periodId, {
-          person: personOf.get(key)!, startDate: start, endDate: end, endReason: end ? 'Ended before the move to Willow (from BambooHR)' : null, employmentType: type, payrollId: null,
-          terms: { id: hex(`${periodId}:terms`), jobTitle: row.field('jobTitle'), departmentId, locationId, managerPersonId: manager ? targetIds.person(manager) : null, scheduleId, reason: 'Imported from BambooHR', status: 'active' },
-          pay,
+          person: personOf.get(key)!, startDate: start, endDate: end, endReason: end ? (rippling ? 'End date imported from Rippling' : 'Ended before the move to Willow (from BambooHR)') : null, employmentType: type, payrollId: null,
+          terms: rippling ? { ...terms, reason: `Imported from ${provider}` } : terms, pay: { basis, amountCents, currency: initialCurrency }, ...(history.length ? { history } : {}),
         })] }
+      }
+      if (source.kind === 'jobHistory' || source.kind === 'compensationHistory') {
+        const row = historyRows.get(`${source.kind}:${source.location.row}`)!
+        if (row.error) return reject(source, row.error)
+        if (!row.key) return reject(source, 'employee ID or number does not match an unambiguous employee report row')
+        if (!periodOf.has(row.key)) return reject(source, 'no imported employment for this row')
+        if (row.duplicate) {
+          attention.push({ location: at(source), reason: 'repeated history row; one version will be imported' })
+          return { effects: [], unmapped: [{ reason: 'Repeated history row' }] }
+        }
+        historyList.push({ person: nameOf(accepted.get(row.key)!), date: row.date!, kind: HISTORY_FILES[row.kind], employeeSourceId: row.key,
+          ...(row.kind === 'jobHistory' ? { jobTitle: row.values.jobTitle } : { pay: historyPay(row.values, employer.currency)! }) })
+        return { effects: [], unmapped: [{ reason: 'Included in the dated employment versions for this person.' }] }
       }
       const cells = payload.cells as Record<string, string>
       const header = Object.keys(cells), values = Object.values(cells), get = (field: string) => reader(header).get(values, field)
@@ -354,13 +588,55 @@ export async function prepareBamboohr(env: Bindings, input: Input) {
     },
   }
   const mapped = new Map<string, MappingResult>()
-  for (const source of records) mapped.set(canonicalJson([source.kind, source.sourceId, source.payloadHash]), mapping.map(source))
+  const mappingKey = (source: SourceRecord) => canonicalJson([source.kind, source.sourceId, source.payloadHash])
+  if (rippling) {
+    // Draft people first so rejected rows contribute no department or location.
+    // The persisted order still creates organization units before employment.
+    const customOptions: Record<string, Json> = mappedCustom.length ? { customMapping: mappedCustom, customEffectiveFrom: custom.carry.customEffectiveFrom } : {}
+    for (const row of rows) recordEmployee('person', row, customOptions)
+    const employees = records
+    for (const source of employees) mapped.set(mappingKey(source), mapping.map(source))
+    records = []
+    recordUnits(rows.filter(row => accepted.get(keyOf(row)) === row && personOf.has(keyOf(row))))
+    records = records.concat(employees)
+    // The reviewed employment can change when another row supplies its manager,
+    // even if this employee's own CSV cells have not changed.
+    for (const row of rows) recordEmployee('employment', row, {
+      ...(row.field('managerEmail') ? { manager: managerKey(row) } : {}),
+      ...(scheduleId ? { scheduleId } : {}),
+    })
+  }
+  for (const source of records) if (!mapped.has(mappingKey(source))) mapped.set(mappingKey(source), mapping.map(source))
+  // Create lookups only for accepted job rows. Apply their effects before
+  // periods so every dated version can reference the new department/location.
+  const lookupStart = records.length
+  const knownNames = { department: new Set(records.filter(row => row.kind === 'department').map(row => row.sourceId.slice('department:'.length))), location: new Set(records.filter(row => row.kind === 'location').map(row => row.sourceId.slice('location:'.length))) }
+  for (const row of historyRows.values()) {
+    if (row.kind !== 'jobHistory' || !row.key || !periodOf.has(row.key) || row.error || row.duplicate) continue
+    for (const kind of ['department', 'location'] as const) {
+      const name = row.values[kind], key = name?.toLowerCase()
+      if (!key || knownNames[kind].has(key)) continue
+      knownNames[kind].add(key)
+      record(kind, `${kind}:${key}`, { name }, historyHashes.get(row.kind)!, row.location.artifact, row.location.row)
+    }
+  }
+  const historyLookups = records.splice(lookupStart)
+  for (const source of historyLookups) mapped.set(mappingKey(source), mapping.map(source))
   const entries = [...mapped.values()]
   await validateImportedOrganization(env, entries)
-  const preview: Preview = {
+  const preview = {
     fingerprint: '', counts: {}, people, create, rejected, attention, balances: balanceList, documents: documentList, tables: [...tableList.values()],
+    history: historyList.sort((a, b) => a.person.localeCompare(b.person) || a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind)),
     unknowns: [...unknowns].map(([person, missing]) => ({ person, missing: [...missing] })),
-    gaps: [
+    gaps: rippling ? [
+      'This employee report contains one snapshot per worker. Review Start Date and End Date before using it as employment history.',
+      'Pay, payroll identifiers, leave balances, documents, job history and lifecycle work need a separate move-in.',
+      ...(read.has('status') ? [`${header[read.index.status]} is retained in the original. Willow derives employment status from the dates.`] : []),
+      ...header.flatMap((name, index) => nameColumns.has(index)
+        || Object.entries(read.index).some(([field, column]) => !nameFields.includes(field) && column === index)
+        || mappedCustom.some(([, column]) => column.toLowerCase() === headerKeys[index])
+        ? [] : [`Unmapped column: ${name || `(unnamed column ${index + 1})`}`]),
+    ] : [
       'BambooHR reports leave out fields the exporting user cannot see; check that every column you need is present.',
       ...(people.former === 0 ? ['No former employees are in this export. BambooHR reports default to active employees: include inactive employees to keep their history.'] : []),
       ...(balances ? [] : ['No time-off balance file: open leave accounts and enter signed-off opening balances in Willow.']),
@@ -370,14 +646,14 @@ export async function prepareBamboohr(env: Bindings, input: Input) {
       'Keep BambooHR read-only until Willow has produced one reconciled payroll handoff.',
     ],
     carry:{...carry,...custom.carry},
-  }
+  } satisfies Preview
   // Only mapped native documents need loose FILES bytes. Unmapped ZIP entries
   // remain in the opaque retained original, which Base withdraws on erasure.
   const documentHashes = new Set(entries.flatMap(entry => entry.effects ?? []).filter(effect => effect.targetKind === 'document').map(effect => (effect.value as { version: { sha256: string } }).version.sha256))
   const mappedFiles = new Map([...files].filter(([name]) => documentHashes.has(hashes.get(name)!)))
-  return { records, preview, files: mappedFiles, hashes, mapping: { version: mappingVersion, map(source: SourceRecord): MappingResult {
+  return { records: [...historyLookups, ...records], preview, files: mappedFiles, hashes, mapping: { version: mappingVersion, map(source: SourceRecord): MappingResult {
     // Base may remove credentials while reading; never recover their original values from this parser cache.
-    return mapped.get(canonicalJson([source.kind, source.sourceId, source.payloadHash])) ?? { effects: [], rejection: 'Source changed during credential screening; review a clean export.' }
+    return mapped.get(mappingKey(source)) ?? { effects: [], rejection: 'Source changed during credential screening; review a clean export.' }
   } } }
 
 }
@@ -386,7 +662,7 @@ export async function prepareBamboohr(env: Bindings, input: Input) {
 function importContext(env: Bindings, actor: Actor): D1ImportContext {
   const predicate = () => ({ sql: `EXISTS(SELECT 1 FROM oa_sessions s JOIN oa_operators o ON o.id = s.operator_id WHERE s.id = ? AND s.revoked_at IS NULL AND s.expires_at > CAST(strftime('%s','now') AS INTEGER) * 1000 AND o.version = s.operator_version AND o.status = 'active'
     AND (o.role = 'owner' OR EXISTS(SELECT 1 FROM wl_members m JOIN wl_effective_permissions p ON p.member_id = m.id WHERE m.email = lower(o.email) AND m.status = 'active' AND p.permission = 'people.manage')))`, params: [actor.sessionId] })
-  return { destination, namespace, mappingVersion, storage: { database: env.DB as never, targets: willowTargets }, authorization: { principalId: actor.id, predicate }, batchSize: 25 }
+  return { destination, namespace: legacyNamespace, mappingVersion: legacyVersion, storage: { database: env.DB as never, targets: willowTargets }, authorization: { principalId: actor.id, predicate }, batchSize: 25 }
 }
 
 /** Every imported entity that has since been edited or built on: undo is refused until each is reversed in Willow. */
@@ -426,10 +702,10 @@ export async function importJobs(env: Bindings, actor: Actor) {
   const jobs = await all<{ id: string; at: number; detail: string; state: string; total: number }>(env,
     `SELECT j.id, a.at, a.detail, j.state, j.total FROM wl_audit a JOIN ik_jobs j ON j.id = a.subject
      WHERE a.action = 'import.apply' AND j.destination = ? AND j.namespace = ? AND j.mapping_version = ?
-     ORDER BY a.at DESC`, destination, namespace, mappingVersion)
-  const result: {id:string;planId?:string;fingerprint?:string;caption?:string;appliedAt:number;state:string;counts:any;effects:number;blockers:Awaited<ReturnType<typeof undoBlockers>>}[] = []
+     ORDER BY a.at DESC`, destination, legacyNamespace, legacyVersion)
+  const result: {id:string;source:string;planId?:string;fingerprint?:string;caption?:string;appliedAt:number;state:string;counts:any;effects:number;blockers:Awaited<ReturnType<typeof undoBlockers>>}[] = []
   for (const job of jobs) {
-    result.push({ id: job.id, appliedAt: job.at, state: job.state, counts: JSON.parse(job.detail).counts, effects: job.total, blockers: job.state === 'completed' ? await undoBlockers(env, job.id, actor) : [] })
+    result.push({ id: job.id, source: legacyNamespace, appliedAt: job.at, state: job.state, counts: JSON.parse(job.detail).counts, effects: job.total, blockers: job.state === 'completed' ? await undoBlockers(env, job.id, actor) : [] })
   }
   const totals=new Map((await all<{id:string;total:number}>(env,'SELECT id,total FROM ik_jobs')).map(row=>[row.id,row.total]))
   if (actor.owner) for (const item of await doorHistory(env, actor)) {
@@ -437,7 +713,7 @@ export async function importJobs(env: Bindings, actor: Actor) {
     const fence = await one<{ receipt_id: string }>(env, 'SELECT receipt_id FROM wl_import_erasure_fences WHERE job_id=?', item.jobId)
     if (fence) blockers.push({ kind: 'erasure', target: fence.receipt_id, reason: `Import custody was withdrawn by erasure receipt ${fence.receipt_id}` })
     result.push({
-      id:item.jobId, planId:item.planId, fingerprint:item.fingerprint, caption:item.caption,
+      id:item.jobId, source:item.namespace, planId:item.planId, fingerprint:item.fingerprint, caption:item.caption,
       appliedAt:Date.parse(item.approvedAt), state:item.state, effects:totals.get(item.jobId)??0, counts:{}, blockers,
     })
   }

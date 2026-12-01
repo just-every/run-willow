@@ -1,3 +1,4 @@
+import { approvePolicy } from './approve-policy.mjs'
 import { publishTemplate } from './publish-template.mjs'
 
 // Invented people created only through Willow's public doors.
@@ -26,7 +27,7 @@ export async function fixture(h, owner, { names = {} } = {}) {
     staff[key].cookie = await h.signIn(`${key}@example.com`)
   }
   const policy = await api('policy.write', { name: 'Annual', summary: 'Hours from schedule', accrualWeeks: '4', negativeLimitHours: '0' })
-  await api('policy.approve', { version: policy.id })
+  await approvePolicy(api, policy.id)
   const account = async period => {
     const opened = await api('account.open', { period, policy: policy.policy, cutoverDate: day(-90), openingHours: '200', note: 'Opening balance' })
     await api('account.approve', { account: opened.id })

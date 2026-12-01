@@ -5,6 +5,7 @@ import { evidenceDirectory } from './evidence.mjs'
 import { day } from './regression-fixture.mjs'
 import { genericColumns } from './phase2-fixtures.mjs'
 import { settingsSelections } from './levels-settings.mjs'
+import { taskTooltipProof } from './levels-bulk-browser.mjs'
 
 export async function settingsBrowserProof(h, owner, fx) {
  if (process.env.WILLOW_LEVELS_BROWSER !== '1') return
@@ -198,9 +199,7 @@ export async function delegatedCredentialBrowserProof(h,owner,delegate,second,le
    const capture=async(page,state,mask=[])=>{
     await page.evaluate(()=>document.fonts.ready)
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),state+' fits '+width)
-    const bell=page.locator('.bell'),tip=page.getByRole('tooltip',{name:'Your tasks'})
-    await bell.hover();await page.waitForTimeout(150);assert.equal(await tip.isVisible(),false)
-    await tip.waitFor({state:'visible'});await page.mouse.move(0,0);await bell.focus();assert.equal(await tip.isVisible(),true)
+    await taskTooltipProof(page)
     await page.screenshot({path:evidenceDirectory+'/API-001-'+credentialType+'-'+state+'-'+width+'.png',fullPage:true,mask})
    }
    assert.equal((await issuer.goto(h.origin+'/app/api-credentials')).status(),200)
@@ -252,9 +251,7 @@ export async function oauthConsentBrowserProof(h,owner,params) {
     assert.equal((await page.goto(h.origin+'/app/oauth/authorize?'+new URLSearchParams(params))).status(),200)
     await page.evaluate(()=>document.fonts.ready)
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
-    const bell=page.locator('.bell'),tip=page.getByRole('tooltip',{name:'Your tasks'})
-    await bell.hover();await page.waitForTimeout(150);assert.equal(await tip.isVisible(),false)
-    await tip.waitFor({state:'visible'});await page.mouse.move(0,0);await bell.focus();assert.equal(await tip.isVisible(),true)
+    await taskTooltipProof(page)
     if(decision==='deny')await page.screenshot({path:evidenceDirectory+'/API-001-consent-'+width+'.png',fullPage:true})
     await page.getByLabel('Consent reason').fill('synthetic-willow-14433')
     await page.route('https://partner.example.test/**',route=>route.fulfill({status:200,body:'Partner callback received'}))

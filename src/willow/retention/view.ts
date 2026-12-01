@@ -4,6 +4,7 @@ import { previewPreboarding } from './preboarding'
 import type { Bindings } from '../../auth.server'
 import { can, requireOwner, type Actor } from '../actor'
 import { all, auditRead, insist, json, one } from '../core'
+import { retainedW4Path } from '../tax-forms/store'
 import { isDate } from '../dates'
 import { holds } from './holds'
 import { providerRequests } from './providers'
@@ -25,7 +26,8 @@ export async function retention(env: Bindings, actor: Actor, asOf = actor.today)
   return {
     tableVersion: TABLE_VERSION, classes: Object.entries(CLASSES).map(([key, value]) => ({ key, ...value })), adopted: await adoption(env),
     contractor: await contractorStatus(env, actor.today),
-    workStates: (await all<{ state: string }>(env, 'SELECT DISTINCT work_state AS state FROM wl_locations WHERE work_state IS NOT NULL ORDER BY work_state')).map(row => row.state),
+    workStates: (await all<{ state: string }>(env, `SELECT work_state AS state FROM wl_locations WHERE work_state IS NOT NULL
+      UNION SELECT work_state FROM wl_preboard_contacts ORDER BY state`)).map(row => row.state),
     states: await stateRules(env), holds: await holds(env),
     mappings: {
       documentCategories: (await all<{ id: string; name: string }>(env, 'SELECT id, name FROM wl_doc_categories ORDER BY name')).map(row => ({ ...row, class: label('document_category', row.id) })),
@@ -60,10 +62,13 @@ export async function erasureReceipt(env: Bindings, actor: Actor, id: string) {
 export async function retainedRecords(env: Bindings, actor: Actor) {
   requireOwner(actor)
   const rows = await all<{ id: number; erasure_id: string; store: string; table_name: string; class: string | null; rule: string | null; expiry: string | null; hold_id: string | null; row_json: string }>(env,
-    'SELECT id, erasure_id, store, table_name, class, rule, expiry, hold_id, row_json FROM wl_retained_records ORDER BY erasure_id, store, id')
+    `SELECT id, erasure_id, store, table_name, class, rule, expiry, hold_id,
+      CASE WHEN store='w4_versions' THEN json_remove(row_json,'$.pdf') ELSE row_json END AS row_json
+    FROM wl_retained_records ORDER BY erasure_id, store, id`)
   const labels = new Map((await all<{ id: string; label: string }>(env, 'SELECT id, label FROM wl_erasure_receipts')).map(row => [row.id, row.label]))
   const mayRead = (cls: string | null) => cls !== 'eeo' || actor.permissions.has('eeo.individual')
   await auditRead(env, actor.id, 'retained.read', 'employer', { records: rows.length })
   return { records: rows.map(row => ({ id: row.id, person: labels.get(row.erasure_id) ?? 'Former person', store: row.store, table: row.table_name, class: row.class, rule: row.rule, expiry: row.expiry, hold: row.hold_id,
+    ...(row.store === 'w4_versions' ? { pdf: retainedW4Path(row.id) } : {}),
     values: mayRead(row.class) ? json<Record<string, unknown>>(row.row_json, {}) : null, restricted: mayRead(row.class) ? null : 'EEO compliance (eeo.individual) is required to read EEO values' })) }
 }

@@ -23,7 +23,11 @@ export async function workflowSource(env: Bindings, id: string): Promise<Workflo
   insist(tasks.length > 0 && tasks.length <= 40, 'workflow_source_invalid')
   tasks.forEach((task, index) => {
     insist(task.position === index + 1, 'workflow_source_invalid')
-    validateTaskRule(JSON.parse(task.rule), task.position)
+    const rule = JSON.parse(task.rule)
+    // The native W-4 marker is written by the template editor. Refuse it
+    // before validating the task rules accepted by the AI workflow editor.
+    insist(!rule?.federalW4, 'w4_workflow_requires_manual_review', 409)
+    validateTaskRule(rule, task.position)
   })
   const settings = await connectionSettings(env), ai = await aiSettings(env)
   return { template, tasks, connections: { revision: settings.revision ?? null, model: settings.model ?? null, oidc: settings.oidc, notices: settings.notices, aiRevision: ai.revision } }

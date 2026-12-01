@@ -74,12 +74,13 @@ function taskGuards(env: Bindings, actor: Actor, task: Row, current: Row) {
 }
 
 export async function previewWorkflowSignatures(env: Bindings, actor: Actor, input: Input) {
-  input.only(['task', 'expiryDays', 'returnTo'])
+  input.only(['task', 'expiryDays', 'notify', 'returnTo'])
   const { task, current, step } = await openSigningTask(env, actor, input)
   insist(!await one(env, 'SELECT 1 FROM wl_workflow_signatures WHERE task_id=? AND issued_at IS NOT NULL', task.id), 'signature_task_already_issued', 409)
   const review = await previewSignatures(env, actor, Input.of({ template: step.template, hr: step.hr,
     ...(step.cohortKind === 'named' ? { people: [current.person_id] } : { cohortKind: step.cohortKind, cohortValue: step.cohortValue }),
-    expiryDays: input.integer('expiryDays', { min: 1, max: 90, optional: true }) ?? 7 }))
+    expiryDays: input.integer('expiryDays', { min: 1, max: 90, optional: true }) ?? 7,
+    notify: input.flag('notify') }))
   await commit(env, [...taskGuards(env, actor, task, current),
     stmt(env, 'INSERT INTO wl_workflow_signatures(review_id,task_id,case_revision) VALUES(?,?,?)', review.id, task.id, current.revision)],
   { actor: actor.id, action: 'task.signature.preview', subject: task.id, detail: { case: current.id, review: review.id, template: step.template } })

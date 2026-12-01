@@ -1,12 +1,15 @@
 import { canCredentialAdmin } from '../actor'
 import { holdsSetting } from '../levels/settings'
 // Page frame and small form helpers. Every value is escaped; pages need no script.
-import branding from '../../branding.json'
+import { branding, brandTheme } from '../../branding'
 import { can, hasScopedGrant, type Actor } from '../actor'
 import { formatInstant } from '../dates'
 import { iconPaths, type IconName } from '../../ui/icon-paths'
 import { sentence } from './labels'
 import { describeError } from './errors'
+import { DEFAULT_LOCALE, type Locale } from '../locales'
+import { displayText } from './spanish'
+import { managesTexasNewHires, TEXAS_NEW_HIRES_PATH } from '../texas-new-hires'
 export { describeError } from './errors'
 
 export const esc = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]!))
@@ -32,13 +35,17 @@ const NAV: NavItem[][] = [[
   { href: '/app/progress', label: 'In progress', icon: 'checklist', show: () => true },
   { href: '/app/people', label: 'People', icon: 'people', show: () => true },
   { href: '/app/signatures', label: 'Signatures', icon: 'checklist', show: () => true },
+  { href: '/app/time', label: 'Time clock', icon: 'clock', show: actor => !!actor.personId },
   { href: '/app/leave', label: 'Leave', icon: 'calendar', show: () => true },
+  { href: '/app/benefits', label: 'Benefits', icon: 'shield', show: actor => !!actor.personId || can(actor, 'people.manage') },
   { href: '/app/people?view=organization', label: 'Organization chart', icon: 'org', show: () => true },
   { href: '/app/payroll', label: 'Payroll', icon: 'wallet', show: actor => can(actor, 'payroll.handoff') && can(actor, 'pay.read') },
   { href:'/app/reports/custom',label:'Saved reports',icon:'chart',show:actor=>actor.reportGrants.some(grant=>grant.reports.some(id=>!id.startsWith('builtin-')))&&!can(actor,'reports.read')&&!hasScopedGrant(actor,'reports.read')&&actor.reports.size===0 },
   { href:'/app/reports/library',label:'Report library',icon:'chart',show:actor=>can(actor,'reports.read')||hasScopedGrant(actor,'reports.read')||actor.reports.size>0||actor.reportGrants.some(grant=>grant.reports.some(id=>id.startsWith('builtin-'))) },
   { href: '/app/reports', label: 'Reports', icon: 'chart', show: actor => can(actor, 'reports.read') || hasScopedGrant(actor, 'reports.read') || actor.reports.size > 0 },
   { href: '/app/preboarding', label: 'Preboarding', icon: 'checklist', show: actor => can(actor,'people.manage') },
+  { href: '/app/hiring', label: 'Hiring', icon: 'people', show: actor => can(actor, 'people.manage') },
+  { href: TEXAS_NEW_HIRES_PATH, label: 'Texas new-hire reporting', icon: 'document', show: managesTexasNewHires },
   { href: '/app/proposals', label: 'Proposals', icon: 'sparkle', show: actor => can(actor, 'people.manage') },
   { href: '/app/eeo/self', label: 'Voluntary self-ID', icon: 'people', show: actor => !!actor.personId },
   { href: '/app/eeo/person', label: 'EEO compliance', icon: 'shield', show: actor => actor.permissions.has('eeo.individual') || actor.scoped.some(grant => grant.permissions.has('eeo.individual')) },
@@ -91,19 +98,25 @@ const headers = {
   'content-security-policy': "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
 }
 
-const STYLES = ['/fonts/fonts.css', '/rer-theme.css', '/willow-tokens.css', '/willow.css', '/willow-layouts.css', '/willow-progress.css', '/willow-connections.css','/willow-tooltips.css']
+const STYLES = ['/fonts/fonts.css', brandTheme, '/willow-tokens.css', '/willow.css', '/willow-layouts.css', '/willow-progress.css', '/willow-connections.css','/willow-tooltips.css']
 
 // `wide` lets a page use the whole work area (In progress). Without the nav (first run) the shell is bare.
-export function page(title: string, actor: Actor | null, body: Html, { current = '', url, status = 200, showNav = true, wide = false, signing = false }: { current?: string; url?: URL; status?: number; showNav?: boolean; wide?: boolean; signing?: boolean } = {}): Response {
-  const notice = url?.searchParams.get('notice'), error = url?.searchParams.get('error')
-  const nav = actor && showNav ? h`<input type="checkbox" id="menu-toggle" class="menu-toggle"><label for="menu-toggle" class="menu-button">${icon('menu')}Menu</label><nav aria-label="Main">${NAV.map((group, index) => {
+export function page(title: string, actor: Actor | null, body: Html, { current = '', url, status = 200, showNav = true, wide = false, signing = false, locale = DEFAULT_LOCALE, formError, publicBrand }: { current?: string; url?: URL; status?: number; showNav?: boolean; wide?: boolean; signing?: boolean; locale?: Locale; formError?: string; publicBrand?: { name: string; href: string } } = {}): Response {
+  const notice = url?.searchParams.get('notice'), error = formError ?? url?.searchParams.get('error')
+  const text = (label: string) => displayText(locale, label)
+  const navLabel = (label: string) => {
+    const translated = text(label)
+    return locale !== DEFAULT_LOCALE && label === translated ? h`<span lang="en">${label}</span>` : translated
+  }
+  const nav = actor && showNav ? h`<input type="checkbox" id="menu-toggle" class="menu-toggle"><label for="menu-toggle" class="menu-button">${icon('menu')}${text('Menu')}</label><nav aria-label="${text('Main')}">${NAV.map((group, index) => {
     const items = group.filter(item => item.show(actor))
-    return items.length ? h`<ul class="${NAV_CLASSES[index]}">${items.map(item => h`<li><a href="${item.href}"${item.href === current ? raw(' aria-current="page"') : ''}>${icon(item.icon)}${item.label}</a></li>`)}</ul>` : ''
+    return items.length ? h`<ul class="${NAV_CLASSES[index]}">${items.map(item => h`<li><a href="${item.href}"${item.href === current ? raw(' aria-current="page"') : ''}>${icon(item.icon)}${navLabel(item.label)}</a></li>`)}</ul>` : ''
   })}</nav>` : ''
-  const top = actor && showNav ? h`<header class="topbar"><form class="find" method="get" action="/app/people" role="search">${icon('search')}<input type="search" name="q" placeholder="Find a person" aria-label="Find a person"></form><a class="bell" href="/app/tasks" aria-label="Open your task list" aria-describedby="tasks-tooltip">${icon('bell')}<span class="control-tooltip" id="tasks-tooltip" role="tooltip">Your tasks</span></a><div class="who">${avatar(actor.name)}<span>${actor.name}<small>${roleOf(actor)}</small></span></div></header>` : ''
-  const document = h`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · ${branding.name}</title>${(signing?[...STYLES,'/willow-signatures.css']:STYLES).map(href => h`<link rel="stylesheet" href="${href}">`)}<link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="icon" type="image/svg+xml" href="/brand/favicon-32.svg"><link rel="apple-touch-icon" href="/apple-touch-icon.png"></head><body>
-<div class="shell${actor && showNav ? '' : ' bare'}"><aside class="rail"><a class="brand" href="/app"><img src="/brand/mark.svg" alt="" width="21" height="38"><span data-rer-name>${branding.name}</span></a>${nav}</aside>
-<div class="work">${top}<main${signing?raw(' data-signing-surface'):''}${wide ? raw(' class="wide"') : ''}>${notice ? h`<p class="flash" role="status">${notice}</p>` : ''}${error ? h`<p class="flash error" role="alert">That did not work: ${describeError(error, url?.searchParams.get('errorName'))}</p>` : ''}${body}</main></div></div></body></html>`
+  const top = actor && showNav ? h`<header class="topbar"><form class="find" method="get" action="/app/people" role="search">${icon('search')}<input type="search" name="q" placeholder="${text('Find a person')}" aria-label="${text('Find a person')}"></form><a class="bell" href="/app/tasks" aria-label="${text('Open your task list')}" aria-describedby="tasks-tooltip">${icon('bell')}<span class="control-tooltip" id="tasks-tooltip" role="tooltip">${text('Your tasks')}</span></a><div class="who">${avatar(actor.name)}<span>${actor.name}<small>${text(roleOf(actor))}</small></span></div></header>` : ''
+  const brand = publicBrand ? h`<a class="brand brand-public" href="${publicBrand.href}">${publicBrand.name}</a>` : h`<a class="brand" href="/app"><img src="/brand/mark.svg" alt="" width="21" height="38"><span data-rer-name>${branding.name}</span></a>`
+  const document = h`<!doctype html><html lang="${locale === DEFAULT_LOCALE ? 'en' : locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · ${publicBrand?.name ?? branding.name}</title>${(signing?[...STYLES,'/willow-signatures.css']:STYLES).map(href => h`<link rel="stylesheet" href="${href}">`)}<link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="icon" type="image/svg+xml" href="/brand/favicon-32.svg"><link rel="apple-touch-icon" href="/apple-touch-icon.png"></head><body>
+<div class="shell${actor && showNav ? '' : ' bare'}"><aside class="rail">${brand}${nav}</aside>
+<div class="work">${top}<main${signing?raw(' data-signing-surface'):''}${wide ? raw(' class="wide"') : ''}>${notice ? h`<p class="flash" role="status">${text(notice)}</p>` : ''}${error ? h`<p class="flash error" role="alert">${text('That did not work')}: ${describeError(error, url?.searchParams.get('errorName'), locale)}</p>` : ''}${body}</main></div></div></body></html>`
   return new Response(document.html, { status, headers })
 }
 
@@ -111,17 +124,17 @@ export const hidden = (name: string, value: unknown) => h`<input type="hidden" n
 
 /** A POST form to the shared action door; returnTo may contain {id} for the created record. */
 // `layout` names a field arrangement in willow-layouts.css: columns, row-form, days or tasks.
-export function form(action: string, returnTo: string, fields: unknown, submit: string, { multipart = false, secondary = false, layout = '' } = {}) {
-  return h`<form method="post" action="/app/do/${action}"${layout ? h` class="${layout}"` : ''}${multipart ? raw(' enctype="multipart/form-data"') : ''}>${hidden('returnTo', returnTo)}${fields}<button type="submit"${secondary ? raw(' class="secondary"') : ''}>${submit}</button></form>`
+export function form(action: string, returnTo: string, fields: unknown, submit: string, { multipart = false, secondary = false, layout = '', autocomplete = true } = {}) {
+  return h`<form method="post" action="/app/do/${action}"${autocomplete ? '' : raw(' autocomplete="off"')}${layout ? h` class="${layout}"` : ''}${multipart ? raw(' enctype="multipart/form-data"') : ''}>${hidden('returnTo', returnTo)}${fields}<button type="submit"${secondary ? raw(' class="secondary"') : ''}>${submit}</button></form>`
 }
 
 // Several forms share a page, so every control gets its own id.
 let sequence = 0
 const uid = (name: string) => `f-${name}-${(sequence = (sequence + 1) % 1_000_000)}`
 
-export function field(label: string, name: string, { type = 'text', value = '', required = true, hint = '' }: { type?: string; value?: unknown; required?: boolean; hint?: string } = {}) {
+export function field(label: string, name: string, { type = 'text', value = '', required = true, hint = '', autocomplete }: { type?: string; value?: unknown; required?: boolean; hint?: string; autocomplete?: string } = {}) {
   const id = uid(name)
-  return h`<div class="field"><label for="${id}">${label}</label>${hint ? h`<p class="hint" id="${id}-hint">${hint}</p>` : ''}<input id="${id}" type="${type}" name="${name}" value="${value}"${required ? raw(' required') : ''}${hint ? raw(` aria-describedby="${esc(id)}-hint"`) : ''}></div>`
+  return h`<div class="field"><label for="${id}">${label}</label>${hint ? h`<p class="hint" id="${id}-hint">${hint}</p>` : ''}<input id="${id}" type="${type}" name="${name}" value="${value}"${autocomplete ? h` autocomplete="${autocomplete}"` : ''}${required ? raw(' required') : ''}${hint ? raw(` aria-describedby="${esc(id)}-hint"`) : ''}></div>`
 }
 
 export function area(label: string, name: string, value = '', required = true) {
@@ -160,7 +173,7 @@ const toneOf = (text: string) => {
 /** A status chip, toned by its words and shown in sentence case ("overdue" -> "Overdue"). */
 // Stored statuses keep their spelling; people read US English.
 const US_LABELS: Record<string, string> = { cancelled: 'canceled' }
-export const tag = (text: unknown) => { const tone = toneOf(String(text ?? '')); return h`<span class="tag${tone ? ` tone-${tone}` : ''}">${sentence(Object.hasOwn(US_LABELS, String(text)) ? US_LABELS[String(text)] : String(text ?? ''))}</span>` }
+export const tag = (text: unknown, label?: string) => { const tone = toneOf(String(text ?? '')); return h`<span class="tag${tone ? ` tone-${tone}` : ''}">${label ?? sentence(Object.hasOwn(US_LABELS, String(text)) ? US_LABELS[String(text)] : String(text ?? ''))}</span>` }
 
 /** An initials disc beside a person's name (never part of a link's name), tinted by the name. */
 export const avatar = (name: string) => {

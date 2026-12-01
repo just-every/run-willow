@@ -1,7 +1,13 @@
+import { approvePolicy } from './approve-policy.mjs'
+import { policyImpactProof } from './policy-impact.mjs'
+import { timeClockProof } from './time-clock.mjs'
+import { federalW4 } from './federal-w4.mjs'
 import { auditTrailProof } from './audit-trail.mjs'
 import { sectionDoorProof } from './levels-section-doors.mjs'
 import { jobDoorProof } from './levels-job-doors.mjs'
 import { exerciseImportDoor } from './import-door.mjs'
+import { proveBamboohrHistory } from './import-history.mjs'
+import { leaveCalendarProof } from './leave-calendar.mjs'
 import { imports } from './import-transport.mjs'
 import { queuedEntrypoint } from '@runeditrun/rer/queued-entry'
 const queued = await queuedEntrypoint(import.meta.url, 'test:flows'); if (queued !== null) process.exit(queued)
@@ -11,14 +17,15 @@ const queued = await queuedEntrypoint(import.meta.url, 'test:flows'); if (queued
 import assert from 'node:assert/strict'
 import { publishTemplate } from './publish-template.mjs'
 import { createHash } from 'node:crypto'
-import { API_DOORS, PAGE_DOORS } from '../../src/willow/doors.ts'
+import { API_DOORS, CAREERS_DOORS, PAGE_DOORS } from '../../src/willow/doors.ts'
 import { balancesCsv, contractPdf, documentsZip, employeesCsv, pdf } from './fixtures.mjs'
 import { genericColumns } from './phase2-fixtures.mjs'
-import { file, harness } from './harness.mjs'
+import { crawlDoors, file, harness } from './harness.mjs'
 
 const h = await harness()
 const sha = value => createHash('sha256').update(value).digest('hex')
 const check = async (id, run) => { await run(); console.log(`${id} passed`) }
+
 const zone = 'Australia/Sydney'
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(Date.now())
 const addDays = (date, days) => { const [y, m, d] = date.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10) }
@@ -197,8 +204,9 @@ try {
     Object.assign(ids, { annual: annual.policy, personal: personal.policy })
     await h.api('account.open', cookie.hana, { period: ids.samPeriod, policy: ids.annual, cutoverDate: addDays(today, -200), openingHours: '0', note: 'New starter' }, 409)
     await h.api('policy.approve', cookie.hana, { version: annual.id }, 403)
-    await h.api('policy.approve', cookie.owner, { version: annual.id })
-    await h.api('policy.approve', cookie.owner, { version: personal.id })
+    const ownerApi = (path, body) => h.api(path, cookie.owner, body)
+    await approvePolicy(ownerApi, annual.id)
+    await approvePolicy(ownerApi, personal.id)
     const cutover = addDays(today, -60)
     const account = await h.api('account.open', cookie.hana, { period: ids.samPeriod, policy: ids.annual, cutoverDate: cutover, openingHours: '76', note: 'Balance in the old spreadsheet at cutover' })
     ids.samAnnual = account.id
@@ -431,6 +439,93 @@ try {
     await h.api(`preview?member=${ids.patMember}&person=${ids.sam}`, cookie.mia, undefined, 403)
   })
 
+  await check('TIME-001', async () => {
+    ids.timesheet = await timeClockProof(h, cookie, ids, addDays(today, -30))
+  })
+
+  let taxForms
+  await check('US-001 federal W-4', async () => {
+    taxForms = await federalW4(h, {
+      owner: cookie.owner, payroll: cookie.pat, manager: cookie.mia, other: cookie.hana,
+      managerPerson: ids.mia, today, nextDay: addDays(today, 1),
+    })
+  })
+
+  await check('US-002 Texas new-hire reporting', async () => {
+    const texas = (await h.api('location.create', cookie.hana, { name: 'Austin', timezone: 'America/Chicago', workState: 'TX' })).id
+    const entity = await h.api('entity.create', cookie.hana, { name: 'Willow Austin LLC' })
+    const otherEntity = await h.api('entity.create', cookie.hana, { name: 'Willow Services LLC' })
+    const startDate = '2024-02-19', dueDate = '2024-03-10'
+    const hire = await h.api('joiner.start', cookie.hana, {
+      template: ids.joinerTemplate, legalName: 'Devon Brooks', startDate: '2024-02-18', employmentType: 'full_time',
+      jobTitle: 'Account Executive', locationId: texas, managerPersonId: ids.mia,
+    })
+    ids.texasPeriod = hire.period
+    const list = 'texas-new-hires', api = `${list}/${hire.period}`
+    const detail = `/app/${api}`, print = `${detail}?print=1`
+    const source = `texas-new-hire:${hire.period}`
+    const work = async who => (await h.api('work', cookie[who])).items.find(item => item.source === source)
+    assert.equal((await h.api('me', cookie.mia)).manages.includes(hire.person), true)
+    assert.deepEqual((await h.api(list, cookie.hana)).map(row => row.id), [hire.period])
+    assert.equal((await h.api(api, cookie.hana)).legalEntity, null)
+    assert.equal((await work('hana')).path, detail)
+    assert.equal((await h.raw(print, { cookie: cookie.hana })).status, 409)
+    const assignment = await h.submit('period.entity', cookie.hana, { period: hire.period, entity: entity.id }, `/app/${list}`)
+    assert.equal(assignment.searchParams.get('notice'), 'Saved.')
+    assert.equal((await work('hana')).dueDate, '2024-03-09')
+    const employment = (await h.api(`people/${hire.person}`, cookie.owner)).employment.find(period => period.id === hire.period)
+    await h.api('job.field', cookie.owner, {
+      person: hire.person, period: hire.period, revision: employment.revision,
+      field: 'startDate', value: startDate, effectiveFrom: startDate, reason: 'Corrected first day of paid work',
+    })
+    const pending = await h.api(api, cookie.hana)
+    assert.deepEqual(pending.legalEntity, entity)
+    assert.deepEqual([pending.startDate, pending.dueDate, pending.status, pending.receipt], [startDate, dueDate, 'pending', null])
+    assert.equal((await work('hana')).dueDate, dueDate)
+    const page = await h.raw(detail, { cookie: cookie.hana })
+    assert.equal(page.status, 200)
+    assert.ok((await page.text()).includes(`href="${print}"`))
+    const printable = await h.raw(print, { cookie: cookie.hana })
+    assert.equal(printable.status, 200)
+    const html = await printable.text()
+    const returnFromPrint = html.match(/<a href="([^"]+)">Back to report<\/a>/)?.[1]
+    assert.ok(returnFromPrint)
+    const reviewed = await h.raw(returnFromPrint, { cookie: cookie.hana })
+    assert.equal(reviewed.status, 200)
+    assert.ok((await reviewed.text()).includes('Record filing receipt'))
+    for (const value of ['Devon Brooks', 'Willow Austin LLC', 'Feb 19, 2024', 'Mar 10, 2024', 'name="fein"', 'name="ssn"']) {
+      assert.ok(html.includes(value), value)
+    }
+    assert.ok(!html.includes('<form'), 'filing fields stay on the print page')
+    const receipt = { period: hire.period, revision: pending.revision, receipt: 'SYNTHETIC-TX-RECEIPT-157' }
+    for (const route of [`/app/${list}`, detail, print, `/api/willow/${list}`, `/api/willow/${api}`]) {
+      assert.equal((await h.raw(route, { cookie: cookie.mia })).status, 404)
+    }
+    await h.api('texasNewHire.receipt', cookie.mia, receipt, 403)
+    await h.api('texasNewHire.receipt', cookie.hana, { ...receipt, receipt: '  ' }, 400)
+    assert.equal((await h.api(api, cookie.hana)).status, 'pending')
+    assert.ok(await work('hana'))
+    assert.equal(await work('mia'), undefined)
+    await h.api('period.entity', cookie.hana, { period: hire.period, entity: otherEntity.id })
+    const changedReport = await h.raw(returnFromPrint, { cookie: cookie.hana })
+    assert.equal(changedReport.status, 409)
+    assert.ok(!(await changedReport.text()).includes('Record filing receipt'))
+    await h.api('texasNewHire.receipt', cookie.hana, receipt, 409)
+    receipt.revision = (await h.api(api, cookie.hana)).revision
+    const saved = await h.submit('texasNewHire.receipt', cookie.hana, receipt, detail)
+    assert.equal(saved.searchParams.get('notice'), 'Saved.')
+    await h.api('period.entity', cookie.hana, { period: hire.period, entity: entity.id })
+    const filed = await h.api(api, cookie.hana)
+    assert.deepEqual([filed.status, filed.legalEntity, filed.receipt.reference], ['filed', otherEntity, receipt.receipt])
+    assert.ok((await (await h.raw(detail, { cookie: cookie.hana })).text()).includes(receipt.receipt))
+    assert.equal(await work('hana'), undefined)
+    await h.api('texasNewHire.receipt', cookie.hana, receipt, 409)
+    await h.api(api, cookie.mia, undefined, 404)
+    const audit = await h.api('audit', cookie.hana)
+    assert.ok(audit.some(event => event.action === 'texasNewHire.receipt' && event.subject === hire.person))
+    assert.ok(!JSON.stringify(audit).includes(receipt.receipt), 'receipt contents stay in the restricted filing record')
+  })
+
   await check('WIL-03', async () => {
     // ROLE-001: preserve the exact legacy combinations in named levels before
     // crawling every registered door. No preset substitution or extra grants.
@@ -463,21 +558,41 @@ try {
     const eeoOpening = await h.api('hiring.opening', cookie.owner, { name: 'Scoped application review', stages: ['New', 'Hired', 'Rejected'], members: [ids.miaMember] })
     const eeoApplication = await h.api('hiring.candidate', cookie.owner, { opening: eeoOpening.id, name: 'Access Applicant', contactEmail: 'scope-applicant@example.com', source: 'Direct application' })
     await h.api('hiring.close', cookie.owner, { application: eeoApplication.id, revision: eeoApplication.revision, openingRevision: eeoOpening.revision, outcome: 'rejected' })
+    const approved = await h.api('hiring.posting.approve', cookie.owner, { opening: eeoOpening.id, revision: eeoOpening.revision,
+      description: 'Help customers with service requests.', location: 'Portland, OR', payMin: 25, payMax: 30, payPeriod: 'hour' })
+    await h.api('hiring.posting.publish', cookie.owner, { opening: eeoOpening.id, revision: approved.revision })
     const selectedReport=await h.api('report.save',cookie.owner,{definition:{name:'synthetic-willow-9701 limited report',columns:['name','jobTitle','phone','payAmount'],asOf:'today',status:'all'}})
-    const values = { signaturePayloadFile:['unknown-payload'],signatureReviewFile:['unknown-review'],signatureRequest:['unknown-signature'],signatureFile:['unknown-signature'], aiWorkflow:['unknown-workflow'], builtinReport:['builtin-headcount','builtin-payroll','builtin-i9-documents'],builtinReportCsv:['builtin-headcount','builtin-payroll','builtin-i9-documents'],builtinReportXlsx:['builtin-headcount','builtin-payroll','builtin-i9-documents'],eeoPreboarding: [eeoPacket.id], eeoApplicant: [eeoApplication.id], eeoPerson: [ids.sam, ids.lee], erasureReceipt: ['unknown-receipt'], eeoRun: ['unknown-run'], eeoRunPeople: ['unknown-run'], eeoRunAggregate: ['unknown-run'], hiringOpening: ['unknown-opening'], hiringApplication: ['unknown-application'], levelReview: ['unknown-review'], performanceCycle: ['unknown-review'], performanceFile: ['unknown-review'], surveyPlan: ['unknown-plan'], surveyCsv: ['unknown-survey'], survey: ['unknown-survey'], surveyResults: ['unknown-survey'], compensationCycle: ['unknown-cycle'], companyFile: ['unknown-shared-file'], protectedCase: ['unknown-protected'], protectedDetail: ['unknown-protected','unknown-protected?certificate=1'], customReport: [selectedReport.id], customReportCsv: [selectedReport.id], customReportXlsx: [selectedReport.id], selfChange: ['unknown-self-change'], modelDraft: ['unknown-proposal'], changeRequest: ['unknown-request'], change: ['unknown-request', 'unknown-request?attachment=unknown'], person: [...people, 'me'], context: [...people, 'me'], case: cases, leave: requests, batch: ids.batches, proposal: ids.proposals, request: requests, batchFile: ids.batches, document: versions }
+    const ptoDraft = await h.api('policy.write', cookie.hana, { policy: ids.annual, summary: 'Review access fixture', accrualWeeks: '5' })
+    const ptoReview = await h.api('policy.preview', cookie.hana, { version: ptoDraft.id, through: addDays(today, 1) })
+    const values = { w4Detail: [taxForms.case], w4File: taxForms.versions, timesheet: [ids.timesheet], policyReview: [ptoReview.id], leaveImpact: [ptoReview.id], signaturePayloadFile:['unknown-payload'],signatureReviewFile:['unknown-review'],signatureRequest:['unknown-signature'],signatureFile:['unknown-signature'], aiWorkflow:['unknown-workflow'], builtinReport:['builtin-headcount','builtin-payroll','builtin-i9-documents'],builtinReportCsv:['builtin-headcount','builtin-payroll','builtin-i9-documents'],builtinReportXlsx:['builtin-headcount','builtin-payroll','builtin-i9-documents'],preboardingReview: [eeoPacket.id], eeoPreboarding: [eeoPacket.id], eeoApplicant: [eeoApplication.id], eeoPerson: [ids.sam, ids.lee], erasureReceipt: ['unknown-receipt'], eeoRun: ['unknown-run'], eeoRunPeople: ['unknown-run'], eeoRunAggregate: ['unknown-run'], hiringOpening: ['unknown-opening'], hiringApplication: ['unknown-application'], levelReview: ['unknown-review'], performanceCycle: ['unknown-review'], performanceFile: ['unknown-review'], surveyPlan: ['unknown-plan'], surveyCsv: ['unknown-survey'], survey: ['unknown-survey'], surveyResults: ['unknown-survey'], compensationCycle: ['unknown-cycle'], companyFile: ['unknown-shared-file'], protectedCase: ['unknown-protected'], protectedDetail: ['unknown-protected','unknown-protected?certificate=1'], customReport: [selectedReport.id], customReportCsv: [selectedReport.id], customReportXlsx: [selectedReport.id], selfChange: ['unknown-self-change'], modelDraft: ['unknown-proposal'], changeRequest: ['unknown-request'], change: ['unknown-request', 'unknown-request?attachment=unknown'], person: [...people, 'me'], context: [...people, 'me'], case: cases, leave: requests, batch: ids.batches, proposal: ids.proposals, request: requests, batchFile: ids.batches, document: versions }
     const fill = (pattern, name) => {
       const base = pattern.replace(/^\^|\$$/g, '').replace(/\\\./g, '.')
+      if (name === 'texasNewHire') {
+        const path = base.replace('([\\w-]+)', ids.texasPeriod)
+        return base.startsWith('/app/') ? [path, `${path}?print=1`] : [path]
+      }
       if (name === 'employeeBundle') return ['self', 'team', 'organization'].map(scope => `${base}?scope=${scope}&fields=name,phone,payAmount,payrollId&history=employment,leave,lifecycle,documents`)
+      if (name === 'retainedW4File') return [base.replace('([\\w-]+)', '0')]
       if (name === 'employeeCsv' || name === 'employeeXlsx') return ['self', 'team', 'organization'].map(scope => `${base}?scope=${scope}&fields=name,phone,payAmount,payrollId` )
       if (name === 'preview') return memberIds.flatMap(member => [ids.sam, ids.lee].map(person => `preview?member=${member}&person=${person}`))
       if (name === 'quote') return [`quote?account=${ids.samAnnual}&startDate=${today}&endDate=${today}`, `quote?account=${ids.samPersonal}&startDate=${today}&endDate=${today}`]
       if (name === 'access') return memberIds.flatMap(member => [ids.sam, ids.lee].map(person => `/app/access?member=${member}&person=${person}`))
       if (name === 'document') return versions.flatMap(id => [`/app/files/document/${id}`, `/app/files/document/${id}?download=1`])
       if (!base.includes('([\\w-]+)')) return [base]
+      if (name === 'careersOpening') return [base.replace('([\\w-]+)', eeoOpening.id)]
       return (values[name] ?? []).map(id => base.replace('([\\w-]+)', id))
     }
-    const urls = [...API_DOORS.flatMap(([pattern, name]) => fill(pattern, name).map(path => `/api/willow/${path}`)), ...PAGE_DOORS.flatMap(([pattern, name]) => fill(pattern, name))]
-    for (const [pattern, name] of [...API_DOORS, ...PAGE_DOORS]) assert.ok(fill(pattern, name).length > 0, `door ${name} is crawled`)
+    const taxPdfs = new Set(taxForms.versions.map(version => `/app/tax-forms/${version}.pdf`))
+    const publicCareersUrls = CAREERS_DOORS.flatMap(([pattern, name]) => fill(pattern, name))
+    const urls = [...API_DOORS.flatMap(([pattern, name]) => fill(pattern, name).map(path => `/api/willow/${path}`)),
+      ...PAGE_DOORS.flatMap(([pattern, name]) => fill(pattern, name)), ...publicCareersUrls]
+    for (const [pattern, name] of [...API_DOORS, ...PAGE_DOORS, ...CAREERS_DOORS]) assert.ok(fill(pattern, name).length > 0, `door ${name} is crawled`)
+    for (const url of publicCareersUrls) {
+      const response = await h.raw(url)
+      assert.equal(response.status, 200, url)
+      const body = await response.text()
+      for (const value of [...Object.values(SECRET), 'Access Applicant', 'scope-applicant@example.com']) assert.ok(!body.includes(value), `Signed-out careers leaked a private value through ${url}`)
+    }
     const forbidden = {
       mia: ['phone', 'salary', 'salaryCents', 'reason', 'endReason', 'docTitle', 'docBytes'],
       ivan: ['phone', 'salary', 'salaryCents', 'reason', 'endReason', 'docTitle', 'docBytes'],
@@ -487,12 +602,14 @@ try {
     }
     const seen = new Set()
     for (const [who, keys] of Object.entries(forbidden)) {
-      for (const url of urls) {
+      await crawlDoors(urls, async url => {
         const response = await h.raw(url, { cookie: cookie[who] })
         const body = await response.text()
+        if (taxPdfs.has(url)) assert.equal(response.status, who === 'pat' ? 200 : 404)
+        else for (const value of taxForms.privateValues) assert.ok(!body.includes(value), `${who} sees restricted W-4 data at ${url}`)
         for (const key of keys) assert.ok(!body.includes(SECRET[key]), `${who} read ${key} through ${url} (${response.status})`)
         for (const key of Object.keys(SECRET)) if (!keys.includes(key) && body.includes(SECRET[key])) seen.add(`${who}:${key}`)
-      }
+      })
     }
     // Positive control: each holder does read the values they are entitled to through some door.
     for (const expected of ['pat:salaryCents', 'hana:phone', 'hana:reason', 'hana:endReason', 'hana:docTitle', 'hana:docBytes', 'sam:phone', 'sam:reason']) assert.ok(seen.has(expected), `${expected} is readable by its holder`)
@@ -500,11 +617,12 @@ try {
     const revoke = await h.api('level.preview', cookie.owner, { kind: 'level', level: named.pat.id, name: 'Exact pat access', permissions: [] })
     assert.deepEqual(revoke.impact[0].removed.sort(), named.pat.permissions)
     await h.api('level.apply', cookie.owner, { review: revoke.id })
-    for (const url of urls) {
+    await crawlDoors(urls, async url => {
       const response = await h.raw(url, { cookie: cookie.pat })
       const body = await response.text()
+      if (taxPdfs.has(url)) assert.equal(response.status, 404, 'Payroll access revocation closes existing W-4 downloads')
       for (const value of Object.values(SECRET)) assert.ok(!body.includes(value), `ROLE-001 revoked level leaked through ${url}`)
-    }
+    })
     const restore = await h.api('level.preview', cookie.owner, { kind: 'level', level: named.pat.id, name: 'Exact pat access', permissions: named.pat.permissions })
     await h.api('level.apply', cookie.owner, { review: restore.id })
     // A fine personal-field grant contributes only its field, including exports, previews and context.
@@ -513,18 +631,18 @@ try {
     const assigned=await h.api('level.preview',cookie.owner,{kind:'assignment',member:ids.miaMember,levels:[named.mia.id,fineLevel.id]})
     await h.api('level.apply',cookie.owner,{review:assigned.id})
     let sawPhone=false
-    for(const url of urls) {
+    await crawlDoors(urls, async url => {
       const response=await h.raw(url,{cookie:cookie.mia}),body=await response.text()
       for(const key of forbidden.mia.filter(key=>key!=='phone')) assert.ok(!body.includes(SECRET[key]),`Selective personal right leaked ${key} through ${url}`)
       if(body.includes(SECRET.phone)) sawPhone=true
-    }
+    })
     assert.ok(sawPhone,'Selective phone read is reachable through the public doors')
     const fineRevoke=await h.api('level.preview',cookie.owner,{kind:'level',level:fineLevel.id,name:'One personal field',permissions:[],otherFields:{phone:'none'}})
     await h.api('level.apply',cookie.owner,{review:fineRevoke.id})
-    for(const url of urls) {
+    await crawlDoors(urls, async url => {
       const response=await h.raw(url,{cookie:cookie.mia}),body=await response.text()
       for(const key of forbidden.mia) assert.ok(!body.includes(SECRET[key]),`Revoked personal field leaked ${key} through ${url}`)
-    }
+    })
     // A category-only reader can read that category without acquiring private contact,
     // compensation, confidential reasons, another category or administrative rights.
     const categoryReview=await h.api('level.preview',cookie.owner,{kind:'level',name:'One document category',permissions:[],documentCategories:{others:{[ids.medical]:'view'}},scope:{kind:'group',dimensions:{location:[ids.sydney]}}})
@@ -532,31 +650,31 @@ try {
     const categoryAssignment=await h.api('level.preview',cookie.owner,{kind:'assignment',member:ids.ivanMember,levels:[named.ivan.id,categoryLevel.id]})
     await h.api('level.apply',cookie.owner,{review:categoryAssignment.id})
     const sawCategory=new Set()
-    for(const url of urls) {
+    await crawlDoors(urls, async url => {
       const response=await h.raw(url,{cookie:cookie.ivan}),body=await response.text()
       for(const key of forbidden.ivan.filter(key=>!['docTitle','docBytes'].includes(key))) assert.ok(!body.includes(SECRET[key]),`Selective category right leaked ${key} through ${url}`)
       for(const key of ['docTitle','docBytes']) if(body.includes(SECRET[key]))sawCategory.add(key)
-    }
+    })
     assert.deepEqual([...sawCategory].sort(),['docBytes','docTitle'],'The one permitted category is actually readable')
     assert.deepEqual((await h.api('me',cookie.ivan)).permissions.sort(),named.ivan.permissions,'A category grants no additional administrative permission')
     const categoryRevoke=await h.api('level.preview',cookie.owner,{kind:'level',level:categoryLevel.id,name:'One document category',permissions:[],documentCategories:{others:{[ids.medical]:'none'}}})
     await h.api('level.apply',cookie.owner,{review:categoryRevoke.id})
-    for(const url of urls) {
+    await crawlDoors(urls, async url => {
       const body=await (await h.raw(url,{cookie:cookie.ivan})).text()
       for(const key of forbidden.ivan) assert.ok(!body.includes(SECRET[key]),`Category revocation leaked ${key} through ${url}`)
-    }
+    })
     const selectedLevel=await h.api('level.apply',cookie.owner,{review:(await h.api('level.preview',cookie.owner,{kind:'level',name:'One selected report',permissions:[],reports:[selectedReport.id],scope:{kind:'group',dimensions:{location:[ids.sydney]}}})).id})
     await h.api('level.apply',cookie.owner,{review:(await h.api('level.preview',cookie.owner,{kind:'assignment',member:ids.ivanMember,levels:[named.ivan.id,selectedLevel.id]})).id})
     assert.ok((await h.api(`custom-reports/${selectedReport.id}`,cookie.ivan)).result.rows.length>0)
-    for(const url of urls) {
+    await crawlDoors(urls, async url => {
       const body=await(await h.raw(url,{cookie:cookie.ivan})).text()
       for(const key of forbidden.ivan)assert.ok(!body.includes(SECRET[key]),`Selected report leaked ${key} through ${url}`)
-    }
+    })
     await h.api('level.apply',cookie.owner,{review:(await h.api('level.preview',cookie.owner,{kind:'level',level:selectedLevel.id,name:'One selected report',permissions:[],reports:[]})).id})
-    for(const url of urls) {
+    await crawlDoors(urls, async url => {
       const body=await(await h.raw(url,{cookie:cookie.ivan})).text()
       for(const key of forbidden.ivan)assert.ok(!body.includes(SECRET[key]),`Selected report revocation leaked ${key} through ${url}`)
-    }
+    })
     // Certify the split ROLE-001 acceptance as one otherwise empty level.
     const applyLevel=async plan=>h.api('level.apply',cookie.owner,{review:(await h.api('level.preview',cookie.owner,plan)).id})
     const unselected=await h.api('report.save',cookie.owner,{definition:{name:'synthetic-willow-9702 unselected report',columns:['name','phone','payAmount'],asOf:'today'}})
@@ -570,20 +688,20 @@ try {
     await h.api('self.decide',cookie.hana,{change:approval.id,decision:'reject',comment:'Keep the acceptance source unchanged'})
     const combinedDoors=[...urls,`/api/willow/custom-reports/${unselected.id}`,`/app/reports/custom/${unselected.id}`,`/app/reports/custom/${unselected.id}.csv`,`/app/reports/custom/${unselected.id}.xlsx`]
     const allowed=new Set()
-    for(const url of combinedDoors) {
+    await crawlDoors(combinedDoors, async url => {
       const body=await(await h.raw(url,{cookie:cookie.ivan})).text()
       for(const key of ['salary','salaryCents','reason','endReason']) assert.ok(!body.includes(SECRET[key]),`Combined level withholds ${key} through ${url}`)
       for(const key of ['phone','docTitle','docBytes']) if(body.includes(SECRET[key])) allowed.add(key)
       assert.ok(!body.includes(unselected.definition?.name??'synthetic-willow-9702 unselected report'),`Unselected report stays hidden through ${url}`)
-    }
+    })
     assert.deepEqual([...allowed].sort(),['docBytes','docTitle','phone'],'All selected facets are actually readable')
     await h.api(`custom-reports/${unselected.id}`,cookie.ivan,undefined,404)
     await h.api('self.decide',cookie.ivan,{change:approval.id,decision:'approve',comment:'No decision authority'},403)
     await applyLevel({...combinedPlan,level:combined.id,selfFields:{phone:'view'},otherFields:{phone:'none'},documentCategories:{others:{[ids.medical]:'none'}},reports:[]})
-    for(const url of combinedDoors) {
+    await crawlDoors(combinedDoors, async url => {
       const body=await(await h.raw(url,{cookie:cookie.ivan})).text()
       for(const key of forbidden.ivan) assert.ok(!body.includes(SECRET[key]),`Combined same-session revocation withholds ${key} through ${url}`)
-    }
+    })
     await h.api('self.request',cookie.ivan,{kind:'personal',person:ids.sam,field:'phone',value:'synthetic-willow-9704'},403)
     const ownerMember=(await h.api('me',cookie.owner)).id
     assert.ok((await h.api('audit',cookie.owner)).some(event=>event.action==='level.level'&&event.subject===combined.id&&event.actor===ownerMember))
@@ -599,6 +717,8 @@ try {
     await auditTrailProof(h, cookie.owner, cookie.sam, ids.sam)
     console.log(`WIL-03 crawled ${urls.length} doors x ${Object.keys(forbidden).length} members`)
   })
+
+  await check('LEAVE-002', () => leaveCalendarProof(h, cookie, ids))
 
   await check('WIL-16', async () => {
     const inputs = { employees: file('employees.csv', employeesCsv({ conflictingEmail: 'mia@example.com' })), balances: file('balances.csv', balancesCsv), documents: file('documents.zip', documentsZip()), schedule: ids.week }
@@ -673,7 +793,11 @@ try {
     await transfer.request('apply',{planId:thirdPlan.planId,reviewedFingerprint:thirdPlan.fingerprint},401)
     const newOwner=await h.signIn(h.vars.OWNER_EMAIL)
     assert.equal((await h.api('people',newOwner)).length,before+5,'a revoked owner session cannot mutate a reviewed import')
+    cookie.owner = newOwner
   })
+  await check('AGENT-002', () => policyImpactProof(h, cookie, ids, today, addDays))
 } finally {
   await h.close()
 }
+
+await check('MIGRATE-002', proveBamboohrHistory)

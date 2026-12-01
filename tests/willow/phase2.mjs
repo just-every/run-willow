@@ -4,6 +4,7 @@ import { enterpriseOidcJourney } from './enterprise-oidc.mjs'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { hiringBrowser } from './hiring-browser.mjs'
+import { hiringEmailJourney } from './hiring-email.mjs'
 import { workflowScreens } from './ai-workflows-browser.mjs'
 import { publishTemplate } from './publish-template.mjs'
 import { evidenceDirectory } from './evidence.mjs'
@@ -35,7 +36,7 @@ try {
   const owner=await h.signIn(h.vars.OWNER_EMAIL)
   await h.raw('/setup',{cookie:owner,form:new URLSearchParams({confirm:'yes'})})
   const {api,join,staff:s,templates}=await fixture(h,owner,{names:process.env.WILLOW_AI_ONLY==='1'?{employee:'Elena Patel',managera:'Jules Chen',managerb:'Ari Morgan',hr:'Nora Brooks',payroll:'Mina Costa',ended:'Sam Reed',invited:'Theo Park'}:{}})
-  await check('HIRING-003 scoped manual stages, interviewer scorecards and human decisions', async () => {
+  await check('HIRING-003 scoped hiring pipeline and candidate correspondence', async () => {
     const as = (cookie,path,body,status) => h.api(path,cookie,body,status)
     const hr = (path,body,status) => as(s.hr.cookie,path,body,status)
     const jobInput = {name:'Platform hiring',stages:['New','Screen','Interview','Offer','Hired','Rejected'],members:[s.managera.member,s.payroll.member]}
@@ -170,6 +171,7 @@ try {
       assert.ok((await response.text()).includes('HIRING-PRIVATE-Alice'))
     }
     await hiringBrowser(h,s)
+    await hiringEmailJourney(h, s, edge)
     // Generic employee projections and bundles do not gain hiring records.
     for(const path of [`people/${s.managera.person}`,`context/${s.managera.person}`]) assert.ok(!JSON.stringify(await api(path)).includes('HIRING-PRIVATE'))
   })
@@ -389,7 +391,10 @@ try {
     await api('ai.configure',config)
     await h.api('workflow.draft',s.employee.cookie,intake,403)
     await h.api('ai-workflows',s.employee.cookie,undefined,403)
-    const locations = await Promise.all(['CA','NY'].map(workState=>api('location.create',{name:`synthetic-willow-${workState==='CA'?3304:3305}`,timezone:'UTC',workState})))
+    const locations = [
+      await api('location.create', { name: 'synthetic-willow-3304', timezone: 'UTC', workState: 'CA' }),
+      await api('location.create', { name: 'synthetic-willow-3305', timezone: 'UTC', workState: 'NY' }),
+    ]
     const ca = await join('synthetic-willow-3306',{legalName:'Leah Martin',template:source.id,locationId:locations[0].id,managerPersonId:s.managera.person})
     const ny = await join('synthetic-willow-3307',{legalName:'Owen Blake',template:source.id,locationId:locations[1].id})
     const beforeCase = await api(`cases/${ca.case}`), beforePerson = await api(`people/${ca.person}`)

@@ -80,6 +80,10 @@ export async function createLegalEntity(env: Bindings, actor: Actor, input: Inpu
   return await createNamed(env, actor, 'wl_legal_entities', input.text('name', { max: 120 }))
 }
 
+export function legalEntities(env: Bindings) {
+  return all<{ id: string; name: string }>(env, 'SELECT id, name FROM wl_legal_entities ORDER BY name')
+}
+
 /** One legal entity per employment period; the choice applies to the whole period and is audited. */
 export async function setPeriodEntity(env: Bindings, actor: Actor, input: Input) {
   requirePermission(actor, 'people.manage')
@@ -126,7 +130,7 @@ export async function settings(env: Bindings) {
     locations: await all(env, 'SELECT id, name, timezone, work_state AS workState FROM wl_locations ORDER BY name'),
     departments: await all(env, 'SELECT id, name, division_id AS divisionId FROM wl_departments ORDER BY name'),
     divisions: await all(env, 'SELECT id, name FROM wl_divisions ORDER BY name'),
-    legalEntities: await all(env, 'SELECT id, name FROM wl_legal_entities ORDER BY name'),
+    legalEntities: await legalEntities(env),
     schedules: (await all(env, 'SELECT * FROM wl_schedules ORDER BY name')).map(row => ({ id: row.id, name: row.name, minutes: Object.fromEntries(WEEKDAYS.map(day => [day, row[day]])), weeklyMinutes: WEEKDAYS.reduce((sum, day) => sum + row[day], 0) })),
     categories: (await all(env, 'SELECT * FROM wl_doc_categories ORDER BY name')).map(row => ({ id: row.id, name: row.name, subjectReads: !!row.subject_reads, managerReads: !!row.manager_reads, acknowledgement: !!row.acknowledgement })),
   }

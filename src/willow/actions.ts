@@ -1,4 +1,8 @@
+import { approvePolicy, previewPolicy } from './leave-policy/review'
+import { approveSheet, correctPunch, punch, submitSheet } from './time/actions'
 import { savePerformanceEntry } from './performance/entries'
+import { signW4, receiveW4 } from './tax-forms/store'
+import { recordTexasNewHireReceipt } from './texas-new-hires'
 import { auditedSigning } from './sign/action-audit'
 import { prepareSignature } from './sign/payloads'
 import { previewWorkflowSignatures, issueWorkflowSignatures, verifyWorkflowSignatures } from './workflow-signing'
@@ -21,14 +25,16 @@ import { writeCompensationRecord } from './compensation/records'
 import { editJobField } from './job-write'
 import { proposeDocument } from './document-write'
 import { editOtherPersonal } from './levels/other-personal'
-import { createPacket, withdrawPacket } from './preboarding'
+import { createPacket, decideContacts, savePacketType, withdrawPacket } from './preboarding'
 import { inviteApplicant, revokeApplicantInvitation, closeApplication } from './eeo-applicants'
-import { createHiringOpening, setHiringTeam, addHiringCandidate, moveHiringCandidate, scoreHiringCandidate, addHiringResume } from './hiring'
+import { createHiringOpening, setHiringTeam, addHiringCandidate, moveHiringCandidate, scoreHiringCandidate, addHiringResume, changePosting, sendHiringEmail } from './hiring'
+import { saveHiringEmailTemplate } from './hiring-email'
 import { previewLevel, applyLevel } from './levels/actions'
 import { createReviewCycle, assignReview, respondReview, closeReviewCycle } from './performance/cycles'
 import { calibrateReview, releaseReview, withholdReview, acknowledgeReview, appealReview } from './performance/releases'
 import { saveGoal, checkinGoal, finishDevelopment } from './performance/goals'
 import { createSurvey, closeSurvey, createActionPlan, completeActionPlan } from './surveys/setup'
+import { offerBenefit, respondToBenefit, confirmBenefitCoverage } from './benefits/enrollment'
 import { respondSurvey, hideSurveyComment } from './surveys/responses'
 import { defineBand } from './compensation/bands'
 import { createCycle, approveBudget, publishCycle } from './compensation/cycles'
@@ -56,11 +62,12 @@ import { decideChange, editChange, requestChange } from './change-requests/reque
 // Every state change in Willow, by name. The same handler serves the HTML form
 // door (/app/do/NAME) and the JSON door (/api/willow/NAME) used by agents.
 import type { Bindings } from '../auth.server'
-import type { Actor } from './actor'
+import { saveLocale, type Actor } from './actor'
 import { acknowledge, addDocument } from './documents'
 import { configureEmployer, createCategory, createDepartment, createDivision, createLegalEntity, createLocation, createSchedule, setDepartmentDivision, setPeriodEntity } from './employer'
 import type { Input } from './input'
-import { accrue, adjust, approveOpening, approvePolicy, cancelLeave, correctLeave, createPolicy, decideLeave, openAccount, requestLeave, withdrawLeave } from './leave'
+import { accrue, adjust, approveOpening, cancelLeave, correctLeave, createPolicy, decideLeave, openAccount, requestLeave, withdrawLeave } from './leave'
+import { removeHoliday, saveHoliday } from './leave-holidays'
 import { completeCase, completeTask, createTemplate, scheduleMover, startJoiner, startLeaver } from './lifecycle'
 import { importAccess, bulkGiveAccess, configureDefaultAccess, endAccess, giveAccess, setPermissions } from './members'
 import { acknowledgeBatch, createBatch, discardBatch, exportBatch } from './payroll'
@@ -80,6 +87,7 @@ import { approveWorkPolicy, scheduleWork } from './work'
 import { runWorkNow } from './work-scheduler'
 
 export const actions: Record<string, Handler> = {
+  'time.punch': punch, 'time.correct': correctPunch, 'time.submit': submitSheet, 'time.approve': approveSheet,
   'okta.configure':configureOkta, 'okta.link':linkOktaAccount, 'okta.preview':previewOkta, 'okta.apply':applyOkta, 'okta.observe':observeOkta, 'okta.exception.close':closeOktaException,
   'workflow.step.approve': workflowStepApprove, 'workflow.preview': previewAiWorkflow, 'workflow.draft': createAiWorkflowDraft, 'workflow.publish': publishAiWorkflow,
   'ai.handbook.write':writeHandbook, 'ai.handbook.approve':approveHandbook, 'ai.handbook.include':includeHandbook, 'ai.handbook.withdraw':withdrawHandbook,
@@ -87,12 +95,16 @@ export const actions: Record<string, Handler> = {
   'ai.configure': configureAi, 'ai.policy.include': includeAiPolicy, 'policy.answer': policyAnswer,
   'webhook.register':registerWebhook,'webhook.disable':disableWebhook,'webhook.approve':approveWebhook,'webhook.replay':replayWebhook,'webhook.run':runWebhooksNow,
   'preboarding.send': createPacket, 'preboarding.withdraw': withdrawPacket,
+  'preboarding.packetType': savePacketType, 'preboarding.contacts.decide': decideContacts,
   'hiring.selfId.invite': inviteApplicant, 'hiring.selfId.withdraw': revokeApplicantInvitation, 'hiring.close': closeApplication,
   'hiring.opening': createHiringOpening, 'hiring.team': setHiringTeam, 'hiring.candidate': addHiringCandidate, 'hiring.move': moveHiringCandidate, 'hiring.scorecard': scoreHiringCandidate, 'hiring.resume': addHiringResume,
+  'hiring.posting.approve': changePosting('approved'), 'hiring.posting.publish': changePosting('published'), 'hiring.posting.close': changePosting('closed'),
+  'hiring.email.template.save': saveHiringEmailTemplate, 'hiring.email.send': sendHiringEmail,
   'level.preview': previewLevel, 'level.apply': applyLevel,
   'survey.create': createSurvey, 'survey.close': closeSurvey, 'survey.respond': respondSurvey,
   'survey.plan': createActionPlan, 'survey.plan.complete': completeActionPlan, 'survey.comment.hide': hideSurveyComment,
   'training.course': createCourse, 'training.assign': assignTraining, 'training.complete': completeTraining, 'training.waive': waiveTraining, 'training.decide': decideTraining,
+  'benefits.offer': offerBenefit, 'benefits.respond': respondToBenefit, 'benefits.confirm': confirmBenefitCoverage,
   'performance.entry':savePerformanceEntry, 'performance.cycle': createReviewCycle, 'performance.assign': assignReview, 'performance.respond': respondReview, 'performance.close': closeReviewCycle,
   'performance.correct': correctReview, 'performance.note': calibrateReview, 'performance.release': releaseReview, 'performance.withhold': withholdReview, 'performance.ack': acknowledgeReview, 'performance.appeal': appealReview,
   'goal.create': saveGoal, 'goal.checkin': checkinGoal, 'goal.complete': finishDevelopment,
@@ -150,6 +162,7 @@ export const actions: Record<string, Handler> = {
   'department.division': (env, actor, input) => setDepartmentDivision(env, actor, input),
   'entity.create': (env, actor, input) => createLegalEntity(env, actor, input),
   'period.entity': (env, actor, input) => setPeriodEntity(env, actor, input),
+  'texasNewHire.receipt': recordTexasNewHireReceipt,
   'schedule.create': (env, actor, input) => createSchedule(env, actor, input),
   'category.create': (env, actor, input) => createCategory(env, actor, input),
   'member.permissions': (env, actor, input, request) => setPermissions(env, actor, input, request),
@@ -189,16 +202,21 @@ export const actions: Record<string, Handler> = {
   'document.add': (env, actor, input) => addDocument(env, actor, input),
   'document.acknowledge': (env, actor, input) => acknowledge(env, actor, input),
   'policy.write': (env, actor, input) => createPolicy(env, actor, input),
+  'policy.preview': previewPolicy,
   'policy.approve': (env, actor, input) => approvePolicy(env, actor, input),
   'account.open': (env, actor, input) => openAccount(env, actor, input),
   'account.approve': (env, actor, input) => approveOpening(env, actor, input),
   'leave.accrue': (env, actor, input) => accrue(env, actor, input),
   'leave.adjust': (env, actor, input) => adjust(env, actor, input),
+  'leave.holiday.save': saveHoliday,
+  'leave.holiday.remove': removeHoliday,
+  'member.locale': saveLocale,
   'leave.request': (env, actor, input) => requestLeave(env, actor, input),
   'leave.decide': (env, actor, input) => decideLeave(env, actor, input),
   'leave.withdraw': (env, actor, input) => withdrawLeave(env, actor, input),
   'leave.cancel': (env, actor, input) => cancelLeave(env, actor, input),
   'leave.correct': (env, actor, input) => correctLeave(env, actor, input),
+  'w4.sign': signW4, 'w4.receive': receiveW4,
   'payroll.draft': (env, actor, input) => createBatch(env, actor, input),
   'payroll.discard': (env, actor, input) => discardBatch(env, actor, input),
   'payroll.export': (env, actor, input) => exportBatch(env, actor, input),

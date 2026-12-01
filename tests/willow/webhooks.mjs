@@ -4,6 +4,7 @@ import { harness } from './harness.mjs'
 import { fixture, day } from './regression-fixture.mjs'
 import { verifyWillowWebhook } from '../../public/willow-webhook-verifier.mjs'
 import { signatureWebhookProof } from './sign-webhooks.mjs'
+import { taskTooltipProof } from './levels-bulk-browser.mjs'
 
 export async function webhookProof(h,owner,fx,deliveries,receiver) {
  const api=(path,body,status)=>h.api(path,owner,body,status)
@@ -371,10 +372,7 @@ async function webhookBrowserProof(h,owner,hr,id,action) {
    assert.equal((await page.goto(h.origin+path)).status(),200)
    await page.evaluate(()=>document.fonts.ready)
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Webhook controls fit '+width)
-   const tip=page.getByRole('tooltip',{name:'Your tasks'}),bell=page.locator('.bell')
-   await page.locator('h1').click();await page.mouse.move(0,0);await page.waitForTimeout(350)
-   await bell.hover();await page.waitForTimeout(150);assert.equal(await tip.isVisible(),false)
-   await tip.waitFor({state:'visible'});await page.mouse.move(0,0);await bell.focus();assert.equal(await tip.isVisible(),true)
+   await taskTooltipProof(page)
    if(action==='consent')assert.equal(await page.locator('form').filter({has:page.locator('input[name=webhook][value="'+id+'"]')}).getByRole('button',{name:'Activate webhook'}).count(),1)
    if(action==='replay') {await page.getByText('Delivery paused; owner review required',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Replay delivery'}).count(),1)}
    if(action==='stop')assert.equal(await page.getByRole('button',{name:'Stop delivery'}).count(),1)

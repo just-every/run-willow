@@ -4,7 +4,7 @@ import { requireOwner, type Actor } from '../actor'
 import { all, commit, insist, now, one, stmt } from '../core'
 import { isDate } from '../dates'
 import type { Input } from '../input'
-import { TABLE_VERSION, isClass, type Contractor } from './rules'
+import { TABLE_VERSION, isClass, type ClassKey, type Contractor } from './rules'
 
 export const MAPPING_KINDS = ['document_category', 'custom_field', 'record_table'] as const
 export type MappingKind = typeof MAPPING_KINDS[number]
@@ -29,6 +29,11 @@ export async function adoptTable(env: Bindings, actor: Actor, input: Input) {
 export async function stateRules(env: Bindings) {
   return await all<{ id: number; state: string; decision: string; class: string; years: number | null; citation: string | null; recorded_at: number }>(env,
     'SELECT id, state, decision, class, years, citation, recorded_at FROM wl_retention_states ORDER BY id')
+}
+
+export function stateRuleYears(rules: Awaited<ReturnType<typeof stateRules>>, states: ReadonlySet<string>, cls: ClassKey) {
+  return Math.max(0, ...rules.filter(rule => states.has(rule.state) && rule.decision === 'longer' &&
+    (rule.class === 'all' || rule.class === cls)).map(rule => rule.years ?? 0))
 }
 
 export async function recordState(env: Bindings, actor: Actor, input: Input) {

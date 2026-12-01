@@ -10,11 +10,11 @@
   --ink-3: #6d6273;        /* labels, table heads, meta, hints */
   --line: #eee8ee;         /* hairlines between rows, card borders */
   --line-strong: #ddd3de;  /* input borders */
-  --accent: #b1054f;       /* selected nav, primary buttons, links, focus */
-  --accent-hover: #970443;
-  --accent-wash: #fbe9f2;  /* selected row, selected nav, the agent card */
-  --accent-line: #f0c9dc;
-  --on-accent: #ffffff;
+  --accent: var(--willow-brand-accent, #b1054f); /* selected nav, primary buttons, links, focus */
+  --accent-hover: var(--willow-brand-hover, #970443);
+  --accent-wash: var(--willow-brand-wash, #fbe9f2);
+  --accent-line: var(--willow-brand-line, #f0c9dc);
+  --on-accent: var(--willow-brand-ink, #ffffff);
   --green: #2f9a5b;        /* agreed, done */
   --green-wash: #e6f4eb;
   --green-ink: #1d6d3e;

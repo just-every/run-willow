@@ -47,6 +47,47 @@ rer setup --owner-email you@example.com
 rer dev
 ```
 
+If you already cloned Willow (for example, to work on a branch), run the
+following **inside that checkout**. The installer command deliberately omits
+the repository argument.
+
+```sh
+curl -fsSL https://runeditrun.com/install.sh | sh -s -- install
+export PATH="$HOME/.local/bin:$PATH"
+rer install
+rer setup --owner-email owner@example.com --non-interactive
+rer dev
+```
+
+On a headless machine, use `--non-interactive` for explicit setup so rer can
+run without a browser or prompts. Keep terminal output from setup and dev
+private. The friendly text can repeat the credential in `RER_OPEN`.
+
+In a Linux container whose PID 1 does not reap exited children, run setup
+under an init process. With Tini available, retry using the same owner email
+if setup reached **First owner claimed** or **Your application is running
+locally** and then failed during cleanup:
+
+```sh
+tini -s -- rer setup --owner-email owner@example.com --non-interactive
+```
+
+Use the same wrapper for verification in that container. If you create the
+container yourself, you can also give it a reaping init at startup, for example
+with Docker's `--init`.
+
+If rer cannot download the exact Node or pnpm release, but npm can reach its
+registry, install both checkout pins and put them before the existing tools in
+the same terminal. Then retry `rer install` and continue with setup and dev.
+
+```sh
+npm install --prefix "$HOME/.rer/willow-local-tools" --no-save node@22.20.0 pnpm@10.12.4
+export PATH="$HOME/.rer/willow-local-tools/node_modules/.bin:$HOME/.local/bin:$PATH"
+node --version
+pnpm --version
+rer install
+```
+
 `rer dev` also bootstraps a fresh checkout without prompting, using a local
 owner at `owner@<checkout-name>.test` and the manifest's local defaults. Run
 `rer setup` first when you want to supply the real owner mailbox.
@@ -76,9 +117,12 @@ A persona becomes someone's manager or an employee when HR records a person
 with the persona's work email (`manager@dev.localhost`, `employee@dev.localhost`)
 and presses **Give access** on that person. With `dev` already running, these
 print a fresh `RER_OPEN` for that persona and exit. The legacy `dev --login`
-flag uses the same automatic sign-in; it does not open an email outbox. Stop `dev` with
-`rer dev --stop` or Ctrl-C, and stop `preview` with
+flag uses the same automatic sign-in. Stop `dev` with `rer dev --stop`, or
+Ctrl-C if you started it with `--foreground`. Stop `preview` with
 `rer preview --stop` before build, verification or deployment dry runs.
+If a Linux container reports `Local lifecycle failed (SyntaxError)` while
+stopping, check whether the old loopback address is still reachable. Once it
+has stopped responding, repeat the stop command to clear the stale entry.
 
 ```sh
 rer verify                                   # checks, build, typecheck, email-link and flow proofs
@@ -106,8 +150,8 @@ reactivated by recovery. A Business can prepare a deploy with email off using
 Cloudflare account. With email off, the owner runs `rer signin` from the checkout
 that deployed Willow with its Cloudflare credentials. Email sign-in, invitations
 and notices require a provider. See [Deployment](OPERATIONS.md#deployment).
-Pins: Node 22.20.0 and pnpm 10.12.4, selected
-automatically. `RUN-LOCALLY.md` and `SEED-COMMAND-CONTRACT.md` are shared Base
+Pins: Node 22.20.0 and pnpm 10.12.4, declared in `package.json`. rer tries to
+acquire both automatically. `RUN-LOCALLY.md` and `SEED-COMMAND-CONTRACT.md` are shared Base
 references. Their captured-mail and legacy `--login` instructions are stale;
 use the local sign-in steps above and [Getting started](docs/getting-started.md).
 
@@ -134,14 +178,34 @@ use the local sign-in steps above and [Getting started](docs/getting-started.md)
   their working schedule, reads documents shared with them and acknowledges
   receipt (not a signature), and completes their own joiner tasks.
 
+## Adapt Willow for an employer
+
+Use the [adaptation guide](AGENTS.consumer.md) to change the installed brand,
+define an employee field and publish a workflow. The
+[Kettle & Crumb example](examples/kettle-and-crumb/README.md) walks through
+all three using a fictional Auckland bakery.
+
+## Federal W-4 onboarding
+
+In **Settings**, create or revise a joiner template. Add an employee task and
+choose **Collect federal W-4** as its Willow action, then review and publish the
+template. Use it for a US hire and give the person Willow access. The employee
+can open the task, sign the 2026 federal form and download a copy from their
+joiner case. The same page keeps their signed versions and payroll receipt
+history when they submit a replacement.
+
+A payroll member with **Read compensation** and **Payroll handoff** opens
+**Payroll → Review federal W-4 forms**, reviews the current signed PDF and
+records its effective date. The receipt belongs to that signed version.
+
 ## Moving in
 
-The first move-in kit reads a BambooHR employee report (CSV or Excel, by
-BambooHR's documented field names), a time-off balance CSV and a documents ZIP.
-The preview writes nothing; apply is bound to the reviewed preview; balances
-arrive as proposals to sign off; undo removes an untouched import and refuses
-once anything was built on it. See [IMPORTING.md](IMPORTING.md) and the
-[cutover checklist](FIELD-AUTHORITY.md#cutover-checklist).
+Move in reads BambooHR employee reports, job and compensation history, time-off
+balances and documents, plus Rippling employee grid reports and HiBob General
+reports. The owner reviews and applies the preview. Balances arrive as proposals
+to sign off, and undo removes an untouched import. [Export and upload
+instructions](docs/move-in.md) · [Import protocol](IMPORTING.md) ·
+[Cutover checklist](FIELD-AUTHORITY.md#cutover-checklist)
 
 ## Documents
 

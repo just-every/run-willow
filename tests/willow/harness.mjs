@@ -18,6 +18,17 @@ export async function freePort() {
   return port
 }
 
+// Access changes stay ordered. Finish each batch of independent reads before
+// applying the next grant, revoking access or closing the test Worker.
+export async function crawlDoors(urls, visit) {
+  const batchSize = 6
+  for (let start = 0; start < urls.length; start += batchSize) {
+    const results = await Promise.allSettled(urls.slice(start, start + batchSize).map(visit))
+    const failure = results.find(result => result.status === 'rejected')
+    if (failure) throw failure.reason
+  }
+}
+
 // Wrangler redraws the complete migration table after every file. Drain it
 // without a synchronous buffer ceiling; keep only bounded failure diagnostics.
 async function wranglerCommand(args, env) {
@@ -34,6 +45,73 @@ async function wranglerCommand(args, env) {
   })
 }
 
+async function migrationSource() {
+  const configPath = resolve('dist/server/wrangler.json')
+  const config = JSON.parse(await readFile(configPath, 'utf8'))
+  const database = config.d1_databases.find(item => item.binding === 'DB')
+  assert.ok(database?.migrations_dir, 'the built Worker declares its production migrations')
+  const source = resolve(dirname(configPath), database.migrations_dir)
+  const migrations = (await readdir(source)).filter(name => name.endsWith('.sql')).sort()
+  assert.ok(migrations.length > 0, 'the built Worker has production migrations to apply')
+  return { config, database, source, migrations }
+}
+
+// Wrangler starts a new workerd for each migration. Apply the same SQL batches
+// through the test Worker's D1 binding, including when reopening its state.
+// Command and historical upgrade proofs exercise Wrangler's actual CLI.
+async function migrateDatabase(mf, splitSql) {
+  const { database, source, migrations } = await migrationSource()
+  const db = await mf.getD1Database('DB')
+  const ledger = '"' + (database.migrations_table ?? 'd1_migrations').replaceAll('"', '""') + '"'
+  await db.prepare(`CREATE TABLE IF NOT EXISTS ${ledger} (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT UNIQUE,
+    applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+  )`).run()
+  const { results } = await db.prepare(`SELECT name FROM ${ledger}`).all()
+  const applied = new Set(results.map(row => row.name))
+  for (const name of migrations) {
+    if (applied.has(name)) continue
+    const sql = await readFile(join(source, name), 'utf8')
+    const statements = splitSql(sql).map(statement => db.prepare(statement))
+    statements.push(db.prepare(`INSERT INTO ${ledger} (name) VALUES (?)`).bind(name))
+    try {
+      await db.batch(statements)
+    } catch (cause) {
+      throw new Error(`Worker database migration ${name} failed: ${cause.message}`, { cause })
+    }
+  }
+}
+
+async function upgradeDatabase(directory, vars, upgrade) {
+  const envFile = join(directory, 'local.env')
+  await writeFile(envFile, Object.entries(vars).map(([key, value]) => `${key}=${value}`).join('\n') + '\n', { mode: 0o600 })
+  const wrangler = 'node_modules/wrangler/bin/wrangler.js'
+  const env = workerEnvironment()
+  try {
+    // Seed the historical schema before applying the remaining migrations.
+    const { config, database, source, migrations } = await migrationSource()
+    assert.ok(migrations.includes(upgrade.before), 'the upgrade boundary is an actual migration')
+    const staged = join(directory, 'upgrade-migrations')
+    await mkdir(staged)
+    const copied = await Promise.allSettled(migrations.filter(name => name < upgrade.before).map(name => copyFile(join(source, name), join(staged, name))))
+    for (const result of copied) if (result.status === 'rejected') throw result.reason
+    const stagedConfig = join(directory, 'upgrade-wrangler.json')
+    await writeFile(stagedConfig, JSON.stringify({ name: config.name, compatibility_date: config.compatibility_date, d1_databases: [{ ...database, migrations_dir: staged }] }))
+    const local = ['DB', '--local', '--persist-to', directory, '--config', stagedConfig, '--env-file', envFile]
+    await wranglerCommand([wrangler, 'd1', 'migrations', 'apply', ...local], env)
+    const fixture = join(directory, 'upgrade-fixture.sql')
+    await writeFile(fixture, upgrade.sql)
+    await wranglerCommand([wrangler, 'd1', 'execute', ...local, '--file', fixture], env)
+    const result = execFileSync(process.execPath, [wrangler, 'd1', 'execute', ...local, '--command', upgrade.snapshot, '--json'], { encoding: 'utf8', env })
+    await wranglerCommand([wrangler, 'd1', 'migrations', 'apply', 'DB', '--local', '--persist-to', directory, '--config', 'dist/server/wrangler.json', '--env-file', envFile], env)
+    return JSON.parse(result).flatMap(item => item.results)
+  } finally {
+    // The artifact producer refuses Wrangler's migration scratch directory.
+    await rm('dist/server/.wrangler', { recursive: true, force: true })
+  }
+}
+
 export async function harness({ bindings = {}, transientBindings = {}, provider, persistTo, port: chosenPort, scheduled = false, upgrade } = {}) {
   // The fake provider edge runs beside the real production Worker on local TLS.
   process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'
@@ -43,51 +121,12 @@ export async function harness({ bindings = {}, transientBindings = {}, provider,
   await mkdir(directory, {recursive:true})
   const secret = () => randomBytes(32).toString('base64url')
   const vars = { AUTH_LOCAL: 'false', AUTH_ORIGIN: origin, OWNER_EMAIL: 'owner@example.com', SESSION_SECRET: secret(), SETUP_TOKEN: secret(), MAIL_PROVIDER: 'sendgrid', MAIL_API_KEY: 'test-mail-key', MAIL_FROM: 'auth@localhost.test', RER_DEV_KEY: secret(), ...bindings }
-  await writeFile(join(directory, 'local.env'), Object.entries(vars).map(([key, value]) => `${key}=${value}`).join('\n') + '\n', { mode: 0o600 })
-  const wrangler = 'node_modules/wrangler/bin/wrangler.js'
-  const env = workerEnvironment()
-  // Upgrade inputs are persisted against the actual historical schema before
-  // Wrangler applies the remaining production migrations. No old Worker is faked.
   let upgradeSnapshot
-  try {
-   if (upgrade) {
-    const configPath = resolve('dist/server/wrangler.json')
-    const config = JSON.parse(await readFile(configPath, 'utf8'))
-    const database = config.d1_databases.find(item => item.binding === 'DB')
-    assert.ok(database?.migrations_dir, 'the built Worker declares its production migrations')
-    const source = resolve(dirname(configPath), database.migrations_dir)
-    const migrations = (await readdir(source)).filter(name => name.endsWith('.sql')).sort()
-    assert.ok(migrations.includes(upgrade.before), 'the upgrade boundary is an actual migration')
-    const staged = join(directory, 'upgrade-migrations')
-    await mkdir(staged)
-    const copied = await Promise.allSettled(migrations.filter(name => name < upgrade.before).map(name => copyFile(join(source, name), join(staged, name))))
-    for (const result of copied) if (result.status === 'rejected') throw result.reason
-    const stagedConfig = join(directory, 'upgrade-wrangler.json')
-    await writeFile(stagedConfig, JSON.stringify({ name: config.name, compatibility_date: config.compatibility_date, d1_databases: [{ ...database, migrations_dir: staged }] }))
-    const local = ['DB', '--local', '--persist-to', directory, '--config', stagedConfig, '--env-file', join(directory, 'local.env')]
-    await wranglerCommand([wrangler, 'd1', 'migrations', 'apply', ...local], env)
-    const fixture = join(directory, 'upgrade-fixture.sql')
-    await writeFile(fixture, upgrade.sql)
-    await wranglerCommand([wrangler, 'd1', 'execute', ...local, '--file', fixture], env)
-    const result = execFileSync(process.execPath, [wrangler, 'd1', 'execute', ...local, '--command', upgrade.snapshot, '--json'], { encoding: 'utf8', env })
-    upgradeSnapshot = JSON.parse(result).flatMap(item => item.results)
-   }
-   await wranglerCommand([wrangler, 'd1', 'migrations', 'apply', 'DB', '--local', '--persist-to', directory, '--config', 'dist/server/wrangler.json', '--env-file', join(directory, 'local.env')], env)
-  } catch (error) {
-    const diagnostics = error.stderr?.toString() || error.stdout?.toString()
-    if (diagnostics) console.error(diagnostics)
-    if (!persistTo) await rm(directory, { recursive: true, force: true })
-    throw error
-  } finally {
-    // Wrangler keeps its scratch (.wrangler/tmp) beside the emitted Worker's
-    // config; the artifact producer refuses that folder, so leave dist/server
-    // as rer build wrote it, even when migration setup fails.
-    await rm('dist/server/.wrangler', { recursive: true, force: true })
-  }
   const links = new Map(), businessMail=[]
   const capturedOutput = []
   let mf, mfOptions, convertOptions
-  {
+  try {
+    if (upgrade) upgradeSnapshot = await upgradeDatabase(directory, vars, upgrade)
     const require = createRequire(import.meta.url)
     const fromWrangler = createRequire(require.resolve('wrangler/package.json'))
     const { Miniflare, convertV4MiniflareOptions, Log, LogLevel } = fromWrangler('miniflare')
@@ -115,6 +154,13 @@ export async function harness({ bindings = {}, transientBindings = {}, provider,
     }
     mf = new Miniflare(convertOptions(mfOptions))
     await mf.ready
+    if (!upgrade) await migrateDatabase(mf, fromWrangler('wrangler').unstable_splitSqlQuery)
+  } catch (error) {
+    const diagnostics = error.stderr?.toString() || error.stdout?.toString()
+    if (diagnostics) console.error(diagnostics)
+    await mf?.dispose()
+    if (!persistTo) await rm(directory, { recursive: true, force: true })
+    throw error
   }
   const close = async () => {
     if (mf) await mf.dispose()

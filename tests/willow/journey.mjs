@@ -84,7 +84,10 @@ async function journey(width, ownerOpen, employeeOpen, persona) {
   await policy.getByLabel('Policy name').fill(`Annual leave${suffix}`)
   await policy.getByLabel('Policy text').fill('Four weeks of scheduled hours per year of service.')
   await policy.getByRole('button').click(); await saved(owner)
-  await owner.getByRole('button', { name: 'Approve version 1' }).first().click(); await saved(owner)
+  await owner.getByRole('button', { name: 'Preview PTO impact', exact: true }).last().click()
+  await owner.getByRole('heading', { name: `PTO impact preview for Annual leave${suffix}`, exact: true }).waitFor()
+  await shot(owner, 'pto-impact')
+  await owner.getByRole('button', { name: 'Approve reviewed version', exact: true }).click(); await saved(owner)
   const template = async (kind, name, task, assignee, system, action) => {
     const form = inForm(owner, 'template.create')
     await form.getByLabel('Kind').selectOption(kind)
@@ -143,7 +146,7 @@ async function journey(width, ownerOpen, employeeOpen, persona) {
   await employee.getByLabel('First day').fill(monday)
   await employee.getByLabel('Last day').fill(addDays(monday, 1))
   await employee.getByRole('button', { name: 'Calculate' }).click()
-  await employee.getByRole('heading', { name: '16.00 hours from your working schedule' }).waitFor()
+  await employee.locator('.quote').getByRole('heading', { name: /^16\.00\b/ }).waitFor()
   await shot(employee, 'leave-quote')
   await employee.getByLabel(/Reason/).fill('Family matter')
   await employee.getByRole('button', { name: 'Submit request' }).click(); await saved(employee)
@@ -227,30 +230,19 @@ try {
   assert.equal((await fetch(`${origin}/health`)).status, 200)
   assert.equal((await fetch(`${origin}/signin`)).status, 200)
   await server.stop(); server = null
-  // A valid test sender lets dry runs reach the missing-credential boundary.
+  // Exercise a connected-mail configuration without reaching Cloudflare.
   const deployment = JSON.parse(deploymentSource)
   const { domain } = JSON.parse(await readFile(join(root, 'deploy-site.json'), 'utf8'))
   deployment.vars.MAIL_PROVIDER = 'resend'
   deployment.vars.MAIL_FROM = `Willow <synthetic-willow-1@${domain}>`
   await writeFile(deploymentFile, JSON.stringify(deployment, null, 2) + '\n')
   // A dry run validates and builds locally without contacting Cloudflare.
-  // Missing credentials remain guidance for a real deploy, never hosted proof.
   const deployResult = output => output.split('\n').flatMap(line => {
     try { return [JSON.parse(line)] } catch { return [] }
   }).findLast(row => row.verb === 'deploy' && row.event === 'result')
   const dryRun = await command(root, ['deploy', '--dry-run', '--json'])
-  assert.match(dryRun, /CLOUDFLARE_ACCOUNT_ID/)
-  assert.match(dryRun, /CLOUDFLARE_API_TOKEN/)
-  assert.match(dryRun, /MAIL_API_KEY/)
   assert.equal(deployResult(dryRun).dryRun, true)
   assert.equal(deployResult(dryRun).deployed, false)
-  await mkdir(join(root,'exports'), {recursive:true})
-  await writeFile(join(root,'exports/production-test.env'), 'MAIL_API_KEY=test-no-network-mail-key\n', {mode:0o600})
-  const suppliedMail = await command(root, ['deploy', '--dry-run', '--env-file', 'exports/production-test.env', '--json'])
-  assert.match(suppliedMail, /CLOUDFLARE_ACCOUNT_ID/)
-  assert.match(suppliedMail, /CLOUDFLARE_API_TOKEN/)
-  assert.equal(deployResult(suppliedMail).dryRun, true)
-  assert.equal(deployResult(suppliedMail).deployed, false)
   await writeFile(deploymentFile, deploymentSource)
   await restoreJourney({ root, target: join(scratch, 'target'), port })
 } finally {

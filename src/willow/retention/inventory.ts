@@ -5,6 +5,7 @@ import { AGENT_CUSTODY } from '../agent-door/custody'
 // cannot add a store the erasure forgets.
 // Parameters: ?1 person id, ?2 their member id, ?3 work email, ?4 employee number, ?5 member email (all lower-case, '' when absent).
 import type { ClassKey } from './rules'
+import { TEXAS_NEW_HIRE_WORK_KIND } from '../texas-new-hires'
 
 export type Kind = 'identity' | 'erase' | 'access' | 'authored' | 'history' | 'custody' | { class: ClassKey }
 export interface Store {
@@ -17,13 +18,18 @@ export interface Store {
   /** Epoch-millisecond or ISO-date expression naming when a row was recorded. */
   ms?: string
   date?: string
-  /** Frozen EEO-1 run rows are kept until a submission confirmation or abandonment, which EEO-004 records; until then they carry no expiry. */
-  awaiting?: boolean
+  /** Reason a record's retention clock cannot yet be established. */
+  awaiting?: string
   /** Expression for each row's blob size; the row owns one blob in the FILES bucket. */
   blob?: string
+  /** Size of a binary value stored in the row itself. */
+  inlineBytes?: string
 }
 
 const PER = '(SELECT id FROM wl_periods WHERE person_id = ?1)'
+const TEXAS_HIRE_WORK = `t.source IN (SELECT '${TEXAS_NEW_HIRE_WORK_KIND}:' || id FROM wl_periods WHERE person_id = ?1)`
+const BENEFIT_WORK = `EXISTS(SELECT 1 FROM wl_benefit_offers b WHERE b.period_id IN ${PER}
+  AND t.source IN ('benefit-enrollment:'||b.id, 'benefit-enrollment-hr:'||b.id))`
 const TERMS = `(SELECT id FROM wl_terms WHERE period_id IN ${PER})`
 const ACC = `(SELECT id FROM wl_leave_accounts WHERE period_id IN ${PER})`
 const REQ = '(SELECT id FROM wl_leave_requests WHERE person_id = ?1)'
@@ -34,12 +40,31 @@ const OP = '(SELECT id FROM oa_operators WHERE lower(email) = ?5)'
 const APPS = "(SELECT id FROM wl_hiring_applications WHERE ?3 <> '' AND lower(contact_email) = ?3)"
 const SELFC = '(SELECT id FROM wl_self_changes WHERE person_id = ?1)'
 const SURVEYA = '(SELECT id FROM wl_survey_answers WHERE member_id = ?2)'
-const MEMBER_ROWS = (table: string, column: string): Store => ({ id: `${table}:${column}`, table, label: `${table.replace(/^wl_/, '').replace(/_/g, ' ')} authored by the person`, kind: 'authored', from: `${table} t WHERE t.${column} = ?2${table === 'wl_comp_records' || table === 'wl_sign_requests' ? ' AND t.person_id <> ?1' : ['wl_sign_events', 'wl_sign_payloads'].includes(table) ? ' AND t.request_id NOT IN (SELECT id FROM wl_sign_requests WHERE person_id=?1)' : ''}` })
+const SUBJECT_ROWS: Record<string, string> = {
+  wl_comp_records: 't.person_id = ?1',
+  wl_sign_requests: 't.person_id = ?1',
+  wl_sign_events: 't.request_id IN (SELECT id FROM wl_sign_requests WHERE person_id=?1)',
+  wl_sign_payloads: 't.request_id IN (SELECT id FROM wl_sign_requests WHERE person_id=?1)',
+  wl_hiring_events: `t.application_id IN ${APPS}`,
+}
+const MEMBER_ROWS = (table: string, column: string): Store => {
+  const subjectRows = SUBJECT_ROWS[table]
+  return { id: `${table}:${column}`, table, label: `${table.replace(/^wl_/, '').replace(/_/g, ' ')} authored by the person`, kind: 'authored',
+    from: `${table} t WHERE t.${column} = ?2${subjectRows ? ` AND NOT (${subjectRows})` : ''}` }
+}
 
 const cls = (key: ClassKey): Kind => ({ class: key })
 const s = (id: string, table: string, label: string, kind: Kind, from: string, extra: Partial<Store> = {}): Store => ({ id, table, label, kind, from: `${table} t WHERE ${from}`, ...extra })
+const W4_VERSIONS = `(SELECT id FROM wl_w4_versions WHERE case_id IN ${CASES})`
+const W4_WORK = `t.source IN (SELECT 'w4-receipt:' || id FROM wl_w4_versions WHERE case_id IN ${CASES})`
+const W4_RETENTION = 'Until the related employment tax due and payment dates are confirmed'
 
 export const STORES: Store[] = [
+  s('w4_receipt_work', 'wl_work_schedule', 'Federal W-4 receipt schedules', 'erase', W4_WORK),
+  s('w4_receipt_history', 'wl_work_history', 'Federal W-4 receipt work history', 'erase', W4_WORK),
+  s('w4_receipt_deliveries', 'wl_work_deliveries', 'Federal W-4 receipt reminders', 'erase', W4_WORK),
+  s('w4_receipts', 'wl_w4_receipts', 'Federal W-4 payroll receipts', cls('employment_tax'), `t.version_id IN ${W4_VERSIONS}`, { awaiting: W4_RETENTION }),
+  s('w4_versions', 'wl_w4_versions', 'Federal W-4 signed certificates', cls('employment_tax'), `t.case_id IN ${CASES}`, { awaiting: W4_RETENTION, inlineBytes: 'length(t.pdf)' }),
   s('signature_notifications','wl_sign_notifications','Signature notice delivery custody','erase','t.request_id IN (SELECT id FROM wl_sign_requests WHERE person_id=?1)',{ms:'t.created_at'}),
   s('signature_workflows','wl_workflow_signatures','Signature workflow custody','erase',"t.task_id IN (SELECT id FROM wl_case_tasks WHERE case_id IN (SELECT id FROM wl_cases WHERE person_id=?1))",{ms:'t.issued_at'}),
   s('signature_cohorts','wl_sign_cohorts','Signature enrollment and outreach consent','authored',"t.initiator=?2 OR t.hr_member=?2",{ms:'t.created_at'}),
@@ -58,10 +83,15 @@ export const STORES: Store[] = [
   s('webhook_deliveries','wl_webhook_deliveries','Outbound webhook delivery custody','erase','t.person_id = ?1',{ms:'t.created_at'}),
   s('people', 'wl_people', 'Legal name, preferred name, work email and employee number', 'identity', 't.id = ?1'),
   s('private', 'wl_person_private', 'Private contact details, address and date of birth', 'identity', 't.person_id = ?1'),
+  s('benefit_offers', 'wl_benefit_offers', 'Benefits offers, elections and carrier confirmations', 'erase', `t.period_id IN ${PER}`, { ms: 'COALESCE(t.confirmed_at,t.responded_at,t.offered_at)' }),
+  s('benefit_work_schedule', 'wl_work_schedule', 'Benefits reminder schedules', 'erase', BENEFIT_WORK, { ms: 't.updated_at' }),
+  s('benefit_work_history', 'wl_work_history', 'Benefits reminder history', 'erase', BENEFIT_WORK, { ms: 't.at' }),
   s('periods', 'wl_periods', 'Employment periods', cls('payroll'), 't.person_id = ?1', { ms: 't.created_at', date: 't.end_date' }),
   s('terms', 'wl_terms', 'Employment terms and pay-rate history', cls('payroll'), `t.period_id IN ${PER}`, { ms: 't.recorded_at' }),
   s('pay', 'wl_term_pay', 'Compensation on each terms version', cls('payroll'), `t.term_id IN ${TERMS}`),
   s('entities', 'wl_period_entities', 'Legal-entity assignment of each period', cls('payroll'), `t.period_id IN ${PER}`, { ms: 't.set_at' }),
+  s('timesheets', 'wl_timesheets', 'Weekly timesheets and punches', cls('payroll'), 't.person_id = ?1', { ms: 'COALESCE(t.approved_at, t.submitted_at, t.created_at)' }),
+  s('texas_new_hire_receipts', 'wl_texas_new_hire_receipts', 'Texas new-hire filing receipts', cls('personnel'), `t.period_id IN ${PER}`, { ms: 't.recorded_at' }),
   s('leave_accounts', 'wl_leave_accounts', 'Leave accounts', cls('payroll'), `t.period_id IN ${PER}`, { ms: 't.created_at' }),
   s('leave_ledger', 'wl_ledger', 'Leave ledger entries', cls('payroll'), `t.account_id IN ${ACC}`, { ms: 't.recorded_at' }),
   s('leave_requests', 'wl_leave_requests', 'Time-off requests and decisions', cls('payroll'), 't.person_id = ?1', { ms: 't.requested_at' }),
@@ -97,6 +127,7 @@ export const STORES: Store[] = [
   s('review_summaries', 'wl_review_summaries', 'Review summaries', cls('personnel'), 't.person_id = ?1', { ms: 't.created_at' }),
   s('review_withholdings', 'wl_review_withholdings', 'Review withholdings', cls('personnel'), 't.summary_id IN (SELECT id FROM wl_review_summaries WHERE person_id = ?1)', { ms: 't.created_at' }),
   s('applications', 'wl_hiring_applications', 'Applications under the person\'s work email', cls('personnel'), `t.id IN ${APPS}`, { ms: 't.created_at' }),
+  s('application_events', 'wl_hiring_events', 'Application stage history', cls('personnel'), `t.application_id IN ${APPS}`, { ms: 't.at' }),
   s('resumes', 'wl_hiring_resumes', 'Resume versions', cls('personnel'), `t.application_id IN ${APPS}`, { ms: 't.uploaded_at', blob: 't.size' }),
   s('scorecards', 'wl_hiring_scorecards', 'Interviewer scorecards about the applicant', cls('personnel'), `t.application_id IN ${APPS}`, { ms: 't.created_at' }),
   s('doc_acks', 'wl_acknowledgements', 'Document receipts', cls('personnel'), 't.person_id = ?1', { ms: 't.at' }),
@@ -104,15 +135,17 @@ export const STORES: Store[] = [
   s('protected_absences', 'wl_protected_absences', 'Protected-leave absences', cls('protected_leave'), `t.case_id IN ${PCASES}`, { ms: 't.recorded_at' }),
   s('protected_certs', 'wl_protected_certifications', 'Protected-leave certifications', cls('protected_leave'), `t.case_id IN ${PCASES}`, { ms: 't.uploaded_at', blob: 't.size' }),
   s('preboard_eeo', 'wl_preboard_eeo_answers', 'Preboarding self-identification answers', cls('eeo'), 't.packet_id IN (SELECT id FROM wl_preboard_packets WHERE linked_person_id = ?1)', {ms:'t.recorded_at'}),
+  s('preboard_contacts', 'wl_preboard_contacts', 'Preboarding contact details and review', cls('personnel'), 't.packet_id IN (SELECT id FROM wl_preboard_packets WHERE linked_person_id = ?1)', {ms:'t.updated_at'}),
   s('preboard_packets', 'wl_preboard_packets', 'Preboarding invitations', 'erase', 't.linked_person_id = ?1', {ms:'t.created_at'}),
   s('preboard_identities', 'wl_preboard_identities', 'Preboarding contact identity', 'erase', 't.id IN (SELECT identity_id FROM wl_preboard_packets WHERE linked_person_id = ?1)', {ms:'t.created_at'}),
   s('applicant_eeo', 'wl_applicant_eeo_answers', 'Application self-identification answers', cls('eeo'), `t.application_id IN ${APPS}`, {ms:'t.recorded_at'}),
   s('applicant_eeo_invites', 'wl_applicant_eeo_invitations', 'Application self-identification invitations', 'erase', `t.application_id IN ${APPS}`, {ms:'t.invited_at'}),
   s('application_closures', 'wl_hiring_closures', 'Application closure decisions', cls('personnel'), `t.application_id IN ${APPS}`, {ms:'t.closed_at'}),
+  s('application_email', 'wl_hiring_email_deliveries', 'Candidate email delivery history', cls('personnel'), `t.application_id IN ${APPS}`, {ms:'t.attempted_at'}),
   s('eeo', 'wl_eeo_answers', 'EEO self-identification answers', cls('eeo'), 't.person_id = ?1', { ms: 't.recorded_at' }),
   s('eeo_recorded', 'wl_eeo_recorded', 'HR-recorded EEO categories', cls('eeo'), 't.person_id = ?1', { ms: 't.recorded_at' }),
-  s('eeo_run_rows', 'wl_eeo_run_rows', 'Frozen EEO-1 snapshot rows', cls('eeo'), 't.person_id = ?1', { awaiting: true }),
-  s('eeo_run_excluded', 'wl_eeo_run_excluded', 'EEO-1 snapshot exclusions', cls('eeo'), 't.person_id = ?1', { awaiting: true }),
+  s('eeo_run_rows', 'wl_eeo_run_rows', 'Frozen EEO-1 snapshot rows', cls('eeo'), 't.person_id = ?1', { awaiting: 'Until the run’s submission confirmation or abandonment' }),
+  s('eeo_run_excluded', 'wl_eeo_run_excluded', 'EEO-1 snapshot exclusions', cls('eeo'), 't.person_id = ?1', { awaiting: 'Until the run’s submission confirmation or abandonment' }),
   s('document_proposals','wl_document_proposals','Pending and decided document revision links','erase','t.person_id = ?1'),
   s('performance_entries','wl_performance_entries','Authored feedback and private meeting notes',cls('personnel'),'t.person_id=?1',{ms:'t.created_at'}),
   s('performance_entry_changes','wl_self_changes','Authored performance proposals',cls('personnel'),"t.person_id=?1 AND t.kind='performanceEntry'",{ms:'t.requested_at'}),
@@ -136,7 +169,10 @@ export const STORES: Store[] = [
   s('hiring_team', 'wl_hiring_team', 'Hiring-team memberships', 'access', 't.member_id = ?2'),
   s('notices', 'wl_notices', 'Email notice log entries to the person', 'erase', 't.recipient IN (?2, ?3, ?5)', { ms: 't.created_at' }),
   s('report_deliveries', 'wl_report_deliveries', 'Scheduled-report deliveries to the member', 'erase', 't.recipient IN (?2, ?3, ?5)', { ms: 't.created_at' }),
-  s('work_deliveries', 'wl_work_deliveries', 'Work-reminder deliveries to the member', 'erase', 't.recipient IN (?2, ?3, ?5)', { ms: 't.created_at' }),
+  s('work_deliveries', 'wl_work_deliveries', 'Work reminders to the member or about their benefits enrollment or Texas filing', 'erase',
+    `t.recipient IN (?2, ?3, ?5) OR ${BENEFIT_WORK} OR ${TEXAS_HIRE_WORK}`, { ms: 't.created_at' }),
+  s('texas_new_hire_work_schedule', 'wl_work_schedule', 'Texas new-hire filing work schedule', 'erase', TEXAS_HIRE_WORK, { ms: 't.updated_at' }),
+  s('texas_new_hire_work_history', 'wl_work_history', 'Texas new-hire filing work history', 'erase', TEXAS_HIRE_WORK, { ms: 't.at' }),
   s('report_recipients', 'wl_report_schedules', 'Report-recipient entries', 'access', "?2 <> '' AND instr(t.recipients_json, ?2) > 0"),
   s('alert_recipients', 'wl_date_alerts', 'Date-alert recipient entries', 'access', "?2 <> '' AND instr(t.recipients_json, ?2) > 0"),
   s('members', 'wl_members', 'Signed-in member record', 'access', 't.id = ?2', { ms: 't.created_at' }),
@@ -175,6 +211,8 @@ export const STORES: Store[] = [
 
 // Rows another person's records keep: the person's attribution is replaced by the erasure label.
 export const AUTHORED: [string, string][] = [
+  ['wl_w4_receipts', 'recorded_by'],
+  ['wl_texas_new_hire_receipts', 'recorded_by'],
   ['wl_sign_cohorts','initiator'], ['wl_sign_cohorts','hr_member'], ['wl_sign_payloads','member_id'], ['wl_sign_events','member_id'], ['wl_sign_requests','hr_member'], ['wl_sign_reviews','actor'], ['wl_sign_templates','recorded_by'], ['wl_sign_template_approvals','approved_by'],
   ['wl_okta_accounts','linked_by'], ['wl_okta_reviews','actor'], ['wl_okta_settings','approved_by'],
   ['wl_ai_policy_escalations','resolved_by'],
@@ -210,8 +248,10 @@ export const DYNAMIC = [...AGENT_CUSTODY,'wl_documents', 'wl_document_versions',
 /** Tables that hold no person's data, each with its reason. The preview refuses when a table is in neither list. */
 const NONE = (reason: string, ...tables: string[]): [string, string][] => tables.map(table => [table, reason])
 export const OUT_OF_SCOPE = new Map<string, string>([
+  ...NONE('role and work-state packet definitions contain requirements only', 'wl_preboard_packet_types'),
   ...NONE('Private erasure HMAC key and value-free source tombstones; installation archives preserve the fence', 'wl_retention_import_secret', 'wl_erased_import_keys', 'wl_import_erasure_fences'),
-  ...NONE('employer configuration', 'wl_okta_settings', 'wl_ai_handbooks', 'wl_ai_handbook_versions', 'wl_ai_handbook_approvals', 'wl_ai_handbook_inclusions', 'wl_ai_settings', 'wl_employer', 'wl_connections', 'wl_import_door', 'wl_payroll_layout', 'wl_work_policy', 'wl_locations', 'wl_departments', 'wl_divisions', 'wl_legal_entities', 'wl_schedules', 'wl_doc_categories'),
+  ...NONE('employer configuration', 'wl_okta_settings', 'wl_ai_handbooks', 'wl_ai_handbook_versions', 'wl_ai_handbook_approvals', 'wl_ai_handbook_inclusions', 'wl_ai_settings', 'wl_employer', 'wl_connections', 'wl_import_door', 'wl_payroll_layout', 'wl_work_policy', 'wl_locations', 'wl_departments', 'wl_divisions', 'wl_legal_entities', 'wl_schedules', 'wl_doc_categories', 'wl_hiring_email_templates'),
+  ...NONE('employer configuration', 'wl_company_holidays'),
   ...NONE('policy and template definitions', 'wl_training_courses', 'wl_sign_templates', 'wl_sign_template_approvals', 'wl_policy_versions', 'wl_leave_policies', 'wl_leave_policy_rules', 'wl_template_tasks', 'wl_levels', 'wl_level_permissions', 'wl_level_scope_values', 'wl_level_self_fields', 'wl_level_other_fields', 'wl_level_document_categories', 'wl_level_reports', 'wl_level_builtin_reports', 'wl_level_settings', 'wl_level_job_fields', 'wl_level_compensation_fields', 'wl_level_leave_fields', 'wl_level_performance_fields', 'wl_level_approvals', 'wl_hiring_openings', 'wl_review_cycles', 'wl_company_announcements', 'wl_company_folders', 'wl_company_files'),
   ...NONE('the erasure window: one row inside the journaled erasure batch, never committed', 'wl_erasure_window'),
   ...NONE('restricted custody of records already removed from every live table: owner-read only, purged by rule', 'wl_retained_records'),

@@ -2,6 +2,31 @@
 import assert from 'node:assert/strict'
 import { evidenceDirectory } from './evidence.mjs'
 
+export async function taskTooltipProof(page) {
+  const bell = page.locator('.bell')
+  const tip = page.getByRole('tooltip', { name: 'Your tasks' })
+  await page.mouse.move(0, 0)
+  await bell.evaluate(element => element.blur())
+  await tip.waitFor({ state: 'hidden' })
+  await bell.evaluate(element => {
+    element.tooltipAtHover = undefined
+    element.addEventListener('pointerenter', () => {
+      const tooltip = element.querySelector('[role="tooltip"]')
+      const hidden = getComputedStyle(tooltip).visibility === 'hidden'
+      const transition = tooltip.getAnimations().find(animation => animation.transitionProperty === 'visibility')
+      element.tooltipAtHover = { hidden, delay: transition?.effect.getTiming().delay ?? 0 }
+    }, { once: true })
+  })
+  await bell.hover()
+  const hover = await bell.evaluate(element => element.tooltipAtHover)
+  assert.ok(hover?.hidden && hover.delay >= 150, 'The tooltip stays hidden through the early hover interval')
+  await tip.waitFor({ state: 'visible' })
+  await page.mouse.move(0, 0)
+  await tip.waitFor({ state: 'hidden' })
+  await bell.focus()
+  assert.equal(await tip.isVisible(), true, 'Keyboard focus shows the tooltip immediately')
+}
+
 export async function bulkBrowserProof(page,h,owner,{members,level,location,priorAssignments}) {
  const ids=members.map(m=>m.id)
  const assigned=data=>Object.fromEntries(ids.map(id=>[id,data.assignments.filter(a=>a.member_id===id).map(a=>a.level_id).sort()]))
@@ -164,9 +189,7 @@ export async function scopedDelegationBrowserProof(h,owner,staff,{location,origi
   const capture=async(name,width)=>{
    await page.evaluate(()=>document.fonts.ready)
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
-   const bell=page.locator('.bell'),tip=page.getByRole('tooltip',{name:'Your tasks'})
-   await page.mouse.move(0,0);await bell.hover();await page.waitForTimeout(150);assert.equal(await tip.isVisible(),false);await tip.waitFor({state:'visible'})
-   await page.mouse.move(0,0);await bell.focus();assert.equal(await tip.isVisible(),true)
+   await taskTooltipProof(page)
    await page.screenshot({path:evidenceDirectory+'/ROLE-003-scoped-'+name+'-'+width+'.png',fullPage:true})
   }
   for(const width of [1440,390]) {

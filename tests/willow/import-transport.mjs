@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 const digest = value => createHash('sha256').update(value).digest('hex')
-export function imports(h, cookie) {
+export function imports(h, cookie, source = 'bamboohr') {
   const request = async (action, body, expected=200, headers={}) => {
-    const response=await fetch(`${h.origin}/api/operator/import/${action}`, {method:'POST',headers:{cookie,origin:h.origin,'content-type':'application/json','x-import-source':'bamboohr',...headers},body:JSON.stringify(body)})
+    const response=await fetch(`${h.origin}/api/operator/import/${action}`, {method:'POST',headers:{connection:'close',cookie,origin:h.origin,'content-type':'application/json','x-import-source':source,...headers},body:JSON.stringify(body)})
     const result=await response.json()
     assert.equal(response.status,expected,`${action}: ${response.status} ${JSON.stringify(result).slice(0,350)}`)
     return result
@@ -14,7 +14,7 @@ export function imports(h, cookie) {
     let uploadId
     for(let index=0;index<totalChunks;index++) {
       const chunk=bytes.subarray(index*65_536,(index+1)*65_536)
-      uploadId=(await request('uploads',{uploadId,name:'bamboohr-bundle.json',bundleSha256,totalBytes:bytes.length,totalChunks,index,chunkSha256:digest(chunk),base64:chunk.toString('base64')})).uploadId
+      uploadId=(await request('uploads',{uploadId,name:`${source}-bundle.json`,bundleSha256,totalBytes:bytes.length,totalChunks,index,chunkSha256:digest(chunk),base64:chunk.toString('base64')})).uploadId
     }
     const inventory=await request('uploads',{uploadId})
     assert.equal(inventory.complete,true)

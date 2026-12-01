@@ -1,4 +1,4 @@
-// HIRING-003: real forms for the current manual pipeline; no provider simulation.
+// HIRING-003: native forms for hiring review and candidate correspondence.
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
@@ -104,6 +104,15 @@ export async function hiringBrowser(h, s) {
    assert.equal(result.scorecards.filter(c=>c.author===s.hr.member).length,1)
    assert.equal(result.timeline.length,2)
    await capture(hp,'candidate-history')
+   await mp.goto(h.origin+candidatePath)
+   await mp.getByRole('link',{name:'Preview acknowledgment email'}).click()
+   const mailCard=mp.locator('#candidate-email')
+   assert.ok(await mailCard.getByText('marisol@example.test',{exact:true}).isVisible())
+   assert.match(await mailCard.locator('pre').innerText(),/Hi Marisol Chen,/)
+   await capture(mp,'candidate-email-preview')
+   await save(mp,'Send acknowledgment email')
+   assert.ok(await mp.getByRole('row').filter({hasText:'Acknowledgment email'}).getByText('Accepted by mail provider').isVisible())
+   await capture(mp,'candidate-email-status')
    assert.equal((await op.goto(h.origin+candidatePath)).status(),404)
    assert.ok(!(await op.textContent('body')).includes('Marisol'))
    await hp.goto(h.origin+openingPath)

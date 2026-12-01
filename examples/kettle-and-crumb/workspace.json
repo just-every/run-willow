@@ -1,0 +1,59 @@
+{
+  "employer": {
+    "name": "Kettle & Crumb",
+    "timezone": "Pacific/Auckland",
+    "country": "NZ",
+    "currency": "NZD"
+  },
+  "field": {
+    "key": "production_stream",
+    "label": "Production stream",
+    "classification": "general",
+    "type": "select",
+    "required": true,
+    "employeeRead": true,
+    "managerRead": true,
+    "retired": false,
+    "validation": {
+      "options": [
+        { "value": "Bakehouse", "label": "Bakehouse" },
+        { "value": "Retail counter", "label": "Retail counter" },
+        { "value": "Wholesale dispatch", "label": "Wholesale dispatch" }
+      ]
+    }
+  },
+  "template": {
+    "kind": "joiner",
+    "name": "Bakery first shift",
+    "taskTitle": [
+      "Check the employment agreement and first roster",
+      "Assign a shift buddy and confirm the first shift handover",
+      "Walk through allergen separation and tray labelling"
+    ],
+    "taskAssignee": ["hr", "manager", "manager"],
+    "taskDueDays": ["-2", "-1", "0"],
+    "taskEvidence": ["yes", "", "yes"]
+  },
+  "report": {
+    "name": "Bakery roster by production stream",
+    "columns": ["name", "jobTitle", "custom.production_stream"],
+    "asOf": "today",
+    "status": "all"
+  },
+  "joiners": [
+    {
+      "legalName": "Maia Te Aho",
+      "workEmail": "maia@kettleandcrumb.test",
+      "employmentType": "full_time",
+      "jobTitle": "Route coordinator",
+      "customValues": { "production_stream": "Wholesale dispatch" }
+    },
+    {
+      "legalName": "Aroha Martin",
+      "workEmail": "aroha@kettleandcrumb.test",
+      "employmentType": "part_time",
+      "jobTitle": "Retail shift lead",
+      "customValues": { "production_stream": "Retail counter" }
+    }
+  ]
+}
