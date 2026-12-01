@@ -118,7 +118,8 @@
           "agent-surface.json",
           "migrations/core/0106_agent_custody.sql",
           "migrations/core/0107_agent_owner_binding.sql",
-          "migrations/core/0109_hiring_email.sql"
+          "migrations/core/0109_hiring_email.sql",
+          "migrations/core/0110_hiring_email_provider.sql"
         ]
       }
     },

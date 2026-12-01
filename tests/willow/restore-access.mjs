@@ -235,7 +235,9 @@ try {
     .map(({ table, row }) => ({ table, row }))
     .toSorted((a, b) => a.table.localeCompare(b.table) || a.row.kind.localeCompare(b.row.kind))
   assert.deepEqual(hiringRows(items).filter(item => item.table === hiringTables[0]).map(item => item.row), candidateTemplates)
-  assert.equal(hiringRows(items).find(item => item.table === hiringTables[1]).row.id, candidateDelivery.id)
+  const archivedDelivery = hiringRows(items).find(item => item.table === hiringTables[1]).row
+  assert.equal(archivedDelivery.id, candidateDelivery.id)
+  assert.equal(archivedDelivery.provider, 'sendgrid')
   assert.ok(!items.some(item => ['wl_api_credentials', 'wl_api_credential_limits','wl_oauth_tokens','wl_oauth_codes','wl_oauth_refresh','wl_webhooks','wl_webhook_deliveries'].includes(item.table)), 'Credential custody and limits have no archived rows')
   for (const table of ['wl_eeo_answers', 'wl_eeo_recorded', 'wl_contractor_status']) assert.ok(items.some(item => item.table === table), `EEO-001: ${table} is in the owner archive`)
   // ROLE-001: portable authority is the exact union of direct and assigned grants.

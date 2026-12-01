@@ -66,11 +66,10 @@ function mailbox(value: string): string | null {
   try { return parseAddress(value).email } catch { return null }
 }
 
-function blockedDelivery(env: Bindings, sender: MailSender | undefined, mail: MailMessage): DeliveryBlock | null {
-  if (mailOff(env)) return 'candidate_email_off'
-  if (!sender || !mailbox(mail.from)) return 'candidate_email_unavailable'
+function blockedDelivery(provider: Bindings['MAIL_PROVIDER'], sender: MailSender | undefined, mail: MailMessage): DeliveryBlock | null {
+  if (provider === 'none') return 'candidate_email_off'
+  if (!provider || !sender || !mailbox(mail.from)) return 'candidate_email_unavailable'
   if (mailbox(mail.to[0]) !== mail.to[0]) return 'invalid_candidate_email_recipient'
-  const provider = env.RER_DEMO === '1' || env.AUTH_LOCAL === 'true' ? 'development' : env.MAIL_PROVIDER
   try {
     validateMessage(mail, provider)
     return null
@@ -92,8 +91,10 @@ async function prepareCandidateEmail(env: Bindings, candidate: Candidate, openin
     headers: { 'Auto-Submitted': 'auto-generated' },
   }
   const sender = operatorMail(env)
+  const local = env.RER_DEMO === '1' || env.AUTH_LOCAL === 'true'
+  const provider = local && !mailOff(env) ? 'development' : env.MAIL_PROVIDER
   const digest = await sha256Hex(JSON.stringify([candidate.id, message]))
-  return { preview: { ...message, digest, blocked: blockedDelivery(env, sender, mail) }, sender, mail }
+  return { preview: { ...message, digest, blocked: blockedDelivery(provider, sender, mail) }, sender, provider, mail }
 }
 
 export async function previewCandidateEmail(env: Bindings, candidate: Candidate, opening: Opening, selection: string) {
@@ -113,7 +114,7 @@ async function deliver(sender: MailSender, mail: MailMessage): Promise<Outcome> 
 
 export async function sendCandidateEmail(env: Bindings, actor: Actor, candidate: Candidate, opening: Opening, input: Input) {
   input.only(['application', 'kind', 'digest', 'returnTo'])
-  const { preview, sender, mail } = await prepareCandidateEmail(env, candidate, opening, input.text('kind'))
+  const { preview, sender, provider, mail } = await prepareCandidateEmail(env, candidate, opening, input.text('kind'))
   insist(preview.digest === input.text('digest', { max: 64 }), 'stale', 409)
   insist(!preview.blocked && sender, preview.blocked ?? 'candidate_email_unavailable', 409)
   const { kind, revision } = preview
@@ -129,8 +130,8 @@ export async function sendCandidateEmail(env: Bindings, actor: Actor, candidate:
       guard(env, 'stale', source, ...sourceParams),
       guard(env, 'stale', 'NOT EXISTS(SELECT 1 FROM wl_hiring_email_deliveries WHERE application_id=? AND kind=?)', candidate.id, kind),
       guard(env, 'stale', 'EXISTS(SELECT 1 FROM wl_hiring_email_templates WHERE kind=? AND revision=?)', kind, revision),
-      stmt(env, "INSERT INTO wl_hiring_email_deliveries(id,application_id,kind,template_revision,attempted_at,status) VALUES (?,?,?,?,?,'pending')",
-        id, candidate.id, kind, revision, now()),
+      stmt(env, "INSERT INTO wl_hiring_email_deliveries(id,application_id,kind,template_revision,attempted_at,status,provider) VALUES (?,?,?,?,?,'pending',?)",
+        id, candidate.id, kind, revision, now(), provider),
     ], { actor: actor.id, action: 'hiring.email.attempt', subject: candidate.id, detail: { kind, revision } })
   } catch (error) {
     if (!(error instanceof WillowError && error.code === 'stale')) throw error

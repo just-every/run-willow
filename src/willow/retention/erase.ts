@@ -8,11 +8,11 @@ import { confirmPreboarding } from './preboarding'
 import { erasureStatements, invalidateTransfersStatements, redactionStatements } from '@runeditrun/rer/modules/portability/journal'
 import type { Bindings } from '../../auth.server'
 import { requireOwner, type Actor } from '../actor'
-import { addDays } from '../dates'
 import { all, commit as commitBatch, guard, insist, newId, now, one, stmt, WillowError } from '../core'
 import type { Input } from '../input'
 import { confirmApplicant } from './applicant'
 import { redactPayroll } from './payroll'
+import { providerRequestStatements } from './providers'
 import { captureErasureSql, retireImportCustody } from './import-custody'
 import { AUTHORED, AUTHORED_STORES, STORES, type Store } from './inventory'
 import { COMPENSATION_AUTHORSHIP, compensationRedactions } from './compensation'
@@ -163,7 +163,7 @@ export async function confirmErasure(env: Bindings, actor: Actor, input: Input) 
   statements.push(
     stmt(env, 'INSERT INTO wl_erasure_receipts (id, request_id, label, source, received_on, approved_by, approved_at, digest, counts_json, blobs_total, blobs_bytes, scrubbed_json, copies_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       erasureId, request.id, label, request.source, request.received_on, actor.id, at, digest, JSON.stringify(counts), blobList.length, blobList.reduce((sum, [, size]) => sum + size, 0), JSON.stringify(scrubbed), JSON.stringify(view.copies)),
-    ...view.copies.providers.map(provider => stmt(env, 'INSERT INTO wl_provider_requests (id, erasure_id, provider, copies, assignee, due_date, opened_at) VALUES (?, ?, ?, ?, ?, ?, ?)', newId(), erasureId, provider.provider, provider.copies, actor.id, addDays(actor.today, 30), at)),
+    ...providerRequestStatements(env, actor, erasureId, at, view.copies.providers),
     ...blobList.map(([sha, size]) => stmt(env, 'INSERT INTO wl_erasure_blobs (erasure_id, sha256, size) VALUES (?, ?, ?)', erasureId, sha, size)),
     stmt(env, "UPDATE wl_erasure_requests SET status = 'confirmed', confirmed_digest = ?, confirmed_by = ?, confirmed_at = ?, receipt_id = ? WHERE id = ? AND status = 'open'", digest, actor.id, at, erasureId, request.id),
     ...await erasureStatements(env.DB, 'wl_people', { id: subject.personId }), ...await redactionStatements(env.DB), ...await invalidateTransfersStatements(env.DB),

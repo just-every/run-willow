@@ -89,12 +89,19 @@ try {
   await api('leave.decide', { request: leave.id, decision: 'approve' })
   const signing = await retentionSignatures(h, owner, s, { person: q, cookie: quinnCookie }, directory)
   const leaver = await api('leaver.start', { period: quinn.period, template: f.templates.leaver, endDate: day(-1), reason: 'Resigned' })
+  const earlierOpening = await api('hiring.opening', { name: 'Earlier role', stages: ['New', 'Hired'], members: [s.managera.member] })
+  const earlierApplication = await api('hiring.candidate', { opening: earlierOpening.id, name: 'Quinn', contactEmail: 'quinn@example.com', source: 'Referral' })
+  await api('hiring.move', { application: earlierApplication.id, revision: 1, stage: 'Hired' })
+  const earlierPreview = (await api(`hiring/applications/${earlierApplication.id}?email=acknowledgment`)).emailPreview
+  assert.equal((await api('hiring.email.send', { application: earlierApplication.id, kind: earlierPreview.kind, digest: earlierPreview.digest })).status, 'accepted')
+  const candidateMail = { provider: 'sendgrid (candidate email)', copies: 1 }
 
   // Before any decision: every blocker is named and nothing can be confirmed.
   const first = await preview('owner', q)
   const kinds = new Set(first.blockers.map(b => b.kind))
   for (const kind of ['open_case', 'retention_not_adopted', 'state_unconfirmed', 'unmapped_class', 'pending_self_change']) assert.ok(kinds.has(kind), `${kind} blocks`)
   assert.equal(first.confirmable, false)
+  assert.ok(first.copies.providers.some(copy => copy.provider === candidateMail.provider && copy.copies === candidateMail.copies))
   assert.ok(first.items.some(item=>item.id==='ai_policy_followup'&&item.rows>0),'The real HR contact request is included in the erasure preview')
   const byId = Object.fromEntries(first.items.map(item => [item.id, item]))
   for (const id of ['people', 'private', 'periods', 'terms', 'leave_accounts', 'eeo', 'members', 'sessions', 'audit', 'cases', `custom_field:${badge.id}`, `documents:${offers}`, `documents:${forms}`, 'document_proposals','training_assignments','training_events','training_changes','training_change_decisions','performance_entries']) assert.ok(byId[id]?.rows > 0, `${id} is classified`)
@@ -232,6 +239,7 @@ try {
   assert.equal((await api('erasure.confirm', { person: q, digest: final.digest }, 409)).error, 'erasure_request_required')
   await preview('owner', q, 404)
   await api(`people/${q}`, undefined, 404)
+  await api(`hiring/applications/${earlierApplication.id}`, undefined, 404)
   assert.ok(!(await api('people')).some(person => person.id === q), 'the directory no longer lists the person')
   assert.equal((await h.raw('/api/willow/me', { cookie: quinnCookie })).status, 401, 'their session ended')
   await assert.rejects(h.signIn('quinn@example.com'), /no sign-in message/)
@@ -258,7 +266,7 @@ try {
   assert.ok(!JSON.stringify(receipt).match(new RegExp([q, quinnMember, 'quinn', 'Quinn'].join('|'))), 'the receipt holds no identifier')
   await browserEvidence(h, owner, [['receipt', `/app/retention/receipts/${erased.receipt}`], ['retained', '/app/retention/retained']])
   assert.equal(receipt.source, 'own_request')
-  assert.deepEqual(receipt.providerRequests.map(r => [r.provider, r.status, r.open]).sort(), [['Email notice provider', 'open', true],['OpenAI (minimized leave inputs)','open',true],['Webhook destination https://synthetic-willow-16002.example.com','open',true]].sort(), 'Every outside recipient gets tracked deletion work')
+  assert.deepEqual(receipt.providerRequests.map(r => [r.provider, r.status, r.open]).sort(), [['Email notice provider', 'open', true],['OpenAI (minimized leave inputs)','open',true],['Webhook destination https://synthetic-willow-16002.example.com','open',true],[candidateMail.provider,'open',true]].sort(), 'Every outside recipient gets tracked deletion work')
   const providerWork = (await get('owner', 'work')).items.find(item => item.kind === 'provider-deletion')
   assert.ok(providerWork, 'the request is the owner\'s FLOW-002 work')
   const requestId = receipt.providerRequests.find(row=>row.provider==='Email notice provider').id
@@ -351,6 +359,7 @@ try {
   assert.equal((await api('hiring.email.send', { application: candidate.id, kind: email.kind, digest: email.digest })).status, 'accepted')
   const applicantPlan = await get('owner', `erasure/preview?application=${candidate.id}`)
   assert.deepEqual(applicantPlan.blockers, [])
+  assert.deepEqual(applicantPlan.copies.providers, [candidateMail])
   assert.deepEqual(applicantPlan.items.map(row => [row.id, row.disposition, row.class]).sort(), [['application_email', 'retained', 'personnel'], ['applications', 'retained', 'personnel'], ['events', 'retained', 'personnel'], ['resumes', 'retained', 'personnel'], ['scorecards', 'retained', 'personnel']])
   await as('managera', `erasure/preview?application=${candidate.id}`, undefined, 403)
   const applicantErased = await api('erasure.confirm', { application: candidate.id, digest: applicantPlan.digest })
@@ -360,7 +369,9 @@ try {
   const applicantFound = await findText(directory, ['priya.applicant@example.com', 'Priya Applicant', candidate.id, 'synthetic-willow-10'])
   assert.deepEqual(Object.keys(applicantFound), ['wl_retained_records'], `only custody holds the applicant: ${JSON.stringify(applicantFound)}`)
   assert.ok(!JSON.stringify(await api('audit')).includes('priya.applicant@example.com'))
-  assert.equal((await api(`erasure/receipts/${applicantErased.receipt}`)).totals.retained, applicantPlan.summary.retained)
+  const applicantReceipt = await api(`erasure/receipts/${applicantErased.receipt}`)
+  assert.equal(applicantReceipt.totals.retained, applicantPlan.summary.retained)
+  assert.deepEqual(applicantReceipt.providerRequests.map(row => [row.provider, row.copies, row.open]), [[candidateMail.provider, candidateMail.copies, true]])
 
   await importErasure(h, owner, f, transfer, planned, juno, directory)
   await payrollErasure(h, owner, f)

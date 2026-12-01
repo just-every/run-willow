@@ -3,11 +3,27 @@
 // its stated reason or expiry, or failed. Failed and unanswered requests stay open.
 import type { Bindings } from '../../auth.server'
 import type { Actor } from '../actor'
-import { all, commit, insist, one, stmt } from '../core'
-import { isDate } from '../dates'
+import { all, commit, insist, newId, one, stmt } from '../core'
+import { addDays, isDate } from '../dates'
 import type { Input } from '../input'
 
 export const OUTCOMES = ['deleted', 'retained', 'failed'] as const
+type ProviderCopies = { provider: string; copies: number }
+
+export async function candidateMailCopies(env: Bindings, applications: string[]): Promise<ProviderCopies[]> {
+  if (!applications.length) return []
+  // An interrupted or refused submission can still have reached the provider.
+  return all<ProviderCopies>(env, `SELECT COALESCE(provider, 'Unknown mail provider') || ' (candidate email)' AS provider, COUNT(*) AS copies
+    FROM wl_hiring_email_deliveries
+    WHERE application_id IN (SELECT value FROM json_each(?)) AND provider IS NOT 'development'
+      AND (status IN ('pending','accepted','unconfirmed') OR failure IN ('mail_refused','mail_failed'))
+    GROUP BY wl_hiring_email_deliveries.provider ORDER BY 1`, JSON.stringify(applications))
+}
+
+export function providerRequestStatements(env: Bindings, actor: Actor, erasureId: string, at: number, copies: ProviderCopies[]) {
+  return copies.map(({ provider, copies }) => stmt(env, 'INSERT INTO wl_provider_requests (id, erasure_id, provider, copies, assignee, due_date, opened_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    newId(), erasureId, provider, copies, actor.id, addDays(actor.today, 30), at))
+}
 
 export async function providerRequests(env: Bindings, erasureId?: string) {
   return (await all<{ id: string; erasure_id: string; provider: string; copies: number; assignee: string; status: string; evidence: string | null; reason: string | null; expiry: string | null; due_date: string }>(env,

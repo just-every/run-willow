@@ -10,6 +10,7 @@ import { today as dayOf } from '../dates'
 import type { Input } from '../input'
 import { finishBlobs, moveRows, readTargets, type RowTarget } from './erase'
 import { holds } from './holds'
+import { candidateMailCopies, providerRequestStatements } from './providers'
 import { classExpiry, CLASSES, TABLE_VERSION } from './rules'
 import { adoption, contractorStatus } from './settings'
 import { BUSINESS_SEQUENCE, type Blocker, type Item } from './erasure'
@@ -63,13 +64,14 @@ export async function planApplicant(env: Bindings, actor: Actor, applicationId: 
   })
   blockers.sort((a, b) => (a.kind + a.ref).localeCompare(b.kind + b.ref))
   const request = await one<{ id: string; status: string; source: string; received_on: string }>(env, "SELECT id, status, source, received_on FROM wl_erasure_requests WHERE application_id = ? AND status IN ('open', 'confirmed')", applicationId)
-  const digest = await sha256Hex(JSON.stringify({ version: TABLE_VERSION, sequence, adopted: adopted?.id ?? null, holds: activeHolds.map(hold => [hold.id, hold.review_date]), contractor, applicationId, linked: linked.map(row => [row.id, row.stage]), items: items.map(item => [item.id, item.rows, item.bytes, item.disposition, item.expiry, item.hold]), blockers: blockers.map(b => [b.kind, b.ref]) }))
+  const providers = await candidateMailCopies(env, linked.map(row => row.id))
+  const digest = await sha256Hex(JSON.stringify({ version: TABLE_VERSION, sequence, adopted: adopted?.id ?? null, holds: activeHolds.map(hold => [hold.id, hold.review_date]), contractor, applicationId, linked: linked.map(row => [row.id, row.stage]), items: items.map(item => [item.id, item.rows, item.bytes, item.disposition, item.expiry, item.hold]), blockers: blockers.map(b => [b.kind, b.ref]), providers }))
   const total = (kind: Item['disposition']) => items.filter(item => item.disposition === kind).reduce((sum, item) => sum + item.rows, 0)
   const view = {
     person: { id: applicationId, name: app.name }, applicant: true, asOf: actor.today, tableVersion: TABLE_VERSION, adopted: adopted ? { version: adopted.table_version, at: adopted.adopted_at } : null, states: [] as string[],
     eligible: !blockers.some(b => b.kind === 'hired_applicant'), confirmable: blockers.length === 0, blockers, request, examined: stores.length,
     summary: { rows: items.reduce((sum, item) => sum + item.rows, 0), blobs: items.reduce((sum, item) => sum + item.blobs, 0), bytes: items.reduce((sum, item) => sum + item.bytes, 0), erased: total('erased'), anonymized: 0, redacted: 0, retained: total('retained'), held: total('held') },
-    items, copies: { exports: { count: 0, since: null as string | null, statement: 'Exports and archives made while this application existed may include the applicant; Willow does not record which people each contained.' }, providers: [] as { provider: string; copies: number }[] }, digest,
+    items, copies: { exports: { count: 0, since: null as string | null, statement: 'Exports and archives made while this application existed may include the applicant; Willow does not record which people each contained.' }, providers }, digest,
   }
   return { view, sequence, linked, email, name: app.name, stores }
 }
@@ -110,6 +112,7 @@ export async function confirmApplicant(env: Bindings, actor: Actor, input: Input
     stmt(env, 'UPDATE wl_erasure_requests SET application_id = ? WHERE application_id = ?', stubId, applicationId),
     stmt(env, 'INSERT INTO wl_erasure_receipts (id, request_id, label, source, received_on, approved_by, approved_at, digest, counts_json, blobs_total, blobs_bytes, scrubbed_json, copies_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       erasureId, request.id, label, request.source, request.received_on, actor.id, at, digest, JSON.stringify(counts), blobList.length, blobList.reduce((sum, [, size]) => sum + size, 0), JSON.stringify(scrubbed), JSON.stringify(plan.view.copies)),
+    ...providerRequestStatements(env, actor, erasureId, at, plan.view.copies.providers),
     ...blobList.map(([sha, size]) => stmt(env, 'INSERT INTO wl_erasure_blobs (erasure_id, sha256, size) VALUES (?, ?, ?)', erasureId, sha, size)),
     stmt(env, "UPDATE wl_erasure_requests SET status = 'confirmed', confirmed_digest = ?, confirmed_by = ?, confirmed_at = ?, receipt_id = ? WHERE id = ? AND status = 'open'", digest, actor.id, at, erasureId, request.id),
     ...await erasureStatements(env.DB, 'wl_hiring_applications', { id: applicationId }), ...await redactionStatements(env.DB), ...await invalidateTransfersStatements(env.DB),
