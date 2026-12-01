@@ -23,7 +23,7 @@ import { displayName, termsOn } from './people'
 import { hasApproval } from './levels/approvals'
 import { readsJobHistoryField } from './levels/job'
 import { leaveEmploymentConflict } from './leave-employment'
-import { companyHolidays, holidayDates, holidayFence, type LeaveDay } from './leave-holidays'
+import { companyHolidays, holidayDates, holidayFence, sameHolidayDates, type LeaveDay } from './leave-holidays'
 
 const BALANCE = '(SELECT COALESCE(SUM(minutes), 0) FROM wl_ledger WHERE account_id = ?)'
 
@@ -295,7 +295,7 @@ export async function decideLeave(env: Bindings, actor: Actor, input: Input) {
     if(credentialContext(requester)) live.guards.push(credentialFence(env,requester))
     const dates = holidayDates(json<{ days?: LeaveDay[] }>(request.calculation, {}).days ?? [])
     const current = await companyHolidays(env, request.start_date, request.end_date)
-    insist(JSON.stringify(dates) === JSON.stringify(current.map(holiday => holiday.date)), 'leave_holidays_changed', 409)
+    insist(sameHolidayDates(dates, current), 'leave_holidays_changed', 409)
     holidayGuards.push(holidayFence(env, request.start_date, request.end_date, dates))
   }
   await commit(env, [

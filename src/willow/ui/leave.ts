@@ -6,6 +6,8 @@ import { leaveOverrides } from '../protected-leave/overrides'
 import { formatDate, hours } from '../dates'
 import { Input } from '../input'
 import { approvals, calendarRange, leaveCalendar, leaveDetail, leaveFor, quote } from '../leave'
+import { holidayDates, sameHolidayDates } from '../leave-holidays'
+import { describeError } from './errors'
 import { area, avatar, field, form, h, hidden, page, select, table, tag } from './html'
 import { sentence } from './labels'
 
@@ -51,13 +53,15 @@ ${overrides.length?h`<section class="card" id="overrides"><h2>Balance override a
 export async function requestPage(env: Bindings, actor: Actor, id: string, url: URL) {
   const request = await leaveDetail(env, actor, id)
   const calendar = request.canDecide ? await leaveCalendar(env, actor, request.startDate, request.endDate) : null
+  const days = request.calculation.days ?? []
+  const holidayDatesChanged = calendar && !sameHolidayDates(holidayDates(days), calendar.holidays)
   const body = h`<p class="back"><a href="/app/leave">← Leave</a></p><h1>${request.name}: ${request.policy??'Leave request'}</h1>
 ${request.employmentConflict ? h`<section class="card"><h2>Approved leave needs HR review</h2><p>This request extends beyond the last day of employment, ${formatDate(request.employmentConflict.lastEmploymentDay)}. Cancel it or correct the dates below. Its deduction remains in the ledger until resolved.</p></section>` : ''}
 <section class="card"><dl class="facts"><dt>Dates</dt><dd>${formatDate(request.startDate)} – ${formatDate(request.endDate)}</dd><dt>Hours</dt><dd>${request.hours}</dd><dt>Status</dt><dd>${tag(request.status)}</dd>${request.corrects ? h`<dt>Corrects</dt><dd><a href="/app/leave/${request.corrects}">earlier request</a></dd>` : ''}${'reason' in request ? h`<dt>Reason (confidential)</dt><dd>${request.reason ?? '—'}</dd>` : ''}${request.decisionNote ? h`<dt>Decision note</dt><dd>${request.decisionNote}</dd>` : ''}${request.cancelNote ? h`<dt>Cancellation</dt><dd>${request.cancelNote}</dd>` : ''}${request.balanceMinutes === undefined ? '' : h`<dt>Balance now</dt><dd>${hours(request.balanceMinutes)} h</dd>`}</dl>
-<details><summary>Calculation</summary>${calculationTable(request.calculation.days ?? [])}</details>
+<details><summary>Calculation</summary>${calculationTable(days)}</details>
 <details><summary>Ledger entries</summary>${table(['Entry', 'Hours', 'Date'], request.ledger.map(entry => [sentence(String(entry.kind).replace(/_/g, ' ')), hours(entry.minutes), formatDate(entry.effective_date)]))}</details></section>
 ${calendar ? h`<section class="card"><h2>Team leave calendar</h2><p>${formatDate(calendar.startDate)} – ${formatDate(calendar.endDate)}</p>${calendarTable(calendar)}</section>` : request.coverage.length ? h`<section class="card"><h2>Also away</h2><ul>${request.coverage.map(item => h`<li>${item.name}: ${formatDate(item.startDate)} – ${formatDate(item.endDate)} (${item.status})</li>`)}</ul></section>` : ''}
-${request.canDecide ? h`<section class="card"><h2>Decide</h2>${form('leave.decide', `/app/leave/${id}`, [hidden('request', id), hidden('decision', 'approve'), field('Note', 'note', { required: false })], 'Approve')}${form('leave.decide', `/app/leave/${id}`, [hidden('request', id), hidden('decision', 'decline'), field('Note', 'note', { required: false })], 'Decline', { secondary: true })}</section>` : ''}
+${request.canDecide ? h`<section class="card"><h2>Decide</h2>${holidayDatesChanged ? h`<p>${describeError('leave_holidays_changed')}</p>` : form('leave.decide', `/app/leave/${id}`, [hidden('request', id), hidden('decision', 'approve'), field('Note', 'note', { required: false })], 'Approve')}${form('leave.decide', `/app/leave/${id}`, [hidden('request', id), hidden('decision', 'decline'), field('Note', 'note', { required: false })], 'Decline', { secondary: true })}</section>` : ''}
 ${request.status === 'pending' && request.person === actor.personId ? h`<section class="card">${form('leave.withdraw', `/app/leave/${id}`, [hidden('request', id)], 'Withdraw request', { secondary: true })}</section>` : ''}
 ${request.canCancel ? h`<section class="card"><h2>Cancel approved leave</h2><p class="muted">Canceling writes a reversing ledger entry; the history stays.</p>${form('leave.cancel', `/app/leave/${id}`, [hidden('request', id), field('Why', 'note')], 'Cancel leave', { secondary: true })}</section>` : ''}
 ${request.canCorrect ? h`<section class="card"><h2>Correct the dates</h2>${form('leave.correct', '/app/leave/{id}', [hidden('request', id), field('First day', 'startDate', { type: 'date', value: request.startDate }), field('Last day', 'endDate', { type: 'date', value: request.endDate }), field('Why', 'note')], 'Correct leave', { secondary: true })}</section>` : ''}`

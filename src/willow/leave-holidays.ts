@@ -34,7 +34,10 @@ export async function removeHoliday(env: Bindings, actor: Actor, input: Input) {
 
 export type LeaveDay = { date: string; minutes: number; schedule: string | null; holiday?: string }
 
-export const holidayDates = (days: LeaveDay[]) => days.filter(day => day.holiday).map(day => day.date)
+export const holidayDates = (days: Pick<LeaveDay, 'date' | 'holiday'>[]) => days.filter(day => day.holiday).map(day => day.date)
+
+export const sameHolidayDates = (dates: string[], holidays: { date: string }[]) =>
+  dates.length === holidays.length && dates.every((date, index) => date === holidays[index].date)
 
 /** Fence the dated holiday inputs in the same batch as the leave ledger writes. */
 export const holidayFence = (env: Bindings, start: string, end: string, dates: string[]) =>

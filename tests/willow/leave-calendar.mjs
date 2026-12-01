@@ -45,9 +45,15 @@ export async function leaveCalendarProof(h, cookie, ids) {
   const holidayDays = days => days.filter(day => day.holiday).map(({ date, minutes, holiday }) => [date, minutes, holiday])
   const expectedDays = holidays.map(({ date, name }) => [date, 0, name])
   assert.deepEqual(holidayDays(updated.days), expectedDays)
+  const employeeQuote = await h.raw(`${calendarPage}&account=${employee.account}`, { cookie: employee.session })
+  assert.equal(employeeQuote.status, 200)
+  const quoteHtml = await employeeQuote.text()
+  assert.match(quoteHtml, /56\.00 hours/)
+  for (const { name } of holidays) assert.ok(quoteHtml.includes(name))
 
   const overlap = { startDate: '2026-12-24', endDate: '2026-12-24' }
-  await h.api('leave.request', teammate.session, { account: teammate.account, ...overlap, reason: privateReason })
+  const teammateRequest = await h.api('leave.request', teammate.session, { account: teammate.account, ...overlap, reason: privateReason })
+  await h.api('leave.decide', manager.session, { request: teammateRequest.id, decision: 'approve' })
   await h.api('leave.request', outside.session, { account: outside.account, ...overlap, reason: outsideReason })
   const request = await h.api('leave.request', employee.session, { account: employee.account, ...dates, reason: privateReason })
   assert.equal(request.minutes, 56 * 60)
@@ -56,8 +62,11 @@ export async function leaveCalendarProof(h, cookie, ids) {
   assert.deepEqual(calendar.holidays, holidays)
   assert.deepEqual(calendar.absences, [
     { name: 'Calendar Employee', ...dates, status: 'pending' },
-    { name: teammateName, ...overlap, status: 'pending' },
+    { name: teammateName, ...overlap, status: 'approved' },
   ])
+  const hrCalendar = await api(`leave-calendar?${query}`)
+  assert.ok(hrCalendar.absences.some(absence => absence.name === outsideName))
+  assert.ok(!JSON.stringify(hrCalendar).includes(outsideReason))
   assert.deepEqual((await h.api(`leave-calendar?${query}`, employee.session)).holidays, holidays)
   const review = await h.raw(`/app/leave/${request.id}`, { cookie: manager.session })
   assert.equal(review.status, 200)
@@ -76,4 +85,25 @@ export async function leaveCalendarProof(h, cookie, ids) {
   assert.deepEqual(holidayDays(approved.calculation.days), expectedDays)
   assert.deepEqual(approved.ledger.map(entry => [entry.kind, entry.minutes]), [['reservation', -3360], ['release', 3360], ['use', -3360]])
   assert.equal(approved.balanceMinutes, 24 * 60)
+
+  const newHoliday = { date: '2027-01-04', name: 'Company closure' }
+  const stale = await h.api('leave.request', teammate.session, { account: teammate.account, startDate: newHoliday.date, endDate: newHoliday.date })
+  await api('leave.holiday.save', newHoliday)
+  const staleReview = await h.raw(`/app/leave/${stale.id}`, { cookie: manager.session })
+  assert.equal(staleReview.status, 200)
+  const staleHtml = await staleReview.text()
+  assert.ok(staleHtml.includes(newHoliday.name))
+  assert.doesNotMatch(staleHtml, /name="decision" value="approve"/)
+  const refused = await h.api('leave.decide', manager.session, { request: stale.id, decision: 'approve' }, 409)
+  assert.equal(refused.error, 'leave_holidays_changed')
+  const pending = await h.api(`leave/${stale.id}`, teammate.session)
+  assert.equal(pending.status, 'pending')
+  assert.deepEqual(pending.ledger.map(entry => [entry.kind, entry.minutes]), [['reservation', -480]])
+  await h.api('leave.withdraw', teammate.session, { request: stale.id })
+  const withdrawn = await h.api(`leave/${stale.id}`, teammate.session)
+  assert.deepEqual(withdrawn.ledger.map(entry => [entry.kind, entry.minutes]), [['reservation', -480], ['release', 480]])
+  await api('leave.holiday.remove', { date: newHoliday.date })
+  const laterCalendar = await h.api(`leave-calendar?startDate=${newHoliday.date}&endDate=${newHoliday.date}`, manager.session)
+  assert.deepEqual(laterCalendar.holidays, [])
+  assert.deepEqual(laterCalendar.absences, [])
 }
