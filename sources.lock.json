@@ -710,7 +710,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "5788ad756ac1473b908e62cc02def36b005a2a70b940dd9fec8013a6461f4741",
+      "sha256": "332402ada4ca8aea9c4621b475925b6bfec8480a4a513db965f516a0df6192ec",
       "executable": false
     },
     "agent-surface.json": {
@@ -746,7 +746,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "095ce6f0775511778a03bfc6cf85c27b0c55f507ff76dcfac2c90d91d26b1511",
+      "sha256": "0d0cf40fc71477254d56c9759c8b63ff3ee803fb644a98c0d69c1a158f453da0",
       "executable": false
     },
     "DEMO.md": {
@@ -838,7 +838,7 @@
       "executable": false
     },
     "EXPORTING.md": {
-      "sha256": "34adb2f2758b3c62442491e8ac793cb412054135251951ca07c2a99bbcc056a9",
+      "sha256": "7d66b0f519e7ddee4fabf76528d76aa83407e42c0335939f58f5efe67df08c34",
       "executable": false
     },
     "FIELD-AUTHORITY.md": {
@@ -6450,7 +6450,7 @@
       "executable": false
     },
     "tests/willow/custom-fields-browser.mjs": {
-      "sha256": "e65aaf29629c0ccfe61b82e35e08324a9ceba0738c0fff8356fb801144ba645b",
+      "sha256": "b637e1ef3a361414b769912bb0a6abefce9e12165d23ecf7119cb13404d87069",
       "executable": false
     },
     "tests/willow/custom-fields.mjs": {

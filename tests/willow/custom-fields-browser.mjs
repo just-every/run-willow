@@ -41,6 +41,15 @@ export async function browserEvidence(h, owner, staff, person, payrollBatch) {
             await page.getByText('Change or retire field', { exact: true }).first().click()
             await page.getByText('Definition history', { exact: true }).first().click()
           }],
+          ['/app/people', 'directory-search', async page => {
+            const form = page.locator('form.filters')
+            await form.getByLabel('Custom field', { exact: true }).selectOption('office_code')
+            await form.getByLabel('Custom field value', { exact: true }).fill('OPS-15')
+            await form.getByRole('button', { name: 'Search', exact: true }).click()
+            await page.getByRole('cell', { name: 'OPS-15', exact: true }).waitFor()
+            const fields = page.locator('#employee-export input[name="fields"][value="custom.office_code"]')
+            assert.equal(await fields.isChecked(), true)
+          }],
           ['/app/people', 'joiner', async page => {
             const form = page.locator('form[action="/app/do/joiner.start"]')
             await form.locator('[name="custom.office_code"]').fill('HQ')

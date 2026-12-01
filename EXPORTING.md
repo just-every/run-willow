@@ -24,7 +24,7 @@ directory. IDs or names may identify a location or department. Set
 `directoryField=<general-field-key>` and `directoryValue=<search>` to export
 only matching people. Include `custom.<key>` in `fields` to put their values
 in the file. Select options export their keys. Directory filters use fields
-that are active today and on the selected date.
+active on the selected date and exclude fields currently retired.
 
 To reuse selected values in a BambooHR-shaped employee report, supply its
 required identity and employment headers, create the destination custom field,
