@@ -6831,11 +6831,11 @@
       "executable": false
     },
     "tests/willow/levels-bulk-browser.mjs": {
-      "sha256": "593be759e8c983109c4149aa0f9df3520f255c0d30c6d7951f22972b54467d02",
+      "sha256": "45c85afc07f716b470a8f90e9709bcb22d307f7746daff85e165ffb7900399ba",
       "executable": false
     },
     "tests/willow/levels-bulk.mjs": {
-      "sha256": "d723ced300a07d811da01c4d272f33adae18debceab214f20654e5bc554226e0",
+      "sha256": "4cc9a5c93a13b1d64b43d649a7786a9fc656aec4c8764b8b07a10c48aef508c9",
       "executable": false
     },
     "tests/willow/levels-compensation-custody.mjs": {
@@ -6927,11 +6927,11 @@
       "executable": false
     },
     "tests/willow/levels-settings-api.mjs": {
-      "sha256": "2e4813d65465b02c2b37bb75655a61275cc1fcc36b9e562fd5cd5a2ffedeb052",
+      "sha256": "c0cda61c43eab4cd3e6fa517ef6cc8c71404f556e03fe48a262d8f8fe24b0520",
       "executable": false
     },
     "tests/willow/levels-settings-browser.mjs": {
-      "sha256": "8812ed868f121b90d92bf697a858638dab42d82ba27827f3b36c180cf42f2c5e",
+      "sha256": "f88b3a8cea299a3206e602538dcbeae1fd06f587ec54e530f4d5d952e42652f5",
       "executable": false
     },
     "tests/willow/levels-settings.mjs": {
@@ -7123,7 +7123,7 @@
       "executable": false
     },
     "tests/willow/webhooks.mjs": {
-      "sha256": "4909112a937d2993fd25802704ac86e1ef70f3dc8ab9890cdffb9ad3763df57c",
+      "sha256": "aee98c831e41bfd49710c09908dd778f488cbe7f1972b2f62d706f9f2c267e2f",
       "executable": false
     },
     "tests/willow/work-followup.mjs": {

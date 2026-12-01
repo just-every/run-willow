@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { imports } from './import-transport.mjs'
 import { HEADERS } from './fixtures.mjs'
 import { file } from './harness.mjs'
+import { taskTooltipProof } from './levels-bulk-browser.mjs'
 
 export async function bulkLevelProof(h, owner, staff, join) {
  const api=(path,body,status)=>h.api(path,owner,body,status)
@@ -340,9 +341,7 @@ export async function defaultAccessProof(h,owner,s) {
     await bulk.getByRole('button',{name:'Invite selected employees'}).click()
     await page.waitForURL(url=>url.searchParams.has('notice'))
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
-    const bell=page.locator('.bell'),tip=page.getByRole('tooltip',{name:'Your tasks'})
-    await bell.hover();await page.waitForTimeout(150);assert.equal(await tip.isVisible(),false);await tip.waitFor({state:'visible'})
-    await page.mouse.move(0,0);await bell.focus();assert.equal(await tip.isVisible(),true)
+    await taskTooltipProof(page)
     await page.screenshot({path:evidenceDirectory+'/ROLE-003-default-access-'+width+'.png',fullPage:true})
     await page.goto(h.origin+'/app/import')
     const importedForm=page.locator('form[action="/app/do/import.access"]').filter({has:page.locator('input[name="job"][value="'+imported.job.id+'"]')})
