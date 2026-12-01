@@ -43,7 +43,8 @@ an export column. This example uses those features without a schema change.
 
 Create **Toronto hire — conflicts clearance** under **Settings → Lifecycle
 templates** as a Joiner workflow. Add an HR task **Record conflicts clearance
-reference**, due **3 days before** the start date, with **Evidence required**.
+reference**, enter `-3` in **Due (days after the start, end or change date;
+negative for before)**, and set **Needs evidence** to **Yes**.
 Add an Employee task **Read the confidentiality and intake protocol**, due
 on the start date. Save it, review the draft and publish the reviewed version
 before starting a joiner. Use the new template whenever onboarding a Toronto
@@ -62,8 +63,8 @@ weekday schedule for each.
 Open Maya's case. Check that the HR task is due three days before her start
 date and attempts to complete it without evidence are refused. Record a
 synthetic reference such as `DEMO-CLEARANCE-001`. For a recovery sample, add
-a private HR document category through Settings and upload an invented
-clearance receipt to Maya's profile. Use synthetic contents.
+a private HR document category through Settings. Leave subject and manager
+visibility off, then upload an invented clearance receipt to Maya's profile.
 
 ## Find and export the practice group
 
@@ -77,7 +78,7 @@ count. The download uses the directory filter still in effect.
 ## Let the coordinator use the roster
 
 From **Reports → Custom reports** save **Investigations staffing** with Name,
-Job title and Department, and select Workplace Investigations as the report's
+Job title and Department, and enter Workplace Investigations as the report's
 department. Save an **All practice groups** report separately, for the owner.
 On Nora's person page, choose **Give access**. Follow the [saved report access
 guide](../../docs/access.md#give-someone-one-saved-report) to assign a named
@@ -100,8 +101,13 @@ same filter to `/app/exports/employees.csv` with `scope=organization` and
 `audience: {"kind":"everyone"}` to `company.announce` with its title,
 body, start date (`startsOn`) and `pinned: true`.
 
-After `report.save` and `access.give` return the report and member IDs,
-submit this plan to `level.preview`, substituting the returned IDs:
+`report.save` takes a `definition` object. For the Investigations roster, use
+`{"name":"Investigations staffing","columns":["name","jobTitle","department"],"department":"Workplace Investigations","asOf":"today"}`
+as the definition. Give Nora access with `access.give`, passing her person ID
+as `person`. Substitute the returned report and member IDs in the plans
+below.
+
+Submit this plan to `level.preview`.
 
 ```json
 {
