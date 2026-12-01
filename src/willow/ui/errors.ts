@@ -25,6 +25,8 @@ const ERRORS: Record<string, string> = {
   opening_not_signed_off: 'A leave manager must review and sign off the opening balance before it can be used.',
   overlaps_existing_leave: 'These dates overlap leave already requested or approved. Review the existing request and change or cancel it before submitting another.',
   no_working_schedule: 'Some requested days have no working schedule. Ask HR to record the correct schedule before requesting leave.',
+  no_scheduled_hours: 'There are no working hours to book on these dates. Check the work schedule and company holidays, then choose dates with working hours.',
+  leave_holidays_changed: 'Company holiday dates have changed since this request was submitted. Ask the requester to withdraw it and submit a new request with the current calculation.',
   proposal_stale: 'The records changed after this proposal was prepared. Prepare a new proposal from the current information.',
   reviewed_fingerprint_changed: 'This import changed after review. Preview it again and review the new plan before applying it.',
   undo_blocked: 'Later changes depend on this import. Review the blockers in Move in and resolve those changes before undoing the import.',

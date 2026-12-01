@@ -61,6 +61,7 @@ import { acknowledge, addDocument } from './documents'
 import { configureEmployer, createCategory, createDepartment, createDivision, createLegalEntity, createLocation, createSchedule, setDepartmentDivision, setPeriodEntity } from './employer'
 import type { Input } from './input'
 import { accrue, adjust, approveOpening, approvePolicy, cancelLeave, correctLeave, createPolicy, decideLeave, openAccount, requestLeave, withdrawLeave } from './leave'
+import { removeHoliday, saveHoliday } from './leave-holidays'
 import { completeCase, completeTask, createTemplate, scheduleMover, startJoiner, startLeaver } from './lifecycle'
 import { importAccess, bulkGiveAccess, configureDefaultAccess, endAccess, giveAccess, setPermissions } from './members'
 import { acknowledgeBatch, createBatch, discardBatch, exportBatch } from './payroll'
@@ -194,6 +195,8 @@ export const actions: Record<string, Handler> = {
   'account.approve': (env, actor, input) => approveOpening(env, actor, input),
   'leave.accrue': (env, actor, input) => accrue(env, actor, input),
   'leave.adjust': (env, actor, input) => adjust(env, actor, input),
+  'leave.holiday.save': saveHoliday,
+  'leave.holiday.remove': removeHoliday,
   'leave.request': (env, actor, input) => requestLeave(env, actor, input),
   'leave.decide': (env, actor, input) => decideLeave(env, actor, input),
   'leave.withdraw': (env, actor, input) => withdrawLeave(env, actor, input),

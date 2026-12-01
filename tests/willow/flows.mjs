@@ -2,6 +2,7 @@ import { auditTrailProof } from './audit-trail.mjs'
 import { sectionDoorProof } from './levels-section-doors.mjs'
 import { jobDoorProof } from './levels-job-doors.mjs'
 import { exerciseImportDoor } from './import-door.mjs'
+import { leaveCalendarProof } from './leave-calendar.mjs'
 import { imports } from './import-transport.mjs'
 import { queuedEntrypoint } from '@runeditrun/rer/queued-entry'
 const queued = await queuedEntrypoint(import.meta.url, 'test:flows'); if (queued !== null) process.exit(queued)
@@ -599,6 +600,8 @@ try {
     await auditTrailProof(h, cookie.owner, cookie.sam, ids.sam)
     console.log(`WIL-03 crawled ${urls.length} doors x ${Object.keys(forbidden).length} members`)
   })
+
+  await check('LEAVE-002', () => leaveCalendarProof(h, cookie, ids))
 
   await check('WIL-16', async () => {
     const inputs = { employees: file('employees.csv', employeesCsv({ conflictingEmail: 'mia@example.com' })), balances: file('balances.csv', balancesCsv), documents: file('documents.zip', documentsZip()), schedule: ids.week }
