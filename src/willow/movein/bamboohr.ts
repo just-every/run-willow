@@ -56,7 +56,7 @@ export function parseDate(value: string, order: DateOrder): string | null {
 
 interface KitFile { filename: string; bytes: Uint8Array }
 
-async function kitFile(input: Input, name: string, optional: boolean): Promise<KitFile | null> {
+export async function kitFile(input: Input, name: string, optional: boolean): Promise<KitFile | null> {
   if (input.has(`${name}_b64`)) {
     const base64 = input.text(`${name}_b64`, { max: 12_000_000 })
     insist(/^[A-Za-z0-9+/]*={0,2}$/.test(base64), 'invalid_base64')
@@ -427,9 +427,9 @@ export async function importJobs(env: Bindings, actor: Actor) {
     `SELECT j.id, a.at, a.detail, j.state, j.total FROM wl_audit a JOIN ik_jobs j ON j.id = a.subject
      WHERE a.action = 'import.apply' AND j.destination = ? AND j.namespace = ? AND j.mapping_version = ?
      ORDER BY a.at DESC`, destination, namespace, mappingVersion)
-  const result: {id:string;planId?:string;fingerprint?:string;caption?:string;appliedAt:number;state:string;counts:any;effects:number;blockers:Awaited<ReturnType<typeof undoBlockers>>}[] = []
+  const result: {id:string;source:string;planId?:string;fingerprint?:string;caption?:string;appliedAt:number;state:string;counts:any;effects:number;blockers:Awaited<ReturnType<typeof undoBlockers>>}[] = []
   for (const job of jobs) {
-    result.push({ id: job.id, appliedAt: job.at, state: job.state, counts: JSON.parse(job.detail).counts, effects: job.total, blockers: job.state === 'completed' ? await undoBlockers(env, job.id, actor) : [] })
+    result.push({ id: job.id, source: namespace, appliedAt: job.at, state: job.state, counts: JSON.parse(job.detail).counts, effects: job.total, blockers: job.state === 'completed' ? await undoBlockers(env, job.id, actor) : [] })
   }
   const totals=new Map((await all<{id:string;total:number}>(env,'SELECT id,total FROM ik_jobs')).map(row=>[row.id,row.total]))
   if (actor.owner) for (const item of await doorHistory(env, actor)) {
@@ -437,7 +437,7 @@ export async function importJobs(env: Bindings, actor: Actor) {
     const fence = await one<{ receipt_id: string }>(env, 'SELECT receipt_id FROM wl_import_erasure_fences WHERE job_id=?', item.jobId)
     if (fence) blockers.push({ kind: 'erasure', target: fence.receipt_id, reason: `Import custody was withdrawn by erasure receipt ${fence.receipt_id}` })
     result.push({
-      id:item.jobId, planId:item.planId, fingerprint:item.fingerprint, caption:item.caption,
+      id:item.jobId, source:item.namespace, planId:item.planId, fingerprint:item.fingerprint, caption:item.caption,
       appliedAt:Date.parse(item.approvedAt), state:item.state, effects:totals.get(item.jobId)??0, counts:{}, blockers,
     })
   }

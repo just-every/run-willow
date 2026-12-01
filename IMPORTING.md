@@ -160,7 +160,9 @@ separate importer can create or apply them.
 
 ## Not yet
 
-Personio (company export ZIPs) and HiBob (People API JSON) kits, and an
-authenticated BambooHR Datasets adapter, are later. The fixtures in
+The [HiBob General report CSV path](docs/move-in.md#move-in-from-hibob) uses
+`X-Import-Source: hibob` and the same employee bundle and custom-field options.
+Personio company export ZIPs, HiBob People API JSON, and an authenticated
+BambooHR Datasets adapter are later. The fixtures in
 `tests/willow/fixtures.mjs` follow the documented field names with invented
 people; a real BambooHR export is the owner trial that confirms them.

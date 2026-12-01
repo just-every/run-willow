@@ -5,6 +5,7 @@ import type { Actor } from '../actor'
 import { requireOwner } from '../actor'
 import { all, insist, one } from '../core'
 import { ownerPredicate } from '../movein/authority'
+import { HIBOB_COLUMNS, hibobPersonId } from '../movein/hibob-columns'
 import { willowTargets } from '../movein/target'
 import { erasureTargets } from './import-target'
 import { canonicalJson, retireD1ImportCustody, sha256, type D1ImportContext, type D1ImportPerson, type D1Sql, type SourceRecord } from '../../modules/import-kit/src/d1/index'
@@ -67,12 +68,37 @@ function cellsOf(record: Pick<SourceRecord, 'payload'>): Record<string, string> 
   if (!cells || typeof cells !== 'object' || Array.isArray(cells)) return {}
   return Object.fromEntries(Object.entries(cells).filter((entry): entry is [string, string] => typeof entry[1] === 'string').map(([key, value]) => [normal(key), value.trim()]))
 }
-const field = (cells: Record<string, string>, names: string[]) => names.map(name => cells[name]).find(Boolean) ?? ''
+const field = (cells: Record<string, string>, names: readonly string[]) => names.map(name => cells[name]).find(Boolean) ?? ''
 
 /** Same source-key precedence as BambooHR's parser, independent of door namespace. */
 export function bamboohrErasureKey(record: Pick<SourceRecord, 'payload'>): string | null {
   const cells = cellsOf(record), id = field(cells, aliases.id), number = field(cells, aliases.number)
   return id ? `id:${id}` : number ? `number:${number}` : null
+}
+
+function importIdentity(record: Pick<SourceRecord, 'namespace' | 'payload'>) {
+  const cells = cellsOf(record)
+  if (record.namespace === 'hibob') {
+    const id = field(cells, HIBOB_COLUMNS.id), manager = field(cells, HIBOB_COLUMNS.managerId)
+    const last = field(cells, HIBOB_COLUMNS.last), preferred = field(cells, HIBOB_COLUMNS.preferred)
+    return {
+      key: id ? `hibob:id:${id}` : null,
+      number: field(cells, HIBOB_COLUMNS.number), email: field(cells, HIBOB_COLUMNS.email),
+      supervisor: manager ? `hibob:id:${manager}` : '',
+      managerName: field(cells, HIBOB_COLUMNS.managerName),
+      names: [field(cells, HIBOB_COLUMNS.first), preferred].filter(first => first && last).map(first => `${first} ${last}`),
+    }
+  }
+  return {
+    key: bamboohrErasureKey(record),
+    number: field(cells, aliases.number), email: field(cells, aliases.email),
+    supervisor: `id:${field(cells, aliases.supervisor)}`,
+    managerName: field(cells, aliases.managerName), names: [],
+  }
+}
+
+function matchesImportedPerson(key: string, personId: string) {
+  return (key.startsWith('hibob:id:') ? hibobPersonId(key.slice('hibob:id:'.length)) : sha256(`willow:bamboohr:person:${key}`)) === personId
 }
 
 export function importErasureContext(env: Bindings, actor: Actor): D1ImportContext {
@@ -88,6 +114,7 @@ export function importErasureContext(env: Bindings, actor: Actor): D1ImportConte
 export async function selectImportErasure(env: Bindings, subject: ImportErasureSubject) {
   const employeeNumber = subject.employeeNumber ?? ''
   const emails = new Set([subject.workEmail, subject.memberEmail].filter((value): value is string => !!value).map(value => value.toLowerCase()))
+  const hibobNames = new Set(subject.legalName ? [subject.legalName.toLowerCase()] : [])
   const keys = new Set<string>(), loaded: { id: string; sources: SourceRecord[]; entries: { source: SourceRecord; effects: { targetKind: string; value: any }[] }[] }[] = []
   if (employeeNumber) keys.add(`number:${employeeNumber}`)
   // Source ids survive in plan payloads even after a source employee number or
@@ -99,21 +126,22 @@ export async function selectImportErasure(env: Bindings, subject: ImportErasureS
     loaded.push({ id: job.id, entries: plans.get(job.id)!.entries.filter(entry => !entry.erased), sources: plans.get(job.id)!.entries.filter(entry => !entry.erased).map(entry => entry.source) })
     for (const entry of plans.get(job.id)!.entries) {
       if (entry.erased) continue
-      const cells = cellsOf(entry.source), key = bamboohrErasureKey(entry.source)
+      const { key, number, email, names } = importIdentity(entry.source)
       const own = entry.effects.some(effect => effect.targetKind === 'person' && effect.targetId === subject.personId)
-        || !!key && sha256(`willow:bamboohr:person:${key}`) === subject.personId
-        || !!employeeNumber && field(cells, aliases.number) === employeeNumber
-        || emails.has(field(cells, aliases.email).toLowerCase())
+        || !!key && matchesImportedPerson(key, subject.personId)
+        || !!employeeNumber && number === employeeNumber
+        || emails.has(email.toLowerCase())
       if (own && key) keys.add(key)
+      if (own) for (const name of names) hibobNames.add(name.toLowerCase())
     }
   }
   const source = (record: SourceRecord) => {
-    const cells = cellsOf(record), key = bamboohrErasureKey(record)
-    return !!key && (keys.has(key) || sha256(`willow:bamboohr:person:${key}`) === subject.personId)
-      || !!employeeNumber && field(cells, aliases.number) === employeeNumber
-      || emails.has(field(cells, aliases.email).toLowerCase())
-      || keys.has(`id:${field(cells, aliases.supervisor)}`)
-      || !!subject.legalName && field(cells, aliases.managerName) === subject.legalName
+    const { key, number, email, supervisor, managerName } = importIdentity(record)
+    return !!key && (keys.has(key) || matchesImportedPerson(key, subject.personId))
+      || !!employeeNumber && number === employeeNumber
+      || emails.has(email.toLowerCase())
+      || keys.has(supervisor)
+      || (record.namespace === 'hibob' ? hibobNames.has(managerName.toLowerCase()) : !!subject.legalName && managerName === subject.legalName)
   }
   const person: D1ImportPerson = {
     target: { kind: 'person', id: subject.personId },
@@ -144,7 +172,8 @@ export async function selectImportErasure(env: Bindings, subject: ImportErasureS
 const encode = (bytes: Uint8Array) => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
 async function keyedDigest(secret: string, key: string) {
   const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
-  return encode(new Uint8Array(await crypto.subtle.sign('HMAC', material, new TextEncoder().encode(canonicalJson(['bamboohr', key])))))
+  const parts = key.startsWith('hibob:') ? ['hibob', key.slice('hibob:'.length)] : ['bamboohr', key]
+  return encode(new Uint8Array(await crypto.subtle.sign('HMAC', material, new TextEncoder().encode(canonicalJson(parts)))))
 }
 
 /** Call at confirmation only. The new key and quarantine rows are inserted in
@@ -164,7 +193,7 @@ export async function erasedImportKeyStatements(env: Bindings, sourceKeys: strin
 /** Screening returns only matching positions and erasure receipts. The caller
  * must block publication of these source rows, including a pre-existing plan;
  * never retain their raw payload in a supposedly sanitized rejection record. */
-export async function quarantinedImportSources(env: Bindings, records: Pick<SourceRecord, 'payload'>[]) {
+export async function quarantinedImportSources(env: Bindings, records: Pick<SourceRecord, 'namespace' | 'payload'>[]) {
   const secret = await one<{ secret: string }>(env, 'SELECT secret FROM wl_retention_import_secret WHERE singleton=1')
   const rows = await all<{ digest: string; receipt_id: string }>(env, 'SELECT digest,receipt_id FROM wl_erased_import_keys')
   insist(secret || !rows.length, 'erasure_import_key_missing', 409)
@@ -172,7 +201,7 @@ export async function quarantinedImportSources(env: Bindings, records: Pick<Sour
   const erased = new Map(rows.map(row => [row.digest, row.receipt_id]))
   const matches: { index: number; receiptId: string }[] = []
   for (const [index, record] of records.entries()) {
-    const key = bamboohrErasureKey(record)
+    const { key } = importIdentity(record)
     if (!key) continue
     const receiptId = erased.get(await keyedDigest(secret.secret, key))
     if (receiptId) matches.push({ index, receiptId })
