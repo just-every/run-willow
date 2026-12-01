@@ -778,7 +778,7 @@
       "executable": false
     },
     "docs/backup.md": {
-      "sha256": "4bdc25e0a3afa056db1a5cc856eddd4d1a17bf1202d981b21e9afaf07f74908a",
+      "sha256": "8243edf9799e0b27b4a7ad097e7df2d38f654c917a35016dce3bfd041b72ffa9",
       "executable": false
     },
     "docs/CLAIMS.md": {
@@ -1298,7 +1298,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "92c48608710d60962bb2900f2d526c4c628e10b606cbddbd4c71a5c44c804508",
+      "sha256": "be9fab5b97898c575c8ba89e7a66ec0d260336c65dca2fbfbaea8b881e315505",
       "executable": false
     },
     "packaging.json": {
@@ -2379,6 +2379,10 @@
     },
     "scripts/verify-app.mjs": {
       "sha256": "acb01ce31dcf54261c97265ba3d3764de4b3de8525e771e950aed2b0208749fc",
+      "executable": false
+    },
+    "scripts/willow/check-backup.mjs": {
+      "sha256": "f7f24d71cf4d52e966ab76a0e45e39146e91b61e5aaafecef87d46ed8c5fb8f5",
       "executable": false
     },
     "scripts/willow/contract-docs.mjs": {

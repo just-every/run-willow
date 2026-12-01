@@ -43,7 +43,8 @@
     "test:site": "rer build --site && node tests/willow/site.mjs",
     "test:open-source": "node tests/willow/open-public-start.mjs",
     "delivery:spec": "node scripts/build-deployment-spec.mjs",
-    "check:deployment-spec": "node scripts/build-deployment-spec.mjs --check"
+    "check:deployment-spec": "node scripts/build-deployment-spec.mjs --check",
+    "backup:check": "node scripts/willow/check-backup.mjs"
   },
   "dependencies": {
     "@tanstack/react-router": "1.170.41",
