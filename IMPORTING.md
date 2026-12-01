@@ -65,13 +65,17 @@ Each row is a job snapshot. Optional `department`, `location` and
 `supervisorEId` or `reportsTo` columns supply the team's details.
 The manager must match an employee in the same report by ID, employee number
 or unique name. Unresolved managers are flagged in the preview.
+When a history file includes both `id` and `employeeId`, `id` is a source
+row ID. Willow keeps it with the original and lists it as unmapped.
 
 **Compensation history** (optional `.csv`, `compensationHistory`):
 `employeeId` or `employeeNumber`, `startDate` (or `Effective Date`), `rate`
 (or `Pay Rate`), `type` (or `Pay Type`), optional `paidPer` and `currency`.
 Willow accepts yearly salary and hourly rates in a nonnegative decimal
 amount with up to two decimal places. Supply a three-letter currency in its
-own column or with the rate, or Willow uses the company's currency.
+own column or with the rate. Willow recognizes `€` as EUR and `£` as GBP.
+For unlabeled amounts and bare `$` rates, Willow uses the company's currency
+when compatible. Rows with conflicting currency information are rejected.
 
 The owner's preview lists mapped employees, dates, proposed pay rates, unmapped columns and rejected
 rows. History dates must fall within the employment period in the employee

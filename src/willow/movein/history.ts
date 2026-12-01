@@ -7,7 +7,7 @@ export type HistoryKind = keyof typeof HISTORY_FILES
 export const historyKinds = Object.keys(HISTORY_FILES) as HistoryKind[]
 
 const identity = {
-  id: ['id', 'employeeid', 'eeid'],
+  id: ['employeeid', 'eeid'],
   employeeNumber: ['employeenumber', 'employeeno', 'employee'],
   date: ['date', 'effectivedate', 'effectivefrom', 'startdate'],
 }
@@ -30,6 +30,7 @@ export interface HistoryRow {
   key: string | null
   date: string | null
   cells: Record<string, string>
+  extraCells: string[]
   values: Record<string, string>
   location: { artifact: string; row: number }
   sourceId: string
@@ -44,13 +45,19 @@ export function readHistory(
 ) {
   const { filename, bytes } = file
   insist(/\.csv$/i.test(filename), 'history_csv_required')
-  const [header, ...data] = readCsv(bytes, filename).rows
+  const [header = [], ...data] = readCsv(bytes, filename).rows
   const fields = { ...identity, ...(kind === 'jobHistory' ? jobFields : payFields) }
   const normal = (name: string) => name.trim().toLowerCase().replace(/[^a-z0-9]/g, '')
-  const columns = (header ?? []).map(name => Object.entries(fields).find(([, aliases]) => aliases.includes(normal(name)))?.[0])
+  const headings = header.map(normal)
+  // An export can carry both a history row ID and the employee ID it belongs to.
+  const hasEmployeeId = headings.some(name => identity.id.includes(name))
+  const columns = headings.map(name => name === 'id' && !hasEmployeeId ? 'id'
+    : Object.entries(fields).find(([, aliases]) => aliases.includes(name))?.[0])
+  const labels = header.map((name, index) => name.trim() || `column ${index + 1}`)
   const recognized = columns.filter(Boolean)
   const required = kind === 'jobHistory' ? ['date', 'jobTitle'] : ['date', 'rate', 'type']
-  if (new Set(recognized).size !== recognized.length || !required.every(name => recognized.includes(name)) ||
+  if (new Set(labels.map(label => label.toLowerCase())).size !== labels.length ||
+      new Set(recognized).size !== recognized.length || !required.every(name => recognized.includes(name)) ||
       (!recognized.includes('id') && !recognized.includes('employeeNumber'))) {
     throw new WillowError('history_headers', 400, { file: filename, needs: ['id or employeeNumber', ...required] })
   }
@@ -59,14 +66,16 @@ export function readHistory(
     const key = employeeKey(values.id, values.employeeNumber)
     const effectiveFrom = date(values.date)
     const row = index + 2
+    const extraCells = cells.slice(header.length)
     return {
       kind, key, date: effectiveFrom, values,
-      cells: Object.fromEntries(header.map((name, column) => [name || `column ${column + 1}`, cells[column] ?? ''])),
+      cells: Object.fromEntries(labels.map((name, column) => [name, cells[column] ?? ''])), extraCells,
       location: { artifact: filename, row },
       sourceId: key && effectiveFrom ? canonicalJson([key, effectiveFrom]) : `row:${row}`,
+      ...(extraCells.length ? { error: 'more cells than headings; align the export columns and preview again' } : {}),
     }
   })
-  return { rows, unmapped: header.filter((name, index) => name.trim() && !columns[index]) }
+  return { rows, unmapped: labels.filter((_, index) => !columns[index]) }
 }
 
 export type ImportedPay = {
@@ -79,16 +88,16 @@ export function historyPay(values: HistoryRow['values'], defaultCurrency: string
   const type = values.type.toLowerCase(), per = values.paidPer?.toLowerCase()
   const basis = type === 'salary' && (!per || ['year', 'annual', 'annually', 'yearly'].includes(per)) ? 'salary'
     : type === 'hourly' && (!per || ['hour', 'hourly'].includes(per)) ? 'hourly' : null
-  const rate = values.rate.toUpperCase()
-  const embedded = rate.match(/(?:^([A-Z]{3})\s+|\s+([A-Z]{3})$)/)
-  const rateCurrency = embedded?.[1] ?? embedded?.[2]
+  const rate = values.rate.toUpperCase().match(/^(?:([A-Z]{3})\s+)?([$€£])?\s*(\d+|\d{1,3}(?:,\d{3})+)(?:\.(\d{1,2}))?(?:\s+([A-Z]{3}))?$/)
+  if (!basis || !rate) return null
+  const [, prefix, symbol, whole, fractional = '', suffix] = rate
+  const symbolCurrency = symbol === '€' ? 'EUR' : symbol === '£' ? 'GBP' : undefined
   const explicit = values.currency?.toUpperCase()
-  const currency = explicit || rateCurrency || defaultCurrency
-  const amount = rate.replace(/^[A-Z]{3}\s+|\s+[A-Z]{3}$/g, '').replace(/^[$€£]\s*/, '')
-  if (!basis || !/^[A-Z]{3}$/.test(currency) || (explicit && rateCurrency && explicit !== rateCurrency) ||
-      !/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(amount)) return null
-  const [whole, fractional = ''] = amount.replace(/,/g, '').split('.')
-  const amountCents = Number(whole) * 100 + Number(fractional.padEnd(2, '0'))
+  const currency = explicit || prefix || suffix || symbolCurrency || defaultCurrency
+  if (!/^[A-Z]{3}$/.test(currency) || [explicit, prefix, suffix, symbolCurrency].some(code => code && code !== currency)) return null
+  if (symbol === '$' && !new Intl.NumberFormat('en', { style: 'currency', currency, currencyDisplay: 'narrowSymbol' })
+    .formatToParts(0).some(part => part.type === 'currency' && part.value === '$')) return null
+  const amountCents = Number(whole.replace(/,/g, '')) * 100 + Number(fractional.padEnd(2, '0'))
   return Number.isSafeInteger(amountCents) ? { basis, amountCents, currency } : null
 }
 
@@ -135,7 +144,7 @@ export const historyImage = (period: string, start: string) => `(
 /** A stable link from the employment source to its component rows, including
  * rows that could become valid after a source correction. */
 export function historyFingerprint(rows: HistoryRow[]): Json {
-  return [...new Set(rows.map(row => sha256(canonicalJson([row.kind, row.values]))))].sort()
+  return [...new Set(rows.map(row => sha256(canonicalJson([row.kind, row.values, ...(row.extraCells.length ? [row.extraCells] : [])]))))].sort()
 }
 
 /** One event of each kind per day. Conflicting source rows have no winner. */
@@ -145,7 +154,7 @@ export function historyEvents<T>(
 ) {
   const byDate = new Map<string, { row: HistoryRow; value: T }[]>()
   for (const row of rows) {
-    if (row.kind !== kind) continue
+    if (row.kind !== kind || row.error) continue
     const date = row.date
     if (!date || date < start || (end && date > end)) {
       row.error = !date ? 'missing or unreadable effective date' : 'effective date is outside the imported employment period'

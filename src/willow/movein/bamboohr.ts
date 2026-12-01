@@ -208,7 +208,8 @@ export async function prepareBamboohr(env: Bindings, input: Input) {
   }
   for (const row of historyRows.values()) {
     const manager = row.kind === 'jobHistory' ? historyManager(row.values) : null
-    record(row.kind, row.sourceId, { cells: row.cells, ...(row.key ? { employeeSourceId: row.key } : {}),
+    record(row.kind, row.sourceId, { cells: row.cells, ...(row.extraCells.length ? { extraCells: row.extraCells } : {}),
+      ...(row.key ? { employeeSourceId: row.key } : {}),
       ...(manager ? { historyManagerIds: [manager] } : {}) }, historyHashes.get(row.kind)!, row.location.artifact, row.location.row)
   }
 
@@ -356,7 +357,7 @@ export async function prepareBamboohr(env: Bindings, input: Input) {
         const jobs = historyEvents(sources, 'jobHistory', start, end, historyJob, 'missing jobTitle')
         const payChanges = historyEvents(sources, 'compensationHistory', start, end,
           row => historyPay(row.values, employer.currency), 'pay must have a valid currency and a nonnegative yearly salary or hourly rate')
-        if (!row.field('jobTitle') && !hasJobHistory) return reject(source, 'missing jobTitle')
+        if (!row.field('jobTitle') && !jobs.size) return reject(source, 'missing jobTitle and no usable job history')
         const periodId = targetIds.period(key, start)
         if (conflict('period', periodId, source)) return reject(source, 'already imported earlier with different values; record changes in Willow instead')
         if (priorHistory.get(periodId)?.some(({ effective, reason }) =>
@@ -402,8 +403,8 @@ export async function prepareBamboohr(env: Bindings, input: Input) {
       }
       if (source.kind === 'jobHistory' || source.kind === 'compensationHistory') {
         const row = historyRows.get(`${source.kind}:${source.location.row}`)!
-        if (!row.key) return reject(source, 'employee ID or number does not match an unambiguous employee report row')
         if (row.error) return reject(source, row.error)
+        if (!row.key) return reject(source, 'employee ID or number does not match an unambiguous employee report row')
         if (!periodOf.has(row.key)) return reject(source, 'no imported employment for this row')
         if (row.duplicate) {
           attention.push({ location: at(source), reason: 'repeated history row; one version will be imported' })

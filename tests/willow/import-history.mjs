@@ -46,6 +46,17 @@ export async function proveBamboohrHistory() {
     const cyclic = { ...inputs, jobHistory: file('job-history.csv',
       jobHistoryCsv + 'E801,2024-03-01,Engineering Manager,Platform,Perth,Sable Mora,Operations\r\n') }
     assert.equal((await operator.plan(cyclic, { status: 409 })).error, 'manager_cycle')
+    const exportColumns = { ...inputs, compensationHistory: file('compensation-history.csv',
+      'id,employeeId,startDate,rate,type,paidPer,currency,Change Reason\r\n'
+      + '1201,802,2021-04-15,€42.37,Hourly,Hour,,Merit\r\n'
+      + '1202,802,2022-04-15,USD 45.00 EUR,Hourly,Hour,,Correction\r\n'
+      + '1203,802,2023-04-15,43.00,Hourly,Hour,AUD,Merit,Unexpected value\r\n') }
+    const exported = await operator.plan(exportColumns)
+    assert.equal(exported.history.find(row => row.kind === 'Compensation').pay.currency, 'EUR')
+    assert.ok(exported.attention.some(row => row.reason === 'Unmapped columns: id, Change Reason'))
+    assert.ok(exported.rejected.some(row => row.reason.includes('nonnegative yearly salary or hourly rate')))
+    assert.ok(exported.rejected.some(row => row.reason.includes('more cells than headings')))
+    await operator.undo(exported)
     const preview = await formPreview()
     const before = await people()
     assert.ok(!before.some(person => person.name === 'Sable Mora'), 'preview leaves the directory unchanged')
