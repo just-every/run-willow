@@ -109,6 +109,7 @@ export const STORES: Store[] = [
   s('applicant_eeo', 'wl_applicant_eeo_answers', 'Application self-identification answers', cls('eeo'), `t.application_id IN ${APPS}`, {ms:'t.recorded_at'}),
   s('applicant_eeo_invites', 'wl_applicant_eeo_invitations', 'Application self-identification invitations', 'erase', `t.application_id IN ${APPS}`, {ms:'t.invited_at'}),
   s('application_closures', 'wl_hiring_closures', 'Application closure decisions', cls('personnel'), `t.application_id IN ${APPS}`, {ms:'t.closed_at'}),
+  s('application_email', 'wl_hiring_email_deliveries', 'Candidate email delivery history', cls('personnel'), `t.application_id IN ${APPS}`, {ms:'t.attempted_at'}),
   s('eeo', 'wl_eeo_answers', 'EEO self-identification answers', cls('eeo'), 't.person_id = ?1', { ms: 't.recorded_at' }),
   s('eeo_recorded', 'wl_eeo_recorded', 'HR-recorded EEO categories', cls('eeo'), 't.person_id = ?1', { ms: 't.recorded_at' }),
   s('eeo_run_rows', 'wl_eeo_run_rows', 'Frozen EEO-1 snapshot rows', cls('eeo'), 't.person_id = ?1', { awaiting: true }),
@@ -211,7 +212,7 @@ export const DYNAMIC = [...AGENT_CUSTODY,'wl_documents', 'wl_document_versions',
 const NONE = (reason: string, ...tables: string[]): [string, string][] => tables.map(table => [table, reason])
 export const OUT_OF_SCOPE = new Map<string, string>([
   ...NONE('Private erasure HMAC key and value-free source tombstones; installation archives preserve the fence', 'wl_retention_import_secret', 'wl_erased_import_keys', 'wl_import_erasure_fences'),
-  ...NONE('employer configuration', 'wl_okta_settings', 'wl_ai_handbooks', 'wl_ai_handbook_versions', 'wl_ai_handbook_approvals', 'wl_ai_handbook_inclusions', 'wl_ai_settings', 'wl_employer', 'wl_connections', 'wl_import_door', 'wl_payroll_layout', 'wl_work_policy', 'wl_locations', 'wl_departments', 'wl_divisions', 'wl_legal_entities', 'wl_schedules', 'wl_doc_categories'),
+  ...NONE('employer configuration', 'wl_okta_settings', 'wl_ai_handbooks', 'wl_ai_handbook_versions', 'wl_ai_handbook_approvals', 'wl_ai_handbook_inclusions', 'wl_ai_settings', 'wl_employer', 'wl_connections', 'wl_import_door', 'wl_payroll_layout', 'wl_work_policy', 'wl_locations', 'wl_departments', 'wl_divisions', 'wl_legal_entities', 'wl_schedules', 'wl_doc_categories', 'wl_hiring_email_templates'),
   ...NONE('policy and template definitions', 'wl_training_courses', 'wl_sign_templates', 'wl_sign_template_approvals', 'wl_policy_versions', 'wl_leave_policies', 'wl_leave_policy_rules', 'wl_template_tasks', 'wl_levels', 'wl_level_permissions', 'wl_level_scope_values', 'wl_level_self_fields', 'wl_level_other_fields', 'wl_level_document_categories', 'wl_level_reports', 'wl_level_builtin_reports', 'wl_level_settings', 'wl_level_job_fields', 'wl_level_compensation_fields', 'wl_level_leave_fields', 'wl_level_performance_fields', 'wl_level_approvals', 'wl_hiring_openings', 'wl_review_cycles', 'wl_company_announcements', 'wl_company_folders', 'wl_company_files'),
   ...NONE('the erasure window: one row inside the journaled erasure batch, never committed', 'wl_erasure_window'),
   ...NONE('restricted custody of records already removed from every live table: owner-read only, purged by rule', 'wl_retained_records'),

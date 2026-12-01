@@ -1,6 +1,9 @@
 // Human-facing recovery guidance. API responses keep their original error codes.
 const ERRORS: Record<string, string> = {
   stale: 'This record changed while you were working. Reload it, review the latest information and try again.',
+  invalid_candidate_email_field: 'Use only {{candidate_name}} and {{opening_name}} as email merge fields.',
+  invalid_candidate_email_text: 'Use a shorter, single-line email subject and plain text for the message.',
+  invalid_candidate_email_recipient: 'This application needs a valid contact email before you can send a message.',
   payroll_stale: 'The records or file mapping changed after this draft was prepared. Discard this draft, prepare a fresh batch and preview the new file before exporting.',
   payroll_preview_required: 'Preview this payroll file before exporting it. Review the columns and resolve any issues shown.',
   payroll_preview_changed: 'This payroll preview changed. Reload the batch and review the latest file preview before exporting.',

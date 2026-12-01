@@ -1,13 +1,18 @@
-// HIRING-003 manual pipeline foundation. No matching, ranking, mail or provider claims.
+// HIRING-003 manual pipeline, interviewer evidence and candidate correspondence.
 import { agentAttribution } from './agent-attribution'
 import type { Bindings } from '../auth.server'
 import { can, requirePermission, type Actor } from './actor'
 import { all, auditRead, commit, guard, insist, json, newId, now, one, stmt } from './core'
 import type { Input } from './input'
 import { store, serve } from './files'
+import { previewCandidateEmail, sendCandidateEmail, type EmailKind, type EmailStatus } from './hiring-email'
 
 interface Opening { id: string; name: string; stages: string; revision: number; created_at: number }
 interface Application { id: string; opening_id: string; name: string; contact_email: string; source: string; stage: string; revision: number; created_at: number }
+type TimelineEvent = { at: number } & (
+ | { kind: 'created' | 'stage'; seq: number; actor: string; actorName: string; from_stage: string | null; to_stage: string }
+ | { kind: 'email'; email_kind: EmailKind; delivery_status: EmailStatus; delivery_failure: string | null }
+)
 const hr = (actor: Actor) => can(actor, 'people.manage')
 
 async function opening(env: Bindings, actor: Actor, id: string) {
@@ -133,12 +138,25 @@ export async function hiringOpening(env: Bindings, actor: Actor, id: string) {
  await auditRead(env, actor.id, 'hiring.opening.read', id)
  return { ...row, stages: json<string[]>(row.stages, []), team, candidates }
 }
-export async function hiringApplication(env: Bindings, actor: Actor, id: string) {
- const { row } = await application(env, actor, id)
- const timeline = await all(env, 'SELECT e.seq,e.actor,COALESCE(e.agent_label,m.name) AS actorName,e.kind,e.from_stage,e.to_stage,e.at FROM wl_hiring_events e JOIN wl_members m ON m.id=e.actor WHERE e.application_id=? ORDER BY e.seq', id)
+export async function sendHiringEmail(env: Bindings, actor: Actor, input: Input) {
+ const { row, opening: job } = await application(env, actor, input.text('application'))
+ return sendCandidateEmail(env, actor, row, job, input)
+}
+
+export async function hiringApplication(env: Bindings, actor: Actor, id: string, emailKind?: string | null) {
+ const { row, opening: job } = await application(env, actor, id)
+ const timeline = await all<TimelineEvent>(env, `
+  SELECT e.seq,e.actor,COALESCE(e.agent_label,m.name) AS actorName,e.kind,e.from_stage,e.to_stage,e.at,
+    NULL AS email_kind,NULL AS delivery_status,NULL AS delivery_failure
+  FROM wl_hiring_events e JOIN wl_members m ON m.id=e.actor WHERE e.application_id=?1
+  UNION ALL
+  SELECT NULL,NULL,NULL,'email',NULL,NULL,d.attempted_at,d.kind,d.status,d.failure
+  FROM wl_hiring_email_deliveries d WHERE d.application_id=?1
+  ORDER BY at,seq NULLS LAST,email_kind`, id)
  const scorecards = await all(env, 'SELECT s.id,s.author,COALESCE(s.agent_label,m.name) AS authorName,s.version,s.evidence,s.created_at FROM wl_hiring_scorecards s JOIN wl_members m ON m.id=s.author WHERE s.application_id=? ORDER BY s.created_at,s.id', id)
  await auditRead(env, actor.id, 'hiring.candidate.read', id)
  const resumes = await all(env, 'SELECT id,version,filename,media_type,size,sha256,uploaded_by,uploaded_at FROM wl_hiring_resumes WHERE application_id=? ORDER BY version DESC', id)
  const closure = await one<{outcome:string;closed_at:number}>(env,'SELECT outcome,closed_at FROM wl_hiring_closures WHERE application_id=?',id)
- return { ...row, timeline, scorecards, resumes, closure }
+ const emailPreview = emailKind == null ? null : await previewCandidateEmail(env, row, job, emailKind)
+ return { ...row, timeline, scorecards, resumes, closure, emailPreview }
 }

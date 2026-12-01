@@ -37,6 +37,7 @@ export async function planApplicant(env: Bindings, actor: Actor, applicationId: 
     { id: 'applicant_eeo', table: 'wl_applicant_eeo_answers', label: 'Application self-identification answers', ms: 't.recorded_at', from: `wl_applicant_eeo_answers t WHERE t.application_id IN (${list})` },
     { id: 'applicant_eeo_invites', table: 'wl_applicant_eeo_invitations', label: 'Application self-identification invitations', ms: 't.invited_at', from: `wl_applicant_eeo_invitations t WHERE t.application_id IN (${list})` },
     { id: 'application_closures', table: 'wl_hiring_closures', label: 'Application closure decisions', ms: 't.closed_at', from: `wl_hiring_closures t WHERE t.application_id IN (${list})` },
+    { id: 'application_email', table: 'wl_hiring_email_deliveries', label: 'Candidate email delivery history', ms: 't.attempted_at', from: `wl_hiring_email_deliveries t WHERE t.application_id IN (${list})` },
     { id: 'applications', table: 'wl_hiring_applications', label: 'Applications', ms: 't.created_at', from: `wl_hiring_applications t WHERE t.id IN (${list})` },
     { id: 'resumes', table: 'wl_hiring_resumes', label: 'Resume versions', ms: 't.uploaded_at', blob: 't.size', from: `wl_hiring_resumes t WHERE t.application_id IN (${list})` },
     { id: 'scorecards', table: 'wl_hiring_scorecards', label: 'Interviewer scorecards', ms: 't.created_at', from: `wl_hiring_scorecards t WHERE t.application_id IN (${list})` },

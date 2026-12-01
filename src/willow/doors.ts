@@ -15,6 +15,7 @@ export const API_DOORS: [string, string][] = [
   ['^preboarding$', 'preboarding'], ['^eeo/preboarding/([\\w-]+)$', 'eeoPreboarding'],
   ['^eeo/applicants$', 'eeoApplicants'], ['^eeo/applicants/([\\w-]+)$', 'eeoApplicant'],
   ['^hiring$', 'hiring'], ['^hiring/openings/([\\w-]+)$', 'hiringOpening'], ['^hiring/applications/([\\w-]+)$', 'hiringApplication'],
+  ['^hiring/email-templates$', 'hiringEmailTemplates'],
   ['^levels$', 'levels'], ['^level-reviews/([\\w-]+)$', 'levelReview'],
   ['^performance$', 'performance'], ['^performance/([\\w-]+)$', 'performanceCycle'], ['^goals$', 'goals'],
   ['^survey-plans/([\\w-]+)$', 'surveyPlan'],
