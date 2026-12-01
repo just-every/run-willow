@@ -1,3 +1,4 @@
+import { ACA_HOURS_ACTION, recordAcaHours } from './benefits/aca-hours'
 import { savePerformanceEntry } from './performance/entries'
 import { auditedSigning } from './sign/action-audit'
 import { prepareSignature } from './sign/payloads'
@@ -130,6 +131,7 @@ export const actions: Record<string, Handler> = {
   'change.decide': decideChange,
   'customField.define': defineField,
   'customField.write': writeFieldValues,
+  [ACA_HOURS_ACTION]: recordAcaHours,
   'recordTable.define': defineTable,
   'recordRow.write': writeRow,
   'work.policy': approveWorkPolicy,

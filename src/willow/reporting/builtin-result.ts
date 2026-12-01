@@ -1,5 +1,6 @@
 // Explicit output projection: no built-in inherits unrelated executor totals or sources.
 import type { Actor } from '../actor'
+import type { AcaReportPeriod } from '../benefits/aca-report'
 import { readsJobHistoryField } from '../levels/job'
 import type { ReportDefinition } from './definitions'
 import type { ReportResult } from './execute'
@@ -12,6 +13,7 @@ export interface BuiltinRow {
  cells: Record<string, string | null>
  withheld: string[]
  measures: Record<string, number | string | null>
+ acaRevision?: string | null
  exceptionSources?: { kind: string; path: string; dueDate: string }[]
  overdueSources?: { kind: string; path: string; dueDate: string }[]
 }
@@ -29,6 +31,7 @@ export interface BuiltinResult {
  totals: Record<string, unknown>
  sourceFreshness: { recordedThrough: number | null }
  notes: string
+ aca?: AcaReportPeriod
  workCoverage?: { basis: string; unknownHistoricalWork: boolean }
 }
 const sum = (values: (number | null)[]) => values.reduce<number>((total, value) => total + (value ?? 0), 0)

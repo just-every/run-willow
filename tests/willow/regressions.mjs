@@ -8,7 +8,7 @@ const groups = {
     'work-followup', 'workflows', 'change-requests', 'date-alerts', 'self-service',
   ],
   'records-policy': [
-    'open-billing', 'custom-reports', 'leave-policies', 'company-home',
+    'open-billing', 'custom-reports', 'aca-workforce', 'leave-policies', 'company-home',
     'compensation', 'surveys',
   ],
 }

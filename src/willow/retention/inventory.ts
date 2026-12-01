@@ -59,6 +59,7 @@ export const STORES: Store[] = [
   s('people', 'wl_people', 'Legal name, preferred name, work email and employee number', 'identity', 't.id = ?1'),
   s('private', 'wl_person_private', 'Private contact details, address and date of birth', 'identity', 't.person_id = ?1'),
   s('periods', 'wl_periods', 'Employment periods', cls('payroll'), 't.person_id = ?1', { ms: 't.created_at', date: 't.end_date' }),
+  s('aca_hours', 'wl_aca_hours', 'Monthly ACA hours of service and source references', cls('payroll'), 't.person_id = ?1', { ms: 't.recorded_at' }),
   s('terms', 'wl_terms', 'Employment terms and pay-rate history', cls('payroll'), `t.period_id IN ${PER}`, { ms: 't.recorded_at' }),
   s('pay', 'wl_term_pay', 'Compensation on each terms version', cls('payroll'), `t.term_id IN ${TERMS}`),
   s('entities', 'wl_period_entities', 'Legal-entity assignment of each period', cls('payroll'), `t.period_id IN ${PER}`, { ms: 't.set_at' }),

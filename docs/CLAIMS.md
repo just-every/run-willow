@@ -80,7 +80,7 @@ Generated from CONTRACT.md. Acceptance and delivery scope remain in that source.
 | PAYROLL-006 | Pre-payday agreement check for every employee | partial |
 | BENEFITS-001 | Enrollment and life events through brokers and carriers | missing |
 | BENEFITS-002 | Benefit deductions and payroll mismatch resolution | missing |
-| BENEFITS-003 | ACA full-time measurement and 1095-C data | missing |
+| BENEFITS-003 | ACA full-time measurement and 1095-C data | partial |
 | RETIRE-001 | Retirement census and contribution handoff | missing |
 | IDENTITY-001 | Provisioning and verified deprovisioning | partial |
 | IDENTITY-002 | Google, Microsoft and Okta sign-in controls | partial |

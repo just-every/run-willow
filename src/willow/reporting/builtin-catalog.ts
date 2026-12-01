@@ -3,16 +3,27 @@ export interface BuiltinReport {
  id: string
  name: string
  description: string
- kind: 'workforce' | 'i9-documents' | 'document-receipts' | 'diversity'
+ kind: 'workforce' | 'i9-documents' | 'document-receipts' | 'diversity' | 'aca'
  columns: readonly string[]
  measures: readonly string[]
  status: 'active' | 'all'
  calculation: string
 }
+export const ACA_REPORT_ID = 'builtin-aca-workforce'
 const workforce = (id: string, name: string, description: string, columns: string[], measures: string[], calculation: string, status: 'active' | 'all' = 'active'): BuiltinReport => ({ id: `builtin-${id}`, name, description, kind: 'workforce', columns, measures, status, calculation })
 export const BUILTIN_REPORTS: readonly BuiltinReport[] = [
  workforce('headcount', 'Headcount', 'People employed on the selected date, within your current report reach.', ['name', 'department', 'location'], ['headcount'], 'One for each person whose selected employment period is in force on the as-of date.'),
  workforce('fte', 'Full-time equivalent', 'Recorded FTE for active people; unreadable or unrecorded values stay unknown.', ['name', 'jobTitle', 'department', 'fte'], ['fte', 'unknownFte'], 'Sum of recorded FTE, rounded to three decimals per person. Unknown and withheld FTE are counted separately.'),
+ {
+  id: ACA_REPORT_ID,
+  name: 'Monthly ACA workforce counts',
+  description: 'Record employee hours of service and review monthly full-time and full-time-equivalent counts.',
+  kind: 'aca',
+  columns: ['name', 'hoursOfService', 'classification', 'fteHours', 'sourceReference', 'recordedAt'],
+  measures: ['fullTime', 'fullTimeEquivalents', 'workforce', 'missingHours'],
+  status: 'all',
+  calculation: 'The roster includes each employee whose recorded employment overlaps the month. Employees with at least 130 hours of service count as full-time. For everyone else, cap each employee’s hours at 120, add those hours, then divide by 120 and round to two decimals. Missing hours or erased employment make the monthly totals unknown.',
+ },
  workforce('turnover', 'Turnover', 'Dated leavers and endpoint headcount in your current scope.', ['name', 'department', 'location'], ['turnover'], 'Leavers in the inclusive range divided by the average headcount at its endpoints. Totals and dated sources are withheld when required employment dates are unreadable.', 'all'),
  workforce('tenure', 'Tenure', 'Elapsed employment days using the employment dates you may read.', ['name', 'department', 'tenureDays'], ['tenureDays', 'averageTenureDays', 'unknownTenure'], 'Calendar days since the selected period began, ending at its end date or the as-of date. Unknown and withheld dates do not enter the average.', 'all'),
  workforce('leave-balances', 'Leave balances', 'Effective-dated ledger balances you may read.', ['name', 'department', 'leaveHours'], ['leaveHours', 'unknownLeaveBalances'], 'Sum of readable leave-account balances in hours, following ledger effective dates.'),

@@ -1,6 +1,10 @@
 // Human-facing recovery guidance. API responses keep their original error codes.
 const ERRORS: Record<string, string> = {
   stale: 'This record changed while you were working. Reload it, review the latest information and try again.',
+  invalid_aca_month: 'Choose a calendar month in YYYY-MM format, up to the current month.',
+  aca_month_open: 'Record hours after the calendar month closes.',
+  invalid_aca_hours: 'Enter zero or more hours of service as decimal hours or hours and minutes.',
+  aca_person_not_employed: 'Choose a person with an employment period in that month.',
   payroll_stale: 'The records or file mapping changed after this draft was prepared. Discard this draft, prepare a fresh batch and preview the new file before exporting.',
   payroll_preview_required: 'Preview this payroll file before exporting it. Review the columns and resolve any issues shown.',
   payroll_preview_changed: 'This payroll preview changed. Reload the batch and review the latest file preview before exporting.',
