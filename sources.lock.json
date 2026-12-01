@@ -7059,7 +7059,7 @@
       "executable": false
     },
     "tests/willow/retention.mjs": {
-      "sha256": "980060f493588c11478fb1e2fa435b2ec1e7e9f2d974a6c8df6030eeffd8e342",
+      "sha256": "cb948117e554a551319434bfc75e1e820b1f399edf1c8769b23deeb723d9b17e",
       "executable": false
     },
     "tests/willow/rippling-import.mjs": {

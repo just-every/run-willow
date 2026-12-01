@@ -211,8 +211,10 @@ try {
   assert.ok(item.benefit_work_history.rows >= 2)
   const benefitDeliveries = (await findText(directory, [benefit.id])).wl_work_deliveries
   assert.equal(benefitDeliveries, 2)
+  const reminderKeys = [quinnMemberId, benefit.id, texasWork, `w4-receipt:${signedW4.id}`]
+  const reminderRows = (await findText(directory, reminderKeys)).wl_work_deliveries
   assert.equal(clean.items.filter(row => row.table === 'wl_work_deliveries').reduce((total, row) => total + row.rows, 0),
-    benefitDeliveries, 'Both private reminder deliveries are counted once')
+    reminderRows, 'Benefits, Texas filing and federal W-4 reminder deliveries are counted once')
   assert.equal(clean.copies.providers.find(row => row.provider === 'Email notice provider')?.copies,
     item.notices.rows + 1, 'The hire’s reminder email is included in the outside copies')
   assert.equal(item.webhook_deliveries.rows,1)
