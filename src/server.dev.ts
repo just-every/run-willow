@@ -3,7 +3,8 @@
 // contains the dev layer. It adds dev sign-in, personas and the Dev product name,
 // and gives each persona its Willow membership once dev sign-in has created it.
 import worker from './server'
-import { withDevIdentity } from './modules/operator-auth/dev/index.mjs'
+import { managedInstallation, withDevIdentity } from './modules/operator-auth/dev/index.mjs'
+import { devGate } from './modules/operator-auth/dev-gate.mjs'
 import { authConfig, runtimeBindings, type Bindings } from './auth.server'
 import { PERSONA_PERMISSIONS, devPersonas } from './dev-personas'
 import { recoverMemberIdentities } from './willow/recover-access'
@@ -28,13 +29,15 @@ export default {
   ...devWorker,
   async fetch(request, env, execution) {
     await personaMembers(env)
-    const response = await devWorker.fetch!(request as never, env, execution as never) as Response
-    if (env.AUTH_LOCAL === 'true' && request.method === 'POST' && new URL(request.url).pathname === '/setup'
-        && response.status === 303 && response.headers.get('location') === '/app') {
-      // Restored members have no local auth identities. Recover them after the
-      // owner confirms setup so dev can issue a fresh link for an active mailbox.
-      await recoverMemberIdentities(env)
+    const url = new URL(request.url)
+    const local = runtimeBindings(env)
+    if (request.method === 'GET' && (url.pathname === '/__dev/personas' || url.pathname === '/signin')
+        && url.origin === local.AUTH_ORIGIN && local.RER_DEV_IDENTITY !== 'off' && !managedInstallation({ ...local })) {
+      const gate = devGate({ key: local.RER_DEV_KEY, origin: local.AUTH_ORIGIN, local: local.AUTH_LOCAL === 'true' })
+      // Recover before the CLI or local sign-in page looks up the mailbox,
+      // including when the owner confirmed setup using an earlier revision.
+      if (await gate?.admits(request)) await recoverMemberIdentities(local, { requireFirstRun: true })
     }
-    return response
+    return devWorker.fetch!(request as never, env, execution as never) as Promise<Response>
   },
 } satisfies ExportedHandler<Bindings>

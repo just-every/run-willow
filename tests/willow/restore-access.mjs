@@ -1,13 +1,13 @@
 import { signingRestoreSource,signingRestoreProof } from './sign-restore.mjs'
 import { signatureTemplateProof } from './sign-templates.mjs'
-// Actual CLI export/import and ordinary email links; no SQL or dev identities.
+// Actual CLI export/import, ordinary email links and local dev sign-in.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { mkdtemp, mkdir, copyFile, writeFile, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
-import { command } from './cli.mjs'
+import { command, serving } from './cli.mjs'
 import { freePort, harness } from './harness.mjs'
 import { fixture, day } from './regression-fixture.mjs'
 import { readArchive } from '@runeditrun/rer/modules/portability'
@@ -63,6 +63,61 @@ async function setup(path) {
 }
 async function confirm(base, cookie) {
   const r = await fetch(`${base}/setup`, { method: 'POST', redirect: 'manual', headers: { cookie, origin: base, 'content-type': 'application/x-www-form-urlencoded' }, body: 'confirm=yes' }); assert.equal(r.status, 303)
+}
+
+async function localRestoreProof(path, archive, member, report, otherReport) {
+  await clone(path)
+  await command(path, ['import', '--input', archive, '--yes'])
+  await command(path, ['export', '--output', 'exports/restored.rer'])
+  const comparison = await command(path, ['run', 'backup:check', archive, 'exports/restored.rer'])
+  assert.match(comparison, /Portable content and erasure history match/)
+  const port = await setup(path)
+  const dev = await serving(path, 'dev', port)
+  const base = `http://127.0.0.1:${port}`
+  const as = email => ['dev', '--port', String(port), '--as', email]
+  try {
+    assert.match(await command(path, as('invited@example.com'), { refuse: true }), /No one with the email/,
+      'Restored mailboxes are unavailable until the owner finishes setup')
+  } finally {
+    await dev.stop()
+  }
+  // Model an existing restored checkout whose owner confirmed setup before
+  // switching to the local Worker with recovery support.
+  const preview = await serving(path, 'preview', port)
+  try {
+    const output = await command(path, ['preview', '--port', String(port)])
+    const open = output.match(/RER_OWNER_OPEN (\S+)/)?.[1]
+    assert.ok(open, 'Preview provides a native owner sign-in')
+    const link = new URL(open)
+    const response = await request(base, link.pathname, undefined, { token: link.searchParams.get('token') })
+    assert.equal(response.status, 303, 'Native owner admission bypasses email-link identity recovery')
+    await confirm(base, response.headers.getSetCookie().map(value => value.split(';', 1)[0]).join('; '))
+  } finally {
+    await preview.stop()
+  }
+  const restarted = await serving(path, 'dev', port)
+  try {
+    const output = await command(path, as('invited@example.com'))
+    const open = output.match(/RER_OPEN (\S+)/)?.[1]
+    assert.ok(open, 'rer dev prints a link for the restored mailbox')
+    const fragment = new URLSearchParams(new URL(open).hash.slice(1))
+    const response = await request(base, '/__dev/key', undefined, { persona: {
+      as: fragment.get('as'), email: fragment.get('email'),
+      expires: Number(fragment.get('expires')), signature: fragment.get('rer-persona'),
+    } })
+    assert.equal(response.status, 200, 'The new local sign-in link can be redeemed')
+    const cookie = response.headers.getSetCookie().map(value => value.split(';', 1)[0]).join('; ')
+    assert.equal((await apiAt(base)('me', cookie)).id, member, 'Local sign-in retains the Willow member ID')
+    const roster = await request(base, `/app/reports/custom/${report}.csv`, cookie)
+    assert.equal(roster.status, 200, 'The restored member can download the assigned roster')
+    assert.match(await roster.text(), /Present role/)
+    assert.equal((await request(base, `/app/reports/custom/${otherReport}.csv`, cookie)).status, 404)
+    assert.equal((await request(base, '/app/payroll', cookie)).status, 403)
+    assert.match(await command(path, as('ended@example.com'), { refuse: true }), /No one with the email/)
+  } finally {
+    await restarted.stop()
+  }
+  console.log('WIL-17 local restore: identical archive, active mailbox, same member, assigned roster and restricted doors')
 }
 
 async function archiveCustomFields(api, owner, person) {
@@ -124,6 +179,13 @@ try {
   const api = apiAt(origin)
   const f = await fixture({ api, signIn: (email,options) => server.signIn(email,options) }, owner)
   const { staff: s } = f
+  const rosterDefinition = { columns: ['name', 'jobTitle'], asOf: 'today', from: day(-30), to: day(0), status: 'active' }
+  const roster = await api('report.save', owner, { definition: { ...rosterDefinition, name: 'Staffing roster' } })
+  const otherRoster = await api('report.save', owner, { definition: { ...rosterDefinition, name: 'Owner roster' } })
+  const rosterReview = await api('level.preview', owner, { kind: 'level', name: 'Roster access', permissions: [], reports: [roster.id] })
+  const rosterLevel = await api('level.apply', owner, { review: rosterReview.id })
+  const assignment = await api('level.preview', owner, { kind: 'assignment', member: s.invited.member, levels: [rosterLevel.id] })
+  await api('level.apply', owner, { review: assignment.id })
   await signatureTemplateProof(server,owner,s)
   const signingState=await signingRestoreSource(server,owner,s)
   const signatureDefinitions=await api('signature-templates',owner)
@@ -236,6 +298,7 @@ try {
   assert.deepEqual(await api('import-settings', sourceOwner), sourceImportSettings, 'DATA-001: export leaves source Business authority and revoked keys unchanged')
   for (const snapshot of customSnapshots) assert.deepEqual((await api(`people/${s.employee.person}?asOf=${snapshot.asOf}`, sourceOwner)).customFields, snapshot, 'DATA-001: export leaves source custom metadata, corrections and retirement unchanged')
   await server.close(); server = null
+  await localRestoreProof(join(work, 'local-target'), join(source, 'exports/access.rer'), s.invited.member, roster.id, otherRoster.id)
   await clone(target)
   await mkdir(join(target, 'exports'), { recursive: true }); await copyFile(join(source, 'exports/access.rer'), join(target, 'exports/access.rer'))
   const oldArchive = await enabledArchive(records)

@@ -38,6 +38,8 @@ export async function restoreJourney({ root, target, port }) {
   await copyFile(join(root, 'exports/journey.rer'), join(target, 'exports/journey.rer'))
   const corrupt = (await readFile(join(target, 'exports/journey.rer'), 'utf8')).replace('"kind":"part"', '"kind":"bad"')
   await writeFile(join(target, 'exports/corrupt.rer'), corrupt, { mode: 0o600 })
+  const check = await command(target, ['run', 'backup:check', 'exports/corrupt.rer'], { refuse: true })
+  assert.match(check, /failed integrity verification/)
   await command(target, ['import', '--input', 'exports/corrupt.rer', '--yes'], { refuse: true })
   await command(target, ['import', '--input', 'exports/journey.rer', '--yes'])
   await command(target, ['import', '--input', 'exports/journey.rer', '--yes'], { refuse: true })

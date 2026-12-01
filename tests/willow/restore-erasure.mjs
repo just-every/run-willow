@@ -2,9 +2,10 @@
 // whole, when the later archive is supplied as the journal; the later archive restores without the person.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, mkdir, copyFile, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, copyFile, rm, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
+import { canonicalJson, sha256 } from '@runeditrun/rer/modules/portability'
 import { command } from './cli.mjs'
 import { freePort, harness } from './harness.mjs'
 import { fixture, day } from './regression-fixture.mjs'
@@ -78,6 +79,21 @@ try {
 
   // The later archive restores into the same destination, and the erased person is not there.
   await command(target, ['import', '--input', 'exports/after.rer', '--yes'])
+  await command(target, ['export', '--output', 'exports/restored.rer'])
+  const compared = await command(target, ['run', 'backup:check', 'exports/after.rer', 'exports/restored.rer'])
+  assert.match(compared, /Portable content and erasure history match/)
+
+  // A valid archive with identical portable data but an earlier fence must
+  // fail comparison even though checksum verification succeeds.
+  const [manifest, ...records] = (await readFile(join(target, 'exports/restored.rer'), 'utf8')).trim().split('\n').map(JSON.parse)
+  const closing = records.pop()
+  assert.ok(manifest.epoch > 0 && manifest.journal.length > 0)
+  const withoutErasureHistory = { ...manifest, epoch: 0, journal: [] }
+  closing.archiveHash = await sha256(canonicalJson({ manifest: withoutErasureHistory, parts: records.map(part => part.sha256) }))
+  await writeFile(join(target, 'exports/weaker-fence.rer'), [withoutErasureHistory, ...records, closing].map(canonicalJson).join('\n') + '\n', { mode: 0o600 })
+  const mismatch = await command(target, ['run', 'backup:check', 'exports/after.rer', 'exports/weaker-fence.rer'], { refuse: true })
+  assert.match(mismatch, /Erasure history or source installation differs/)
+
   const targetPort = await setup(target)
   destination = await harness({ persistTo: join(target, '.wrangler/state'), port: targetPort })
   const restoredOwner = await destination.signIn('owner@example.com')

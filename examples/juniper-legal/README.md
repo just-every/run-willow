@@ -23,6 +23,7 @@ rer setup --owner-email owner@juniper-legal.test
 rer dev
 ```
 
+Open the owner's private sign-in link and confirm **Finish setup** if prompted.
 The installed branding supplies the name and deep green accent to the
 sign-in experience. Set the employer to **Juniper Legal**, **America/Toronto**,
 **CA**, **CAD**. On Home, open **Manage announcements and company files**.
@@ -48,8 +49,9 @@ on the start date. Save it, review the draft and publish the reviewed version
 before starting a joiner. Use the new template whenever onboarding a Toronto
 hire. Cases keep the template version they started with.
 
-Start these invented joiners on a recent date in the past. Select Toronto and
-the weekday schedule for each.
+Start these invented joiners on a recent date in the past. Select the published
+Toronto hire workflow, full-time employment, the Toronto location and the
+weekday schedule for each.
 
 | Name | Job title | Department | Work email |
 | --- | --- | --- | --- |
@@ -68,7 +70,7 @@ clearance receipt to Maya's profile. Use synthetic contents.
 On **People**, confirm Maya's department in the directory. Search
 `Workplace Investigations` or enter it in the **Department** filter. The
 filtered list should contain Maya and exclude Owen and Nora. Open **Export
-employee records**, select **Organization**, **Name** and **Department**, and
+employee records**, select **Organization**, keep only **Name** and **Department**, and
 download CSV or XLSX. Check both the department value and the filtered row
 count. The download uses the directory filter still in effect.
 

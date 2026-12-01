@@ -11,7 +11,7 @@ const manifest = '@runeditrun/rer/package.json'
 const rer = resolve(dirname(require.resolve(manifest)), require(manifest).bin.rer)
 
 const env = () => ({ ...process.env, WRANGLER_SEND_METRICS: 'false' })
-const redact = output => output.replace(/(rer-dev=|token=|RER_DEV_KEY=)[^&\s"']+/g, '$1[redacted]').slice(-4000)
+const redact = output => output.replace(/(rer-dev=|rer-persona=|token=|RER_DEV_KEY=)[^&\s"']+/g, '$1[redacted]').slice(-4000)
 
 export async function command(root, args, { refuse = false, expectedExit = 0 } = {}) {
   const child = spawn(process.execPath, [rer, ...args], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: env() })

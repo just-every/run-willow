@@ -49,19 +49,25 @@ rer install
 rer import --input /absolute/private/path/willow.rer --yes
 rer export --output exports/restored.rer
 rer run backup:check /absolute/private/path/willow.rer exports/restored.rer
+```
+
+Compare immediately after import so sign-ins and reads that write to the audit
+trail cannot affect the result. If this backup predates `backup:check`, run the
+comparison from the newer checkout with absolute paths to both archives. The
+two-file check compares portable records, schema, stored bytes and erasure
+history independently of export time. An older archive whose restore applies
+safety changes can report a difference. Review the import receipt and verify
+the affected records before using the restored installation.
+
+Return to the restored checkout and use the original owner's mailbox.
+
+```sh
 rer setup --owner-email you@example.com
 rer dev
 ```
 
-Compare immediately after import so sign-ins and reads that write to the audit
-trail cannot affect the result. The two-file check compares portable records,
-schema and file contents even though the archive envelopes have different
-export times or installation identities. A matching check covers an unmodified
-round trip of an archive created by this release. An older archive whose restore
-applies safety changes can report a difference. Review the import receipt and
-verify the affected records before using the restored installation.
-
-Use the original owner's mailbox and finish setup again. Check the employer,
+Open the owner's private sign-in link and confirm **Finish setup** in Willow
+if prompted. Check the employer,
 a current and historical record, a saved workflow, and at least one downloaded
 document against the source. In a separate session check that a narrower member
 still sees their assigned work and that restricted paths are denied. Active
