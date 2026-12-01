@@ -194,6 +194,10 @@ async function pageResponse(env: Bindings, actor: Actor, request: Request, url: 
       const { code, status, detail } = failure(error)
       if (name === 'policy.answer' && error instanceof WillowError) return policyAssistantPage(env,actor,policyUrl,{status:'unavailable',claims:[],withheld:[],needsHr:true,escalation:POLICY_ESCALATION_PATH,message:'No supported policy answer is available. HR must resolve the source or provider limitation before you rely on an entitlement or take action.'})
       if (status >= 500) throw error
+      if (name === 'leave.request' && returnTo === '/app/leave/{id}') {
+        const response = await leavePage(env, actor, new URL('/app/leave', url), { input, code, status })
+        return refusedForm(response, name, input)
+      }
       if (['joiner.start', 'mover.schedule', 'compensation.pay', 'payroll.layout'].includes(name!)) {
         const person = name === 'joiner.start' || name === 'compensation.pay'
           ? input.text('person', { optional: true })

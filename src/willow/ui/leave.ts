@@ -25,20 +25,23 @@ function leaveLabels(locale: Locale) {
   }
 }
 
-export async function leavePage(env: Bindings, actor: Actor, url: URL) {
+export async function leavePage(env: Bindings, actor: Actor, url: URL, refusal?: { input: Input; code: string; status: number }) {
   const { locale } = actor
   const { text, date, amount, status, statusTag } = leaveLabels(locale)
   const mine = actor.personId ? await leaveFor(env, actor, actor.personId) : null
   const usable = mine?.accounts.filter(account => account.openingStatus === 'approved') ?? []
   const params = url.searchParams
+  const submitted = refusal?.input.formValues()
+  const formAccount = submitted?.get('account')?.[0]
+  const ownAccount = usable.find(account => account.id === formAccount)
   const quoteFields = {
-    account: params.get('account') ?? '',
-    startDate: params.get('startDate') ?? '',
-    endDate: params.get('endDate') ?? '',
+    account: ownAccount?.id ?? params.get('account') ?? '',
+    startDate: submitted?.get('startDate')?.[0] ?? params.get('startDate') ?? '',
+    endDate: submitted?.get('endDate')?.[0] ?? params.get('endDate') ?? '',
   }
   let quoted: Awaited<ReturnType<typeof quote>> | undefined
   let quoteError: WillowError | undefined
-  if (quoteFields.account && (params.has('startDate') || params.has('endDate'))) {
+  if (ownAccount || (quoteFields.account && (params.has('startDate') || params.has('endDate')))) {
     try {
       quoted = await quote(env, actor, Input.of(quoteFields))
     } catch (error) {
@@ -67,7 +70,7 @@ ${mine?.requests.length ? h`<section class="card my-requests"><h2>${text('Your r
 ${mine?.accounts.map(account => account.calculations ? accrualCalculations(account.calculations, actor.personId!) : '')}
 <section class="card waiting"><h2>${text('Waiting for your decision')}</h2>${waiting.length ? h`<ul class="people-list">${waiting.map(request => h`<li>${avatar(request.name)}<a href="/app/leave/${request.id}">${request.name}: ${date(request.startDate)} – ${date(request.endDate)} (${request.hours} h, ${request.policy})</a></li>`)}</ul>` : h`<p class="muted">${text('Nothing waiting.')}</p>`}</section></div>
 ${overrides.length ? h`<section class="card" id="overrides" lang="en"><h2>Balance override approvals</h2>${table(['Person','Effective date','Hours','Reason','Outcome'],overrides.map(o=>[h`<a href="/app/people/${o.person.id}">${o.person.name}</a>`,formatDate(o.effectiveDate),hours(o.minutes),o.note,o.decision??(actor.owner?h`${form('leave.override.decide','/app/leave',[hidden('override',o.id),hidden('decision','approve')],'Approve override')}${form('leave.override.decide','/app/leave',[hidden('override',o.id),hidden('decision','decline')],'Decline',{secondary:true})}`:'Awaiting owner approval')]))}</section>` : ''}`
-  return page(text('Leave'), actor, body, { current: '/app/leave', url, locale, formError: quoteError?.code, status: quoteError?.status })
+  return page(text('Leave'), actor, body, { current: '/app/leave', url, locale, formError: refusal?.code ?? quoteError?.code, status: refusal?.status ?? quoteError?.status })
 }
 
 export async function requestPage(env: Bindings, actor: Actor, id: string, url: URL) {
