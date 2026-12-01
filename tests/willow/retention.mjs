@@ -45,7 +45,7 @@ try {
   assert.equal(webhookResponse.status,200)
   const webhook=await webhookResponse.json()
   await api('webhook.approve',{webhook:webhook.data.id,consent:true})
-  const quinn = await f.join('quinn'), q = quinn.person
+  const quinn = await f.join('quinn', { managerPersonId: s.managera.person }), q = quinn.person
   await api('webhook.run',{})
   const webhookLog=async()=>{
    const response=await fetch(h.origin+'/api/willow/v1/webhooks/'+webhook.data.id+'/deliveries',{headers:{authorization:'Bearer '+webhookKey.token}})
@@ -54,6 +54,11 @@ try {
   assert.equal((await webhookLog()).deliveries.length,1,'A real employee delivery exists before erasure')
   const quinnMemberId = (await api('access.give', { person: q })).id
   const quinnCookie = await h.signIn('quinn@example.com', { requested: true })
+  const shift = { person: q, date: day(-2), start: '22:00', end: '06:00' }
+  const scheduledShift = await as('managera', 'shift.save', shift)
+  const roster = await get('managera', `time/roster?week=${shift.date}`)
+  await as('managera', 'shift.publish', { week: roster.week, publication: roster.team.publication })
+  assert.ok((await h.api(`time/roster?week=${shift.date}`, quinnCookie)).mine.some(row => row.id === scheduledShift.id))
   await api('performance.entry',{person:q,field:'oneOnOneNotes',text:'synthetic-willow-20515 retained private note'})
   const trainingCourse=await api('training.course',{title:'synthetic-willow-20510 native training',selfCompletion:true})
   const trainingAssignment=await api('training.assign',{person:q,course:trainingCourse.id,dueDate:day(30)})
@@ -151,6 +156,7 @@ try {
   assert.equal(item[`documents:${offers}`].expiry, years(today, 1))
   assert.equal(item.terms.expiry, years(today, 4), 'the confirmed California rule lengthens payroll records, counted from the latest record')
   assert.equal(item.cases.expiry, years(today, 1))
+  assert.deepEqual([item.shifts.rows, item.shifts.class, item.shifts.disposition], [1, 'personnel', 'retained'])
   assert.equal(item.eeo.expiry, years(today, 1))
   assert.equal(item.people.disposition, 'held', 'identity stays while anything is held')
   assert.equal(item.audit.disposition, 'anonymized')
@@ -215,6 +221,8 @@ try {
   const sourceBefore = await rowCounts(directory)
   const erased = await api('erasure.confirm', { person: q, digest: final.digest })
   assert.equal(erased.status, 'confirmed')
+  assert.ok(!(await get('managera', `time/roster?week=${shift.date}`)).team.shifts.some(row => row.id === scheduledShift.id))
+  assert.ok((await api('retained')).records.some(row => row.store === 'shifts' && row.values?.id === scheduledShift.id))
   assert.ok(!(await api('training')).assignments.some(row=>row.person===q),'Erasure removes native training from every ordinary projection')
   const retainedTraining=await api('retained')
   assert.ok(JSON.stringify(retainedTraining).includes('synthetic-willow-20512 retained certificate'),'Retained training evidence stays in restricted custody')

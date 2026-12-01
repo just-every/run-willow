@@ -36,6 +36,8 @@ const provider = side => async request => {
 }
 const request = (base, path, cookie, body) => fetch(base + path, { method: body === undefined ? 'GET' : 'POST', redirect: 'manual', headers: { ...(cookie ? { cookie } : {}), ...(body === undefined ? {} : { origin: base, 'content-type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) })
 const apiAt = base => async (path, cookie, body, status = 200) => { const r = await request(base, `/api/willow/${path}`, cookie, body); const text = await r.text(); assert.equal(r.status, status, `${path}: ${r.status} ${text.slice(0, 200)}`); return JSON.parse(text) }
+const shiftRows = records => records.filter(record => record.kind === 'part').flatMap(record => record.items)
+  .filter(item => item.table === 'wl_shifts').map(item => item.row)
 async function clone(path) {
   execFileSync('git', ['clone', '--quiet', process.cwd(), path])
   execFileSync('git', ['config','user.name','Run Edit Run fleet'],{cwd:path})
@@ -124,6 +126,17 @@ try {
   const api = apiAt(origin)
   const f = await fixture({ api, signIn: (email,options) => server.signIn(email,options) }, owner)
   const { staff: s } = f
+  const shiftDate = day(8)
+  const rosterPath = `time/roster?week=${shiftDate}`
+  const shift = { person: s.employee.person, date: shiftDate, start: '22:00', end: '06:00' }
+  const firstShift = await api('shift.save', s.managera.cookie, shift)
+  await api('shift.save', s.managera.cookie, { ...shift, shift: firstShift.id, revision: firstShift.revision, end: '07:00' })
+  const releaseRoster = await api(rosterPath, s.managera.cookie)
+  await api('shift.publish', s.managera.cookie, { week: releaseRoster.week, publication: releaseRoster.team.publication })
+  await api('shift.save', s.managera.cookie, { ...shift, start: '10:00', end: '14:00' })
+  const sourceRoster = await api(rosterPath, s.managera.cookie)
+  const sourceEmployeeRoster = await api(rosterPath, s.employee.cookie)
+  assert.deepEqual(sourceEmployeeRoster.mine.map(row => row.id), [firstShift.id])
   await signatureTemplateProof(server,owner,s)
   const signingState=await signingRestoreSource(server,owner,s)
   const signatureDefinitions=await api('signature-templates',owner)
@@ -202,6 +215,8 @@ try {
   for(const canary of [questionCanary,providerCanary])assert.ok(!data.includes(Buffer.from(canary)),'Raw question and provider response content never enters an archive')
   for await (const record of readArchive(new ReadableStream({ start(c) { c.enqueue(data); c.close() } }))) records.push(record)
   const header = records[0]
+  const sourceShiftRows = shiftRows(records)
+  assert.equal(sourceShiftRows.length, 2, 'The owner archive contains both the draft and published shift')
   assert.ok(!data.includes(Buffer.from(webhook.secret)),'Webhook signing authority never enters archive bytes')
   assert.ok(!data.includes(Buffer.from(credential.token)), 'Archive bytes never contain the generated bearer token')
   for(const secret of [oauthClient.token,oauthToken,code,partner.access_token,partner.refresh_token])assert.ok(!data.includes(Buffer.from(secret)),'OAuth authority never enters archive bytes')
@@ -279,6 +294,9 @@ try {
   const newOwner = await destination.signIn('owner@example.com')
   await confirm(restored, newOwner)
   const after = apiAt(restored)
+  const restoredManager = await destination.signIn('managera@example.com')
+  assert.deepEqual(await after(rosterPath, restoredManager), sourceRoster)
+  assert.deepEqual(await after(rosterPath, htmlEmployee), sourceEmployeeRoster)
   await signingRestoreProof(destination,newOwner,htmlEmployee,signingState)
   assert.deepEqual(await after('signature-templates',newOwner),signatureDefinitions,'Native template versions, exact digests, placements and historical approvals survive the actual CLI restore')
   await after('signature-templates',owner,undefined,401)
@@ -393,6 +411,11 @@ try {
   assert.equal(resumed.model.selected, 'restore-proof-model')
   for (const notice of noticeHistory) assert.deepEqual(resumed.history.find(row => row.id === notice.id), notice, 'old deliveries never replay')
   await destination.close(); destination = null
+  await command(target, ['export', '--output', 'exports/restored.rer'])
+  const restoredData = await readFile(join(target, 'exports/restored.rer')), restoredRecords = []
+  for await (const record of readArchive(new ReadableStream({ start(c) { c.enqueue(restoredData); c.close() } }))) restoredRecords.push(record)
+  assert.deepEqual(shiftRows(restoredRecords), sourceShiftRows, 'Every shift field survives the CLI restore')
+  console.log('TIME-001 archive: PASS; both shift states and all fields survive restore, with the same manager and employee views')
   server = await harness({persistTo:join(source,'.wrangler/state'),port:sourcePort,bindings:modelBindings,provider:provider('source')})
   const unchangedOwner = await server.signIn('owner@example.com')
   assert.equal((await api('policy-escalations',unchangedOwner)).find(row=>row.id===policyFollowup.id).status,'open','Restored HR contact completion leaves the source request unchanged')

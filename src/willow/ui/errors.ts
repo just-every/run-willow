@@ -30,6 +30,7 @@ const ERRORS: Record<string, string> = {
   shift_outside_team: 'You can schedule shifts for your direct reports.',
   shift_outside_employment: 'A shift falls outside the employee’s employment dates. Check the dates and adjust or remove the draft before publishing.',
   shift_overlap: 'This employee already has a draft or published shift during those hours. Choose a time that does not overlap.',
+  shift_held: 'A legal hold protects this draft. Contact the owner before changing or removing it.',
   roster_changed: 'The draft roster changed. Review the current shifts before publishing again.',
   no_working_schedule: 'Some requested days have no working schedule. Ask HR to record the correct schedule before requesting leave.',
   proposal_stale: 'The records changed after this proposal was prepared. Prepare a new proposal from the current information.',

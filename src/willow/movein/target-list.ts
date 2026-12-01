@@ -9,9 +9,12 @@ export const DEPENDENTS = {
   location: "(SELECT COUNT(*) FROM wl_terms WHERE location_id = ?1 AND origin = 'native')",
   person: `((SELECT COUNT(*) FROM wl_periods WHERE person_id = ?1 AND origin = 'native') + (SELECT COUNT(*) FROM wl_documents WHERE person_id = ?1 AND origin = 'native')
     + (SELECT COUNT(*) FROM wl_members WHERE person_id = ?1) + (SELECT COUNT(*) FROM wl_terms WHERE manager_person_id = ?1 AND origin = 'native')
-    + (SELECT COUNT(*) FROM wl_cases WHERE person_id = ?1) + (SELECT COUNT(*) FROM wl_leave_requests WHERE person_id = ?1) + (SELECT COUNT(*) FROM wl_acknowledgements WHERE person_id = ?1) + (SELECT COUNT(*) FROM wl_custom_field_values WHERE person_id = ?1 AND origin = 'native') + (SELECT COUNT(*) FROM wl_record_rows WHERE person_id = ?1 AND origin = 'native'))`,
+    + (SELECT COUNT(*) FROM wl_cases WHERE person_id = ?1) + (SELECT COUNT(*) FROM wl_leave_requests WHERE person_id = ?1) + (SELECT COUNT(*) FROM wl_acknowledgements WHERE person_id = ?1) + (SELECT COUNT(*) FROM wl_custom_field_values WHERE person_id = ?1 AND origin = 'native') + (SELECT COUNT(*) FROM wl_record_rows WHERE person_id = ?1 AND origin = 'native')
+    + (SELECT COUNT(*) FROM wl_shifts WHERE person_id = ?1))`,
   period: `((SELECT COUNT(*) FROM wl_terms WHERE period_id = ?1 AND origin = 'native') + (SELECT COUNT(*) FROM wl_leave_accounts WHERE period_id = ?1 AND origin = 'native')
-    + (SELECT COUNT(*) FROM wl_cases WHERE period_id = ?1) + (SELECT COUNT(*) FROM wl_payroll_items WHERE source_id = ?1 AND source_kind IN ('start', 'end')))`,
+    + (SELECT COUNT(*) FROM wl_cases WHERE period_id = ?1) + (SELECT COUNT(*) FROM wl_payroll_items WHERE source_id = ?1 AND source_kind IN ('start', 'end'))
+    + (SELECT COUNT(*) FROM wl_shifts s JOIN wl_periods p ON p.person_id = s.person_id WHERE p.id = ?1
+      AND s.end_at > p.start_date || 'T00:00' AND (p.end_date IS NULL OR date(s.start_at) <= p.end_date)))`,
   account: '((SELECT COUNT(*) FROM wl_ledger WHERE account_id = ?1) + (SELECT COUNT(*) FROM wl_leave_requests WHERE account_id = ?1))',
   record: "((SELECT COUNT(*) FROM wl_record_row_versions WHERE row_id = ?1 AND origin = 'native') + (SELECT COUNT(*) FROM wl_case_tasks WHERE record_row_id = ?1))",
   document: '((SELECT COUNT(*) FROM wl_document_versions WHERE document_id = ?1 AND number > 1) + (SELECT COUNT(*) FROM wl_acknowledgements a JOIN wl_document_versions v ON v.id = a.version_id WHERE v.document_id = ?1))',

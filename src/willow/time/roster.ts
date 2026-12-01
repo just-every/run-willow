@@ -100,7 +100,7 @@ export async function saveShift(env: Bindings, actor: Actor, input: Input) {
   await commit(env, [
     teamSession(env, actor),
     authority,
-    ...(existing ? [draftRevision(env, id, person, revision)] : []),
+    ...(existing ? [draftRevision(env, id, person, revision), draftNotHeld(env, person)] : []),
     guard(env, 'shift_outside_employment', employed('?2', '?3', '?4'), person, start, end),
     guard(env, 'shift_overlap', `NOT EXISTS(SELECT 1 FROM wl_shifts
       WHERE person_id=? AND id<>? AND start_at<? AND end_at>?)`, person, id, end, start),
@@ -114,6 +114,20 @@ export async function saveShift(env: Bindings, actor: Actor, input: Input) {
 const draftRevision = (env: Bindings, id: string, person: string, revision: number) =>
   guard(env, 'stale', 'EXISTS(SELECT 1 FROM wl_shifts WHERE id=? AND person_id=? AND revision=? AND published_at IS NULL)', id, person, revision)
 
+// Date-range holds cover the person's overlapping employment, as in retention previews.
+const draftNotHeld = (env: Bindings, person: string) =>
+  guard(env, 'shift_held', `NOT EXISTS (
+    SELECT 1 FROM wl_holds h WHERE h.released_at IS NULL AND (
+      h.scope_kind = 'employer'
+      OR (h.scope_kind = 'person' AND h.scope_ref = ?2)
+      OR (h.scope_kind = 'record_class' AND h.scope_ref = 'personnel')
+      OR (h.scope_kind = 'date_range' AND EXISTS (
+        SELECT 1 FROM wl_periods p WHERE p.person_id = ?2
+          AND p.start_date <= h.to_date AND (p.end_date IS NULL OR p.end_date >= h.from_date)
+      ))
+    )
+  )`, person)
+
 export async function removeShift(env: Bindings, actor: Actor, input: Input) {
   const { person, authority } = teamPerson(env, actor, input)
   const id = input.text('shift')
@@ -122,6 +136,7 @@ export async function removeShift(env: Bindings, actor: Actor, input: Input) {
     teamSession(env, actor),
     authority,
     draftRevision(env, id, person, revision),
+    draftNotHeld(env, person),
     stmt(env, 'DELETE FROM wl_shifts WHERE id=?', id),
   ], { actor: actor.id, action: 'shift.remove', subject: person, detail: { shift: id } })
   return { notice: 'Draft shift removed.' }
