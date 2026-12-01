@@ -2,6 +2,7 @@ import { savePerformanceEntry } from './performance/entries'
 import { auditedSigning } from './sign/action-audit'
 import { prepareSignature } from './sign/payloads'
 import { previewWorkflowSignatures, issueWorkflowSignatures, verifyWorkflowSignatures } from './workflow-signing'
+import { cancelAccessCutoff, previewAccessCutoff, scheduleAccessCutoff } from './lifecycle/access'
 import { previewSignatures,sendSignatures,actSignature,cancelSignatures } from './sign/requests'
 import { writeSignatureTemplate, approveSignatureTemplate } from './sign/templates'
 import { configureOkta, linkOktaAccount, previewOkta, applyOkta, observeOkta, closeOktaException } from './identity/okta-actions'
@@ -184,6 +185,9 @@ export const actions: Record<string, Handler> = {
   'mover.schedule': (env, actor, input) => scheduleMover(env, actor, input),
   'leaver.start': (env, actor, input) => startLeaver(env, actor, input),
   'task.complete': (env, actor, input, request) => completeTask(env, actor, input, request),
+  'task.access.preview': previewAccessCutoff,
+  'task.access.schedule': scheduleAccessCutoff,
+  'task.access.cancel': cancelAccessCutoff,
   'case.complete': (env, actor, input) => completeCase(env, actor, input),
   'document.propose': proposeDocument,
   'document.add': (env, actor, input) => addDocument(env, actor, input),

@@ -12,8 +12,10 @@ import { addDays, today } from './dates'
 import { esc } from './ui/html'
 import { freshWork, memberUnavailable, workHistory, workPolicy, workState } from './work'
 import { runDateAlerts } from './date-alerts/alerts'
+import { runAccessCutoffs } from './lifecycle/access'
 
 export async function runWorkScheduler(env: Bindings, instant=now()) {
+ await runAccessCutoffs(env,instant)
  await expireSignatures(env,instant)
  await enrollSignatureJoiners(env,instant)
  await dispatchCohortNotices(env,undefined,instant)

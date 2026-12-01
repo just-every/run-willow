@@ -54,6 +54,7 @@ export const STORES: Store[] = [
   s('ai_workflow_step_approvals','wl_ai_workflow_step_approvals','AI workflow privileged step signoffs','erase','t.approved_by=?2',{ms:'t.approved_at'}),
   s('ai_call_context','wl_ai_calls','Minimized model-call subject custody','erase','t.person_id=?1',{ms:'t.created_at'}),
   s('ai_workflow_reviews','wl_workflow_reviews','AI workflow publication preview custody','erase',"EXISTS(SELECT 1 FROM wl_ai_workflows w WHERE w.review_id=t.id) AND (t.actor=?2 OR instr(t.detail,?1)>0)"),
+  s('access_cutoff_reviews', 'wl_workflow_reviews', 'Willow sign-in cutoff reviews', 'erase', `t.kind='access-cutoff' AND t.subject IN ${CASES}`),
   s('ai_workflow_impact','wl_ai_workflows','Unpublished AI workflow impact custody','erase',"t.created_by = ?2 OR EXISTS(SELECT 1 FROM wl_workflow_reviews r WHERE r.id=t.review_id AND instr(r.detail,?1)>0) OR instr(COALESCE(t.impact,''),?1)>0 OR (?3<>'' AND instr(lower(COALESCE(t.impact,'')),?3)>0)",{ms:'t.created_at'}),
   s('webhook_deliveries','wl_webhook_deliveries','Outbound webhook delivery custody','erase','t.person_id = ?1',{ms:'t.created_at'}),
   s('people', 'wl_people', 'Legal name, preferred name, work email and employee number', 'identity', 't.id = ?1'),

@@ -6,14 +6,14 @@ import { promotePacketStatements } from './preboarding'
 // responsible person records evidence. A case cannot complete while any task
 // is open.
 import type { Bindings } from '../auth.server'
-import { can, canAbout, requirePermission, type Actor } from './actor'
+import { can, canAbout, employerZone, requirePermission, type Actor } from './actor'
 import { scopeFence } from './levels/scope'
 import { sees } from './access'
 import { all, commit, guard, insist, json, newId, now, one, stmt, type Row } from './core'
 import { addDays, requireDate, today } from './dates'
 import { requireEmployer } from './employer'
 import type { Input } from './input'
-import { taskEndAccessStatements } from './lifecycle/access'
+import { canScheduleCutoff, cutoffMatchesDeparture, taskEndAccessStatements } from './lifecycle/access'
 import { ASSIGNEES, answersFor, taskAssignments } from './lifecycle/tasks'
 import { managerChangeGuard } from './organization'
 import { editorTaskRules, parseTaskRules } from './workflow-rules'
@@ -246,12 +246,24 @@ export async function caseDetail(env: Bindings, actor: Actor, id: string) {
   const person = (await one(env, 'SELECT legal_name, preferred_name FROM wl_people WHERE id = ?', caseRow.person_id))!
   const evidenceVisible = new Map(await Promise.all(history.map(async task => [task.id, await mayReadSigningEvidence(env, actor, task)] as const)))
   const upgrades = await all(env, 'SELECT from_template,to_template,at,detail FROM wl_workflow_upgrades WHERE case_id=? ORDER BY at', id)
+  const cutoffZone = caseRow.kind === 'leaver' && caseRow.status === 'open' && can(actor, 'people.manage') ? await employerZone(env) : null
+  const scheduledTask = tasks.find(task => task.status === 'open' && task.access_cutoff_at)
+  const cutoffNeedsReview = !!scheduledTask && !await cutoffMatchesDeparture(env, id, actor.today)
   return {
     id, kind: caseRow.kind, status: caseRow.status, person: { id: caseRow.person_id, name: displayName(person) }, period: caseRow.period_id, anchorDate: caseRow.anchor_date,
     template: { id: template.id, family: template.family_id, name: template.name, version: template.version },
+    cutoffZone,
     missing: sees(actor, caseRow.person_id, 'lifecycle') ? await missingFields(env, caseRow, template) : [],
     upgrades: upgrades.map(upgrade => ({ ...upgrade, at: upgrade.at, detail: !history.some(task => task.action === 'signature') || can(actor, 'people.manage') && history.every(task => task.action !== 'signature' || !task.evidence || evidenceVisible.get(task.id)) ? upgrade.detail : null })),
-    tasks: await Promise.all(tasks.map(async task => ({ id: task.id, assetRow: task.record_row_id, title: task.title, assignee: task.assignee, dueDate: task.due_date, evidenceRequired: !!task.evidence_required, system: task.system, action: task.action, status: task.status, evidence: evidenceVisible.get(task.id) ? task.evidence : null, completedAt: task.completed_at, mine: answersFor(actor, task, caseRow), failure: task.failure, blockedBy: await blockedBy(env, task) }))),
+    tasks: await Promise.all(tasks.map(async task => ({
+      id: task.id, assetRow: task.record_row_id, title: task.title, assignee: task.assignee, dueDate: task.due_date, evidenceRequired: !!task.evidence_required,
+      system: task.system, action: task.action, status: task.status, evidence: evidenceVisible.get(task.id) ? task.evidence : null,
+      completedAt: task.completed_at, mine: answersFor(actor, task, caseRow), failure: task.failure, blockedBy: await blockedBy(env, task),
+      accessCutoff: task.access_cutoff_at ? {
+        at: task.access_cutoff_at as number, zone: task.access_cutoff_zone as string, needsReview: task.id === scheduledTask?.id && cutoffNeedsReview,
+      } : null,
+      canScheduleCutoff: !!cutoffZone && canScheduleCutoff(task, caseRow) && (!scheduledTask || scheduledTask.id === task.id),
+    }))),
   }
 }
 

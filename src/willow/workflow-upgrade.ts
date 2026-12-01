@@ -17,6 +17,7 @@ async function upgradePlan(env: Bindings, caseId: string, templateId: string) {
   const terms = await termsOn(env, current.period_id, current.anchor_date) ?? {}
   const tasks = await plannedTasks(env, templateId, await workflowContext(env, terms, period.employment_type), current.anchor_date, terms.manager_person_id)
   const previous = await all(env, 'SELECT * FROM wl_case_tasks WHERE case_id=? AND superseded_at IS NULL ORDER BY position', caseId)
+  insist(!previous.some(task => task.status === 'open' && task.access_cutoff_at), 'cutoff_already_scheduled', 409)
   const completed = previous.filter(t => t.status === 'done')
   // Legacy tasks predate source_task; their immutable template supplies the key.
   const oldPlan = await plannedTasks(env, current.template_id, await workflowContext(env, terms, period.employment_type), current.anchor_date, terms.manager_person_id)

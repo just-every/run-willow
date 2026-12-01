@@ -16,7 +16,7 @@ import { balancesCsv, contractPdf, documentsZip, employeesCsv, pdf } from './fix
 import { genericColumns } from './phase2-fixtures.mjs'
 import { file, harness } from './harness.mjs'
 
-const h = await harness()
+const h = await harness({ scheduled: true })
 const sha = value => createHash('sha256').update(value).digest('hex')
 const check = async (id, run) => { await run(); console.log(`${id} passed`) }
 const zone = 'Australia/Sydney'
@@ -328,18 +328,65 @@ try {
 
   await check('WIL-12', async () => {
     const end = addDays(today, 14)
+    await h.api('member.permissions', cookie.owner, { member: ids.leeMember, permissions: ['it.tasks'] })
+    assert.deepEqual((await h.api('me', cookie.lee)).permissions, ['it.tasks'])
     const leaver = await h.api('leaver.start', cookie.hana, { period: ids.leePeriod, endDate: end, reason: SECRET.endReason, template: ids.leaverTemplate })
     ids.leeLeaver = leaver.case
-    const opened = await h.api(`cases/${leaver.case}`, cookie.hana)
+    const route = `cases/${leaver.case}`, page = `/app/${route}`
+    const opened = await h.api(route, cookie.hana)
     const task = title => opened.tasks.find(item => item.title === title)
+    const access = task('End Willow access').id
+    const tick = async instant => {
+      const response = await h.raw(`/cdn-cgi/local/scheduled?time=${instant}&cron=${encodeURIComponent('*/15 * * * *')}&format=json`)
+      assert.equal(response.status, 200, await response.text())
+    }
     assert.ok(task('Disable email account').evidenceRequired && task('Collect laptop').evidenceRequired)
     assert.equal((await h.api('task.complete', cookie.mia, { task: task('Collect laptop').id }, 400)).error, 'evidence_required')
-    await h.api('task.complete', cookie.mia, { task: task('Collect laptop').id, evidence: 'Laptop returned, asset tag LT-0042' })
-    await h.api('task.complete', cookie.hana, { task: task('End Willow access').id })
+    await h.api('task.access.preview', cookie.mia, { task: access, time: '17:00' }, 403)
+    await h.api('task.access.preview', cookie.hana, { task: task('Disable email account').id, time: '17:00' }, 409)
+    const canceled = await h.api('task.access.preview', cookie.hana, { task: access, time: '16:45' })
+    await h.api('task.access.schedule', cookie.hana, { review: canceled.id })
+    await h.api('task.access.cancel', cookie.hana, { task: access, at: canceled.detail.at })
+    await tick(canceled.detail.at)
+    await h.api('me', cookie.lee)
+
+    const casePage = await h.raw(page, { cookie: cookie.hana })
+    assert.equal(casePage.status, 200)
+    assert.match(await casePage.text(), /action="\/app\/do\/task\.access\.preview"/)
+    const preview = await h.submit('task.access.preview', cookie.hana, { task: access, time: '17:00' }, `${page}?review={id}`)
+    const review = preview.searchParams.get('review')
+    assert.ok(review)
+    const reviewPage = await h.raw(preview.pathname + preview.search, { cookie: cookie.hana })
+    assert.equal(reviewPage.status, 200)
+    const reviewHtml = await reviewPage.text()
+    assert.match(reviewHtml, /5:00 PM \(Australia\/Sydney\)/)
+    assert.match(reviewHtml, /action="\/app\/do\/task\.access\.schedule"/)
+    assert.equal((await h.api(route, cookie.hana)).tasks.find(item => item.id === access).accessCutoff, null)
+    await h.api('me', cookie.lee)
+    const scheduled = await h.submit('task.access.schedule', cookie.hana, { review }, page)
+    assert.ok(scheduled.searchParams.has('notice'))
+    await h.api('task.access.schedule', cookie.hana, { review }, 409)
+    const armed = (await h.api(route, cookie.hana)).tasks.find(item => item.id === access)
+    assert.equal(armed.status, 'open')
+    assert.equal(new Intl.DateTimeFormat('en-CA', { timeZone: zone, dateStyle: 'short', timeStyle: 'short', hourCycle: 'h23' }).format(armed.accessCutoff.at),
+      new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC', dateStyle: 'short', timeStyle: 'short', hourCycle: 'h23' }).format(Date.parse(`${end}T17:00:00Z`)))
+    assert.equal((await h.api('task.complete', cookie.hana, { task: access }, 409)).error, 'cutoff_already_scheduled')
+    await tick(armed.accessCutoff.at - 1)
+    await h.api('me', cookie.lee)
+    await tick(armed.accessCutoff.at)
     await h.api('me', cookie.lee, undefined, 401)
-    // The IT task is still open, so the departure cannot be claimed complete.
+    await tick(armed.accessCutoff.at)
+    await h.api('me', cookie.lee, undefined, 401)
+    const after = await h.api(route, cookie.hana)
+    assert.deepEqual(after.tasks.map(item => [item.title, item.status]), [
+      ['Disable email account', 'open'], ['Collect laptop', 'open'], ['End Willow access', 'done'],
+    ])
+    assert.equal(after.tasks.find(item => item.id === access).completedAt, armed.accessCutoff.at)
+    assert.equal((await h.api('audit?action=task.access.cutoff', cookie.hana)).filter(event => event.subject === access).length, 1)
+    // The external tasks still need their respective assignees’ evidence.
     assert.equal((await h.api('case.complete', cookie.hana, { case: leaver.case }, 409)).error, 'tasks_open')
     assert.equal((await h.api('task.complete', cookie.hana, { task: task('Disable email account').id, evidence: 'done' }, 403)).error, 'not_your_task')
+    await h.api('task.complete', cookie.mia, { task: task('Collect laptop').id, evidence: 'Laptop returned, asset tag LT-0042' })
     await h.api('task.complete', cookie.ivan, { task: task('Disable email account').id, evidence: 'Mailbox suspended; forwarding to Mia set in the email admin console' })
     await h.api('case.complete', cookie.hana, { case: leaver.case })
     const lee = await personOf('hana', ids.lee)

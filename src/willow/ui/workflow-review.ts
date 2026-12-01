@@ -2,16 +2,21 @@ import type { Bindings } from '../../auth.server'
 import type { Actor } from '../actor'
 import { readReview } from '../workflow-review'
 import { signingPlanSummary } from './workflow-signing'
-import { formatDate } from '../dates'
+import { formatDate, formatInstant } from '../dates'
 import { json } from '../core'
 import { form, h, hidden, table } from './html'
 import { TYPE_LABELS, assignee, dueOffset } from './labels'
 
-export async function workflowReviewPanel(env: Bindings, actor: Actor, url: URL) {
+export async function workflowReviewPanel(env: Bindings, actor: Actor, url: URL, caseItem?: { id: string; person: { name: string } }) {
   const id = url.searchParams.get('review')
   if (!id) return ''
   const review = await readReview(env, actor, id)
   const detail = review.detail
+  if (review.kind === 'access-cutoff') {
+    if (!caseItem || caseItem.id !== review.subject) return ''
+    return h`<section class="card"><h2>Review Willow sign-in cutoff</h2><p>End Willow sign-in for ${caseItem.person.name} on ${formatInstant(detail.at, detail.zone)} (${detail.zone}). The work scheduler checks every 15 minutes and ends access on the first run at or after this time. External account and device tasks still require evidence.</p>
+${form('task.access.schedule', `/app/cases/${caseItem.id}`, [hidden('review', id)], 'Schedule reviewed cutoff')}</section>`
+  }
   if (review.kind === 'publication') return h`<section class="card"><h2>Review publication: ${detail.template.name}</h2><p>Version ${detail.template.version}; preview anchored on ${formatDate(detail.asOf)}. Each row names a person and the work a new case on this date would create. Future hires are evaluated from the same rules when their case starts.</p>
 <h3>Workflow recipe</h3>${table(['Task', 'When', 'Who and when', 'Dependency and external work'], detail.recipe.map((t: any) => {
   const rule = json<any>(t.rule, { conditions: {}, dependencies: [] })

@@ -3,7 +3,7 @@ import { selfChangesPanel } from './self-service'
 // Home (my tasks, approvals, my leave), the task inbox and a lifecycle case.
 import type { Bindings } from '../../auth.server'
 import { can, canAbout, type Actor } from '../actor'
-import { formatDate, formatDay, hours } from '../dates'
+import { formatDate, formatDay, formatInstant, hours } from '../dates'
 import { employer } from '../employer'
 import { one } from '../core'
 import { approvals, leaveFor } from '../leave'
@@ -40,14 +40,27 @@ export async function tasksPage(env: Bindings, actor: Actor, url: URL) {
   return page('Tasks', actor, h`<h1>Your tasks</h1>${can(actor,'it.tasks') || can(actor,'payroll.handoff') ? h`<p><a href="/app/workflow-approvals">Review workflow step approvals</a></p>` : ''}<section class="card">${taskList(await myTasks(env, actor), actor.today)}</section>${await followupPanel(env, actor)}`, { current: '/app', url })
 }
 
+function cutoffActions(task: Awaited<ReturnType<typeof caseDetail>>['tasks'][number], path: string, date: string, zone: string | null) {
+  const cutoff = task.accessCutoff
+  return h`${cutoff ? h`<p>${task.status === 'done' ? 'Reviewed cutoff' : 'Scheduled cutoff'} · ${formatInstant(cutoff.at, cutoff.zone)} (${cutoff.zone})</p>` : ''}
+${cutoff?.needsReview ? h`<p>The employment record changed. Review this departure before ending access.</p>` : ''}
+${task.canScheduleCutoff && zone && !task.blockedBy.length && !cutoff?.needsReview ? form('task.access.preview', `${path}?review={id}`, [
+    hidden('task', task.id), field(`Cutoff time on ${formatDate(date)} (${zone})`, 'time', { type: 'time' }),
+  ], cutoff ? 'Review new cutoff time' : 'Review access cutoff', { secondary: true }) : ''}
+${task.canScheduleCutoff && cutoff ? form('task.access.cancel', path, [hidden('task', task.id), hidden('at', cutoff.at)], 'Cancel scheduled cutoff', { secondary: true }) : ''}`
+}
+
 export async function casePage(env: Bindings, actor: Actor, id: string, url: URL) {
   const item = await caseDetail(env, actor, id)
+  const path = `/app/cases/${id}`
   const upgrades = can(actor, 'people.manage') && item.status === 'open' ? (await templates(env)).filter(t => t.family === item.template.family && t.status === 'active' && t.id !== item.template.id) : []
-  const body = h`${await workflowReviewPanel(env, actor, url)}<p class="back"><a href="/app/people/${item.person.id}">← ${item.person.name}</a></p><h1>${KIND_LABELS[item.kind] ?? item.kind}: ${item.person.name}</h1>
+  const body = h`${await workflowReviewPanel(env, actor, url, item)}<p class="back"><a href="/app/people/${item.person.id}">← ${item.person.name}</a></p><h1>${KIND_LABELS[item.kind] ?? item.kind}: ${item.person.name}</h1>
 <p>${item.template.name} (template v${item.template.version}) · from ${formatDate(item.anchorDate)} · ${tag(item.status)}</p>
 ${item.missing.length ? h`<section class="card"><h2>Information still needed</h2><ul>${item.missing.map(field => h`<li>${field.replace(/_/g, ' ')}</li>`)}</ul><p class="muted">Add it on <a href="/app/people/${item.person.id}">the person’s record</a>.</p></section>` : ''}
 <section class="card"><h2>Tasks</h2>${table(['Due', 'Task', 'Who', 'Status', '', ''], item.tasks.map(task => [formatDate(task.dueDate), h`${task.title}${task.failure ? h`<br><strong>Failed; still open:</strong> ${task.failure}` : ''}${task.blockedBy.length ? h`<br><span class="muted">Blocked by: ${task.blockedBy.map(t => t.title).join(', ')}</span>` : ''}${task.system ? h`<br><span class="muted">System: ${task.system} — completed only with evidence; Willow does not act on it</span>` : ''}`, assignee(task.assignee), task.status === 'done' ? h`${tag('done')}${task.evidence ? task.action === 'signature' ? h`<br><span class="muted">Sealed signing records verified</span>` : h`<br><span class="muted">${task.evidence}</span>` : ''}` : tag('open'),
-    task.status === 'open' && task.mine && !task.blockedBy.length ? task.action === 'signature' ? signingTaskActions(actor, task, id) : form('task.complete', `/app/cases/${id}`, [hidden('task', task.id), ...(task.action === 'asset_return' ? [field('Returned on', 'returnedOn', { type: 'date', value: actor.today }), select('Condition on return', 'condition', ASSET_CONDITIONS)] : []), area(task.evidenceRequired ? 'Evidence (required)' : 'Note', 'evidence', '', task.evidenceRequired)], task.action === 'end_access' ? 'End access and mark done' : task.action === 'asset_return' ? 'Record return and mark done' : 'Mark done', { secondary: true }) : '', task.status === 'open' && task.mine ? h`<details><summary>Record failed work</summary>${form('task.fail', `/app/cases/${id}`, [hidden('task', task.id), area('Failure and next action', 'failure')], 'Keep task open', { secondary: true })}</details>` : '']))}</section>
+    h`${task.status === 'open' && task.mine && !task.blockedBy.length && !task.accessCutoff ? task.action === 'signature' ? signingTaskActions(actor, task, id) : form('task.complete', path, [hidden('task', task.id), ...(task.action === 'asset_return' ? [field('Returned on', 'returnedOn', { type: 'date', value: actor.today }), select('Condition on return', 'condition', ASSET_CONDITIONS)] : []), area(task.evidenceRequired ? 'Evidence (required)' : 'Note', 'evidence', '', task.evidenceRequired)], task.action === 'end_access' ? 'End access and mark done' : task.action === 'asset_return' ? 'Record return and mark done' : 'Mark done', { secondary: true }) : ''}
+    ${task.action === 'end_access' ? cutoffActions(task, path, item.anchorDate, item.cutoffZone) : ''}`,
+    task.status === 'open' && task.mine && !task.accessCutoff ? h`<details><summary>Record failed work</summary>${form('task.fail', path, [hidden('task', task.id), area('Failure and next action', 'failure')], 'Keep task open', { secondary: true })}</details>` : '']))}</section>
 ${upgrades.length ? h`<section class="card"><h2>Upgrade this case</h2>${form('case.upgrade.preview', `/app/cases/${id}?review={id}`, [hidden('case', id), select('Published version', 'template', upgrades.map(t => ({ value: t.id, label: `${t.name} v${t.version}` })))], 'Review case upgrade')}</section>` : ''}
 ${item.upgrades.length ? h`<section class="card"><h2>Upgrade history</h2><ul>${item.upgrades.map(u => h`<li>${new Date(u.at).toISOString()} — completed work and superseded tasks retained</li>`)}</ul></section>` : ''}
 ${item.status === 'open' && canAbout(actor, 'people.manage', item.person.id) ? h`<section class="card">${form('case.complete', `/app/cases/${id}`, [hidden('case', id)], 'Complete case')}<p class="muted">A case completes only when every task is done.</p></section>` : ''}`

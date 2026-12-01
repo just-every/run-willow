@@ -6,6 +6,8 @@ const ACTIONS: Record<string, string> = {
   'joiner.start': 'Started employment', 'joiner.rehire': 'Rehired a person',
   'mover.schedule': 'Scheduled an employment change', 'mover.case': 'Opened a change case',
   'leaver.start': 'Scheduled an employment end', 'case.complete': 'Completed a lifecycle case',
+  'task.access.schedule': 'Scheduled a Willow sign-in cutoff', 'task.access.cancel': 'Canceled a Willow sign-in cutoff',
+  'task.access.cutoff': 'Ended Willow sign-in at a scheduled cutoff',
   'case.upgrade': 'Applied a workflow revision', 'case.upgrade.preview': 'Reviewed a workflow revision',
   'task.complete': 'Completed a task', 'task.fail': 'Recorded an unsuccessful task attempt',
   'template.create': 'Created a workflow draft', 'template.preview': 'Reviewed a workflow draft',
