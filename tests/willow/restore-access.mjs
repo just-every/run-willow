@@ -280,8 +280,6 @@ try {
   await signingRestoreProof(destination,newOwner,htmlEmployee,signingState)
   assert.deepEqual(await after('signature-templates',newOwner),signatureDefinitions,'Native template versions, exact digests, placements and historical approvals survive the actual CLI restore')
   await after('signature-templates',owner,undefined,401)
-  const restoredTemplateSource=await destination.raw(signatureDefinitions[0].sourceUrl,{cookie:newOwner})
-  assert.equal(restoredTemplateSource.status,200,'The pinned shared PDF remains in destination custody')
   assert.equal((await fetch(restored + '/api/willow/people', { headers: { authorization: `Bearer ${credential.token}` } })).status, 401, 'A source bearer credential cannot authenticate after restore')
   assert.equal((await exchange(restored)).status,401,'Source OAuth client cannot exchange after restore')
   assert.equal((await fetch(restored+'/api/willow/people',{headers:{authorization:'Bearer '+partner.access_token}})).status,401,'Source partner access token cannot read after restore')

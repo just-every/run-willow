@@ -6766,7 +6766,7 @@
       "executable": false
     },
     "tests/willow/restore-access.mjs": {
-      "sha256": "723a4ee8acf169033a74157cac00a33d7f575c6e07bc7d22b17ecd19eff22cf0",
+      "sha256": "3545992c8ef4687ce04cc68dbccb0f3462a23e2a5a7e328d952163fbd6c91cee",
       "executable": false
     },
     "tests/willow/restore-archive-fixture.mjs": {
@@ -6834,7 +6834,7 @@
       "executable": false
     },
     "tests/willow/sign-restore.mjs": {
-      "sha256": "19e7a13892aad07cfa22a84cce9eec886b032b18d63d648105359ebde56cf567",
+      "sha256": "f560703ca2aeae25350e303ae7cb4ed3fb46c047df5932f0bbd548a40b1b521e",
       "executable": false
     },
     "tests/willow/sign-templates.mjs": {
