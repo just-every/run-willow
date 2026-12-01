@@ -124,6 +124,14 @@ try {
   const api = apiAt(origin)
   const f = await fixture({ api, signIn: (email,options) => server.signIn(email,options) }, owner)
   const { staff: s } = f
+  const texas = await f.api('location.create', { name: 'Austin', timezone: 'America/Chicago', workState: 'TX' })
+  const texasEntity = await f.api('entity.create', { name: 'Restore Texas LLC' })
+  const filedHire = await f.join('filed-texas-hire', { locationId: texas.id })
+  const texasReport = `texas-new-hires/${filedHire.period}`
+  await f.api('period.entity', { period: filedHire.period, entity: texasEntity.id })
+  const { revision } = await api(texasReport, s.hr.cookie)
+  await api('texasNewHire.receipt', s.hr.cookie, { period: filedHire.period, revision, receipt: 'SYNTHETIC-TX-RESTORE-RECEIPT' })
+  const filedBefore = await api(texasReport, s.hr.cookie)
   await signatureTemplateProof(server,owner,s)
   const signingState=await signingRestoreSource(server,owner,s)
   const signatureDefinitions=await api('signature-templates',owner)
@@ -184,7 +192,10 @@ try {
   const sourceImportSettings = await api('import-settings', owner)
   assert.equal(sourceImportSettings.enabled, true, 'DATA-001: source Business imports enabled through owner action')
   assert.deepEqual(sourceImportSettings.revokedKids, ['restore-revoked-key'])
-  const pending = await f.join('restorequeue', { startDate: day(10) })
+  const pending = await f.join('restorequeue', { startDate: day(10), locationId: texas.id })
+  await f.api('period.entity', { period: pending.period, entity: texasEntity.id })
+  const pendingTexasReport = `texas-new-hires/${pending.period}`
+  const pendingBefore = await api(pendingTexasReport, s.hr.cookie)
   const pendingCase = await api(`cases/${pending.case}`, owner)
   await api('webhook.run',owner,{})
   const webhookLog=await fetch(origin+'/api/willow/v1/webhooks/'+webhook.data.id+'/deliveries',{headers:{authorization:'Bearer '+webhookKey.token}})
@@ -209,6 +220,9 @@ try {
   for(const table of ['wl_sign_templates','wl_sign_template_approvals']) assert.ok(header.tables.some(t=>t.name===table),'Native signature definitions and approval history enter the owner archive')
   assert.ok(!header.tables.some(t => /^oa_/.test(t.name)), 'auth credentials, sessions and tokens excluded')
   const items = records.filter(r => r.kind === 'part').flatMap(r => r.items)
+  const texasReceiptRows = items.filter(item => item.table === 'wl_texas_new_hire_receipts')
+  assert.equal(texasReceiptRows.length, 1)
+  assert.equal(texasReceiptRows[0].row.receipt, filedBefore.receipt.reference)
   assert.ok(!items.some(item => ['wl_api_credentials', 'wl_api_credential_limits','wl_oauth_tokens','wl_oauth_codes','wl_oauth_refresh','wl_webhooks','wl_webhook_deliveries'].includes(item.table)), 'Credential custody and limits have no archived rows')
   for (const table of ['wl_eeo_answers', 'wl_eeo_recorded', 'wl_contractor_status']) assert.ok(items.some(item => item.table === table), `EEO-001: ${table} is in the owner archive`)
   // ROLE-001: portable authority is the exact union of direct and assigned grants.
@@ -358,6 +372,10 @@ try {
   await after('workflow.preview',newOwner,{workflow:workflow.id},409)
   assert.equal(modelCalls,2,'Restored calls are refused before the provider edge')
   assert.deepEqual((await after(`cases/${pending.case}`, newOwner)).tasks, pendingCase.tasks)
+  assert.deepEqual(await after(texasReport, cookies.hr), filedBefore)
+  assert.deepEqual(await after(pendingTexasReport, cookies.hr), pendingBefore)
+  assert.ok((await after('work', cookies.hr)).items.some(item => item.source === `texas-new-hire:${pending.period}`))
+  await after(texasReport, cookies.managera, undefined, 404)
   assert.equal((await after(`payroll/${payroll.id}`, newOwner)).status, 'draft')
   for (const notice of noticeHistory) assert.deepEqual(paused.history.find(row => row.id === notice.id), notice)
   if (process.env.WILLOW_RESTORE_BROWSER === '1') {
@@ -393,6 +411,13 @@ try {
   assert.equal(resumed.model.selected, 'restore-proof-model')
   for (const notice of noticeHistory) assert.deepEqual(resumed.history.find(row => row.id === notice.id), notice, 'old deliveries never replay')
   await destination.close(); destination = null
+  await command(target, ['export', '--output', 'exports/round-trip.rer'])
+  const restoredArchive = await readFile(join(target, 'exports/round-trip.rer'))
+  const restoredTexasReceiptRows = []
+  for await (const record of readArchive(new ReadableStream({ start(c) { c.enqueue(restoredArchive); c.close() } }))) {
+    if (record.kind === 'part') restoredTexasReceiptRows.push(...record.items.filter(item => item.table === 'wl_texas_new_hire_receipts'))
+  }
+  assert.deepEqual(restoredTexasReceiptRows, texasReceiptRows, 'The owner archive round-trip preserves every Texas receipt field')
   server = await harness({persistTo:join(source,'.wrangler/state'),port:sourcePort,bindings:modelBindings,provider:provider('source')})
   const unchangedOwner = await server.signIn('owner@example.com')
   assert.equal((await api('policy-escalations',unchangedOwner)).find(row=>row.id===policyFollowup.id).status,'open','Restored HR contact completion leaves the source request unchanged')

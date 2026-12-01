@@ -4,6 +4,7 @@ import { all, auditRead, commit, guard, insist, now, one, stmt } from './core'
 import type { Input } from './input'
 
 export const TEXAS_NEW_HIRES_PATH = '/app/texas-new-hires'
+export const TEXAS_NEW_HIRE_WORK_KIND = 'texas-new-hire'
 export const TEXAS_REPORTING_GUIDE = 'https://www.texasattorneygeneral.gov/child-support/employers/new-hire-reporting'
 export const managesTexasNewHires = (actor: Actor) => can(actor, 'people.manage')
 
@@ -44,8 +45,10 @@ const REPORTS = `SELECT ${HIRE_FIELDS}, ${DUE_DATE} AS dueDate, 'pending' AS sta
   FROM wl_texas_new_hire_receipts r JOIN wl_periods p ON p.id = r.period_id
   WHERE NOT EXISTS (SELECT 1 FROM wl_erasure_requests e WHERE e.person_id = p.person_id AND e.receipt_id IS NOT NULL)`
 
-export async function pendingTexasHires(env: Bindings) {
-  return await all<PendingHire & { dueDate: string }>(env, `SELECT ${PENDING_FIELDS}, ${DUE_DATE} AS dueDate ${PENDING}`)
+export async function pendingTexasHires(env: Bindings, personId?: string) {
+  const subject = personId === undefined ? '' : ' AND p.person_id = ?'
+  return all<PendingHire & { dueDate: string }>(env, `SELECT ${PENDING_FIELDS}, ${DUE_DATE} AS dueDate ${PENDING}${subject}`,
+    ...(personId === undefined ? [] : [personId]))
 }
 
 function reportSummary(report: Omit<Report, 'receipt' | 'recordedAt' | 'revision'>) {

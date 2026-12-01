@@ -24,11 +24,20 @@ export async function texasNewHiresPage(env: Bindings, actor: Actor, url: URL) {
 export async function texasNewHirePage(env: Bindings, actor: Actor, id: string, url: URL) {
   const report = await texasNewHire(env, actor, id)
   const path = `${TEXAS_NEW_HIRES_PATH}/${id}`
+  const reviewedRevision = url.searchParams.get('review')
+  if (reviewedRevision !== null && reviewedRevision !== report.revision) {
+    return page('Texas new-hire report changed', actor, h`
+      <h1>Texas new-hire report changed</h1>
+      <p>Review the current report and check which details you filed before recording a receipt.</p>
+      <p><a href="${path}">Open the current report</a></p>
+    `, { current: TEXAS_NEW_HIRES_PATH, status: 409 })
+  }
   if (url.searchParams.get('print') === '1') {
     insist(report.legalEntity, 'entity_required', 409)
+    const returnTo = report.revision ? `${path}?review=${encodeURIComponent(report.revision)}` : path
     return page('Texas new-hire report', actor, h`
       <article class="texas-hire-print">
-        <p class="back"><a href="${path}">Back to report</a></p>
+        <p class="back"><a href="${returnTo}">Back to report</a></p>
         <h1>Texas new-hire report</h1>
         <p class="print-instructions">Complete the blank fields, then use your browser’s Print command. Entries stay on this page. Use the <a href="${TEXAS_REPORTING_GUIDE}">Texas reporting instructions</a> to file online or use the <a href="${officialForm}">official paper form</a>.</p>
         <section><h2>Employer</h2>

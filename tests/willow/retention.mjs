@@ -45,7 +45,12 @@ try {
   assert.equal(webhookResponse.status,200)
   const webhook=await webhookResponse.json()
   await api('webhook.approve',{webhook:webhook.data.id,consent:true})
-  const quinn = await f.join('quinn'), q = quinn.person
+  const austin = await api('location.create', { name: 'Austin', timezone: 'America/Chicago', workState: 'TX' })
+  const quinn = await f.join('quinn', { locationId: austin.id }), q = quinn.person
+  const entity = await api('entity.create', { name: 'Recovery Texas LLC' })
+  await api('period.entity', { period: quinn.period, entity: entity.id })
+  const texasReport = `texas-new-hires/${quinn.period}`
+  const texasWork = `texas-new-hire:${quinn.period}`
   await api('webhook.run',{})
   const webhookLog=async()=>{
    const response=await fetch(h.origin+'/api/willow/v1/webhooks/'+webhook.data.id+'/deliveries',{headers:{authorization:'Bearer '+webhookKey.token}})
@@ -128,6 +133,7 @@ try {
   await api('retention.adopt', { version: '2026-10-21' })
   assert.equal((await as('hr', 'retention.state', { state: 'CA', decision: 'none' }, 403)).error, 'owner_required')
   await api('retention.state', { state: 'CA', decision: 'longer', class: 'payroll', years: 4, citation: 'owner-supplied state wage rule' })
+  await api('retention.state', { state: 'TX', decision: 'none' })
   assert.equal((await api('retention.state', { state: 'CA', decision: 'longer', class: 'payroll', years: 4 }, 400)).error, 'missing_citation')
   await api('retention.map', { kind: 'document_category', ref: forms, class: 'payroll' })
   await api('retention.map', { target: `document_category:${offers}`, class: 'personnel' })
@@ -137,6 +143,15 @@ try {
   const hold = await api('hold.place', { scope: 'document_category', ref: forms, reason: 'Wage claim', holdOwner: s.hr.member, reviewDate: day(30) })
   for (const who of ['hr', 'managera']) await as(who, 'hold.place', { scope: 'employer', reason: 'x', reviewDate: day(30) }, 403)
   assert.equal((await api('hold.place', { scope: 'document_category', ref: forms, reason: 'x', reviewDate: day(-1) }, 400)).error, 'invalid_reviewDate')
+
+  const filingPending = await preview('owner', q)
+  assert.deepEqual(filingPending.blockers.map(({ kind, ref }) => [kind, ref]), [['pending_texas_new_hire', quinn.period]])
+  assert.equal((await api('erasure.confirm', { person: q, digest: filingPending.digest }, 409)).error, 'erasure_blocked')
+  const work = (await as('hr', 'work')).items.find(item => item.source === texasWork)
+  assert.ok(work)
+  const filingReference = 'SYNTHETIC-TX-RETENTION-RECEIPT'
+  const { revision } = await as('hr', texasReport)
+  await as('hr', 'texasNewHire.receipt', { period: quinn.period, revision, receipt: filingReference })
 
   // The populated, clean preview: classified item by item, with the held class shown as held.
   const clean = await preview('owner', q)
@@ -152,6 +167,9 @@ try {
   assert.equal(item.terms.expiry, years(today, 4), 'the confirmed California rule lengthens payroll records, counted from the latest record')
   assert.equal(item.cases.expiry, years(today, 1))
   assert.equal(item.eeo.expiry, years(today, 1))
+  assert.equal(item.texas_new_hire_receipts.disposition, 'retained')
+  assert.equal(item.texas_new_hire_work_schedule.rows, 1)
+  assert.ok(item.texas_new_hire_work_history.rows > 0)
   assert.equal(item.people.disposition, 'held', 'identity stays while anything is held')
   assert.equal(item.audit.disposition, 'anonymized')
   assert.equal(item.sessions.disposition, 'erased')
@@ -237,7 +255,8 @@ try {
   await assert.rejects(h.signIn('quinn@example.com'), /no sign-in message/)
   const afterCounts = await rowCounts(directory)
   assert.ok(afterCounts.tables.rer_portability_journal > sourceBefore.tables.rer_portability_journal, 'portability fence advanced in the same batch')
-  const strings = [q, quinnMember, 'quinn@example.com', 'synthetic-willow-3', 'synthetic-willow-6', 'synthetic-willow-7']
+  await as('hr', texasReport, undefined, 404)
+  const strings = [q, quinnMember, 'quinn@example.com', 'synthetic-willow-3', 'synthetic-willow-6', 'synthetic-willow-7', filingReference, texasWork]
   const found = await findText(directory, strings)
   assert.deepEqual(Object.keys(found), ['wl_retained_records'], `only restricted custody holds the person: ${JSON.stringify(found)}`)
   // Nothing else still points at the person: only the stub identity and the audit, request and member rows that carry it.
@@ -274,6 +293,7 @@ try {
   const custodyRecords = (await api('retained')).records
   await signing.afterErasure(custodyRecords)
   const kept = Object.fromEntries(custodyRecords.map(record => [record.store, record]))
+  assert.equal(kept.texas_new_hire_receipts.values.receipt, filingReference)
   assert.equal(kept[`documents:${forms}`].hold, hold.id, 'the held document class is in custody under its hold')
   assert.equal(kept.terms.class, 'payroll')
   assert.equal(kept.eeo.values, null, 'EEO values in custody need eeo.individual even for the owner')

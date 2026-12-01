@@ -462,6 +462,11 @@ try {
     const printable = await h.raw(print, { cookie: cookie.hana })
     assert.equal(printable.status, 200)
     const html = await printable.text()
+    const returnFromPrint = html.match(/<a href="([^"]+)">Back to report<\/a>/)?.[1]
+    assert.ok(returnFromPrint)
+    const reviewed = await h.raw(returnFromPrint, { cookie: cookie.hana })
+    assert.equal(reviewed.status, 200)
+    assert.ok((await reviewed.text()).includes('Record filing receipt'))
     for (const value of ['Devon Brooks', 'Willow Austin LLC', 'Feb 19, 2024', 'Mar 10, 2024', 'name="fein"', 'name="ssn"']) {
       assert.ok(html.includes(value), value)
     }
@@ -476,6 +481,9 @@ try {
     assert.ok(await work('hana'))
     assert.equal(await work('mia'), undefined)
     await h.api('period.entity', cookie.hana, { period: hire.period, entity: otherEntity.id })
+    const changedReport = await h.raw(returnFromPrint, { cookie: cookie.hana })
+    assert.equal(changedReport.status, 409)
+    assert.ok(!(await changedReport.text()).includes('Record filing receipt'))
     await h.api('texasNewHire.receipt', cookie.hana, receipt, 409)
     receipt.revision = (await h.api(api, cookie.hana)).revision
     const saved = await h.submit('texasNewHire.receipt', cookie.hana, receipt, detail)

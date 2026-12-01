@@ -22,7 +22,7 @@ import { answersTask } from './date-alerts/alerts'
 import { holds } from './retention/holds'
 import { providerRequests } from './retention/providers'
 import { mayDecideLeave } from './leave'
-import { managesTexasNewHires, pendingTexasHires, TEXAS_NEW_HIRES_PATH } from './texas-new-hires'
+import { managesTexasNewHires, pendingTexasHires, TEXAS_NEW_HIRES_PATH, TEXAS_NEW_HIRE_WORK_KIND } from './texas-new-hires'
 
 export interface WorkSource {
  key: string; kind: string; title: string; path: string; due: string; preferred?: string | null
@@ -48,7 +48,7 @@ export async function workSources(env: Bindings, defaultDays: number): Promise<W
  const hr = (a: Actor) => can(a,'people.manage'), payroll = (a: Actor) => can(a,'payroll.handoff') && can(a,'pay.read')
  const add = (kind: string, row: Row, title: string, path: string, due: string, visible: WorkSource['visible'], responsible = visible, preferred?: string | null, progress = 'Awaiting action', approval = false) => result.push({ key: `${kind}:${row.id}`, kind, title, path, due, visible, responsible, preferred, progress, approval: approval || kind==='self-change' || kind==='leave', personId: row.person_id??null, next: title })
  for (const hire of await pendingTexasHires(env)) {
-  add('texas-new-hire', { id: hire.id, person_id: hire.personId }, 'File Texas new-hire report',
+  add(TEXAS_NEW_HIRE_WORK_KIND, { id: hire.id, person_id: hire.personId }, 'File Texas new-hire report',
    `${TEXAS_NEW_HIRES_PATH}/${hire.id}`, hire.dueDate, managesTexasNewHires, managesTexasNewHires, null,
    hire.entityId ? 'Awaiting filing receipt' : 'Awaiting legal entity')
  }
