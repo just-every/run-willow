@@ -121,8 +121,8 @@ export const hidden = (name: string, value: unknown) => h`<input type="hidden" n
 
 /** A POST form to the shared action door; returnTo may contain {id} for the created record. */
 // `layout` names a field arrangement in willow-layouts.css: columns, row-form, days or tasks.
-export function form(action: string, returnTo: string, fields: unknown, submit: string, { multipart = false, secondary = false, layout = '' } = {}) {
-  return h`<form method="post" action="/app/do/${action}"${layout ? h` class="${layout}"` : ''}${multipart ? raw(' enctype="multipart/form-data"') : ''}>${hidden('returnTo', returnTo)}${fields}<button type="submit"${secondary ? raw(' class="secondary"') : ''}>${submit}</button></form>`
+export function form(action: string, returnTo: string, fields: unknown, submit: string, { multipart = false, secondary = false, layout = '', autocomplete = true } = {}) {
+  return h`<form method="post" action="/app/do/${action}"${autocomplete ? '' : raw(' autocomplete="off"')}${layout ? h` class="${layout}"` : ''}${multipart ? raw(' enctype="multipart/form-data"') : ''}>${hidden('returnTo', returnTo)}${fields}<button type="submit"${secondary ? raw(' class="secondary"') : ''}>${submit}</button></form>`
 }
 
 // Several forms share a page, so every control gets its own id.

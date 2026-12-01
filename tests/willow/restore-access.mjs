@@ -13,6 +13,7 @@ import { readArchive } from '@runeditrun/rer/modules/portability'
 import { enabledArchive } from './restore-archive-fixture.mjs'
 import { publishTemplate } from './publish-template.mjs'
 import { pathToFileURL } from 'node:url'
+import { download, federalW4 } from './federal-w4.mjs'
 const work = await mkdtemp(join(tmpdir(), 'willow-restore-access-'))
 const source = join(work, 'source'), target = join(work, 'target')
 let origin, restored
@@ -161,6 +162,12 @@ try {
   await api('access.give', owner, { person: hourly.person })
   const sourceHourly = await server.signIn('archive-hourly@example.com', { requested: true })
   const approvedSheet = await archiveTimesheet(api, sourceHourly, s.managera.cookie)
+  const w4 = await federalW4(server, {
+    owner, payroll: s.payroll.cookie, manager: s.managera.cookie, other: s.hr.cookie,
+    managerPerson: s.managera.person, today: day(0), nextDay: day(1),
+  })
+  const w4Before = await api(`tax-forms/${w4.case}`, w4.employee)
+  const w4Pdfs = await Promise.all(w4Before.versions.map(row => download(server, row.pdf, w4.employee)))
   await signatureTemplateProof(server,owner,s)
   const signingState=await signingRestoreSource(server,owner,s)
   const signatureDefinitions=await api('signature-templates',owner)
@@ -212,6 +219,8 @@ try {
   await api('okta.configure',owner,{enabled:true,consent:true,reason:'Explicit source consent before archive'})
   const aiConfig={enabled:true,policies:true,workflows:true,model:'gpt-4.1-mini',capUsd:'0.01',dataScope:'policy-and-leave-numbers',retention:'no-content',providerRetention:'standard',policyConsent:true,workflowConsent:true}
   await api('ai.configure',owner,aiConfig)
+  const w4Workflow = await api('workflow.draft', owner, { template: w4.template, request: 'For everyone, assign task 2 to payroll due 0 days after start.' }, 409)
+  assert.equal(w4Workflow.error, 'w4_workflow_requires_manual_review')
   const included=(await api('policies',owner))[0].versions.find(version=>version.status==='approved')
   await api('ai.policy.include',owner,{version:included.id,included:true})
   await api('policy.answer',s.employee.cookie,{question:`What is my PTO balance? ${questionCanary}`})
@@ -335,6 +344,14 @@ try {
   assert.equal(report.archiveHash, legacyRecords.at(-1).archiveHash, 'DATA-001: receipt authenticates original archive bytes')
   assert.equal(report.contentHash, legacyRecords.at(-1).contentHash, 'DATA-001: original content integrity is preserved')
   assert.deepEqual(await readFile(join(target, 'exports/enabled.rer')), oldArchive, 'DATA-001: original backup bytes untouched')
+  await command(target, ['export', '--output', 'exports/round-trip.rer'])
+  const roundTripRows = [], roundTripBytes = await readFile(join(target, 'exports/round-trip.rer'))
+  const w4Row = item => ['wl_w4_versions', 'wl_w4_receipts'].includes(item.table)
+  for await (const record of readArchive(new ReadableStream({ start(c) { c.enqueue(roundTripBytes); c.close() } }))) {
+    if (record.kind === 'part') roundTripRows.push(...record.items.filter(w4Row))
+  }
+  assert.equal(items.filter(w4Row).length, 4)
+  assert.deepEqual(roundTripRows.map(item => item.row), items.filter(w4Row).map(item => item.row), 'Every W-4 version and receipt field round-trips')
   const targetPort = await setup(target)
   destination = await harness({persistTo:join(target,'.wrangler/state'),port:targetPort,bindings:modelBindings,provider:provider('restored')})
   restored=destination.origin
@@ -374,6 +391,12 @@ try {
   assert.equal((await after(hiringPath, newOwner)).candidates.length, 1, 'Retry still creates no duplicate after restore')
   await after('hiring.posting.close', newOwner, { opening: opening.id, revision: published.revision })
   assert.equal((await destination.raw(careersPath)).status, 404)
+  const w4Employee = await destination.signIn('taylor.w4@example.com')
+  assert.deepEqual(await after(`tax-forms/${w4.case}`, w4Employee), w4Before)
+  for (const [index, row] of w4Before.versions.entries()) {
+    assert.deepEqual(await download(destination, row.pdf, w4Employee), w4Pdfs[index])
+    assert.equal((await destination.raw(row.pdf, { cookie: w4.employee })).status, 303)
+  }
   await signingRestoreProof(destination,newOwner,htmlEmployee,signingState)
   assert.deepEqual(await after('signature-templates',newOwner),signatureDefinitions,'Native template versions, exact digests, placements and historical approvals survive the actual CLI restore')
   await after('signature-templates',owner,undefined,401)

@@ -1,6 +1,7 @@
 import { approvePolicy, previewPolicy } from './leave-policy/review'
 import { approveSheet, correctPunch, punch, submitSheet } from './time/actions'
 import { savePerformanceEntry } from './performance/entries'
+import { signW4, receiveW4 } from './tax-forms/store'
 import { auditedSigning } from './sign/action-audit'
 import { prepareSignature } from './sign/payloads'
 import { previewWorkflowSignatures, issueWorkflowSignatures, verifyWorkflowSignatures } from './workflow-signing'
@@ -209,6 +210,7 @@ export const actions: Record<string, Handler> = {
   'leave.withdraw': (env, actor, input) => withdrawLeave(env, actor, input),
   'leave.cancel': (env, actor, input) => cancelLeave(env, actor, input),
   'leave.correct': (env, actor, input) => correctLeave(env, actor, input),
+  'w4.sign': signW4, 'w4.receive': receiveW4,
   'payroll.draft': (env, actor, input) => createBatch(env, actor, input),
   'payroll.discard': (env, actor, input) => discardBatch(env, actor, input),
   'payroll.export': (env, actor, input) => exportBatch(env, actor, input),

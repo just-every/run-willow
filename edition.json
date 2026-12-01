@@ -124,7 +124,9 @@
           "migrations/core/0112_time_clock.sql",
           "migrations/core/0113_member_locale.sql",
           "migrations/core/0114_careers.sql",
-          "migrations/core/0115_careers_applications.sql"
+          "migrations/core/0115_careers_applications.sql",
+          "migrations/core/0116_federal_w4.sql",
+          "migrations/core/0117_w4_receipt_erasure.sql"
         ]
       }
     },

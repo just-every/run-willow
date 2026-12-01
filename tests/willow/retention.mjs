@@ -13,6 +13,8 @@ import { browserEvidence } from './retention-browser.mjs'
 import { payrollErasure } from './retention-payroll.mjs'
 import { retentionSignatures } from './retention-signatures.mjs'
 import { importErasure, ripplingErasure } from './retention-import.mjs'
+import { download } from './federal-w4.mjs'
+import { publishTemplate } from './publish-template.mjs'
 
 const directory = await mkdtemp(join(tmpdir(), 'willow-retention-'))
 const h = await harness({ persistTo: directory, scheduled: true, bindings:{MODELS_ENDPOINT:'https://api.openai.com/v1/chat/completions',MODELS_KEY:'synthetic-willow-17001'}, provider: async request => {
@@ -45,7 +47,11 @@ try {
   assert.equal(webhookResponse.status,200)
   const webhook=await webhookResponse.json()
   await api('webhook.approve',{webhook:webhook.data.id,consent:true})
-  const quinn = await f.join('quinn'), q = quinn.person
+  const taxTemplate = await publishTemplate(h, owner, {
+    kind: 'joiner', name: 'Tax onboarding for Quinn', taskTitle: ['Complete federal W-4'],
+    taskAssignee: ['employee'], taskAction: ['federal_w4'],
+  })
+  const quinn = await f.join('quinn', { template: taxTemplate.id }), q = quinn.person
   await api('webhook.run',{})
   const webhookLog=async()=>{
    const response=await fetch(h.origin+'/api/willow/v1/webhooks/'+webhook.data.id+'/deliveries',{headers:{authorization:'Bearer '+webhookKey.token}})
@@ -54,6 +60,12 @@ try {
   assert.equal((await webhookLog()).deliveries.length,1,'A real employee delivery exists before erasure')
   const quinnMemberId = (await api('access.give', { person: q })).id
   const quinnCookie = await h.signIn('quinn@example.com', { requested: true })
+  const signedW4 = await h.api('w4.sign', quinnCookie, {
+    case: quinn.case, formYear: '2026', firstName: 'Quinn', lastName: 'Example',
+    address: '42 Invented Avenue', cityStateZip: 'Example City, TX 75000', ssn: '900-12-3456',
+    filingStatus: 'single', declare: 'yes', signature: 'Quinn Example',
+  })
+  const w4Bytes = await download(h, signedW4.pdf, quinnCookie)
   await api('performance.entry',{person:q,field:'oneOnOneNotes',text:'synthetic-willow-20515 retained private note'})
   const trainingCourse=await api('training.course',{title:'synthetic-willow-20510 native training',selfCompletion:true})
   const trainingAssignment=await api('training.assign',{person:q,course:trainingCourse.id,dueDate:day(30)})
@@ -87,13 +99,13 @@ try {
   await api('connections.notices', { enabled: true })
   const leave = await h.api('leave.request', quinnCookie, { account: quinnAccount, startDate: day(3), endDate: day(3), reason: 'synthetic-willow-5' })
   await api('leave.decide', { request: leave.id, decision: 'approve' })
-  const signing = await retentionSignatures(h, owner, s, { person: q, cookie: quinnCookie }, directory)
+  const signing = await retentionSignatures(h, owner, f, { person: q, cookie: quinnCookie }, directory)
   const leaver = await api('leaver.start', { period: quinn.period, template: f.templates.leaver, endDate: day(-1), reason: 'Resigned' })
 
   // Before any decision: every blocker is named and nothing can be confirmed.
   const first = await preview('owner', q)
   const kinds = new Set(first.blockers.map(b => b.kind))
-  for (const kind of ['open_case', 'retention_not_adopted', 'state_unconfirmed', 'unmapped_class', 'pending_self_change']) assert.ok(kinds.has(kind), `${kind} blocks`)
+  for (const kind of ['open_case', 'retention_not_adopted', 'state_unconfirmed', 'unmapped_class', 'pending_self_change', 'pending_w4_receipt']) assert.ok(kinds.has(kind), `${kind} blocks`)
   assert.equal(first.confirmable, false)
   assert.ok(first.items.some(item=>item.id==='ai_policy_followup'&&item.rows>0),'The real HR contact request is included in the erasure preview')
   const byId = Object.fromEntries(first.items.map(item => [item.id, item]))
@@ -119,8 +131,9 @@ try {
   await as('hr','self.decide',{change:pendingDocument.id,decision:'reject',comment:'Do not publish a document while this erasure is being reviewed'})
 
   // The owner clears each blocker through the owner-only doors.
+  await as('payroll', 'w4.receive', { version: signedW4.id, effectiveOn: today })
   for (const open of (await api(`people/${q}`)).cases.filter(item => item.status === 'open')) {
-    for (const task of (await as('hr', `cases/${open.id}`)).tasks) await as('hr', 'task.complete', { task: task.id, evidence: 'Done' })
+    for (const task of (await as('hr', `cases/${open.id}`)).tasks.filter(task => task.status === 'open')) await as('hr', 'task.complete', { task: task.id, evidence: 'Done' })
     await as('hr', 'case.complete', { case: open.id })
   }
   assert.equal((await as('hr', 'retention.adopt', { version: '2026-10-21' }, 403)).error, 'owner_required')
@@ -150,6 +163,11 @@ try {
   assert.equal(item[`documents:${offers}`].disposition, 'retained')
   assert.equal(item[`documents:${offers}`].expiry, years(today, 1))
   assert.equal(item.terms.expiry, years(today, 4), 'the confirmed California rule lengthens payroll records, counted from the latest record')
+  assert.equal(item.w4_versions.disposition, 'retained')
+  assert.equal(item.w4_versions.class, 'employment_tax')
+  assert.equal(item.w4_versions.expiry, null)
+  assert.equal(item.w4_versions.bytes, w4Bytes.length)
+  assert.equal(item.w4_receipts.class, 'employment_tax')
   assert.equal(item.cases.expiry, years(today, 1))
   assert.equal(item.eeo.expiry, years(today, 1))
   assert.equal(item.people.disposition, 'held', 'identity stays while anything is held')
@@ -217,6 +235,14 @@ try {
   assert.equal(erased.status, 'confirmed')
   assert.ok(!(await api('training')).assignments.some(row=>row.person===q),'Erasure removes native training from every ordinary projection')
   const retainedTraining=await api('retained')
+  const retainedW4 = retainedTraining.records.find(row => row.store === 'w4_versions' && row.values.id === signedW4.id)
+  const retainedReceipt = retainedTraining.records.find(row => row.store === 'w4_receipts' && row.values.version_id === signedW4.id)
+  assert.equal(retainedReceipt.values.effective_on, today)
+  const retainedPage = await (await h.raw('/app/retention/retained', { cookie: owner })).text()
+  assert.ok(retainedPage.includes(retainedW4.pdf))
+  assert.deepEqual(await download(h, retainedW4.pdf, owner), w4Bytes)
+  assert.equal((await h.raw(retainedW4.pdf, { cookie: s.payroll.cookie })).status, 403)
+  assert.equal((await h.raw(signedW4.pdf, { cookie: s.payroll.cookie })).status, 404)
   assert.ok(JSON.stringify(retainedTraining).includes('synthetic-willow-20512 retained certificate'),'Retained training evidence stays in restricted custody')
   assert.ok(JSON.stringify(retainedTraining).includes('synthetic-willow-20514 reviewed completion'),'Approved training proposal bytes retain personnel custody')
   assert.ok(JSON.stringify(retainedTraining).includes('synthetic-willow-20515 retained private note'),'Private meeting notes retain personnel custody')

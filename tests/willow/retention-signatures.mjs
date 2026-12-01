@@ -23,7 +23,7 @@ async function persistedDigests(directory) {
   return hashes
 }
 
-export async function retentionSignatures(h, owner, staff, subject, directory) {
+export async function retentionSignatures(h, owner, { staff, templates }, subject, directory) {
   const api = (path, body, status) => h.api(path, owner, body, status)
   const as = (cookie, path, body, status) => h.api(path, cookie, body, status)
   const category = await api('category.create', { name: 'synthetic-willow-16100', subjectReads: true, managerReads: true })
@@ -119,7 +119,7 @@ export async function retentionSignatures(h, owner, staff, subject, directory) {
   }
   return {
     async configure(reviewDate) {
-      await purgePreviewProof(h, owner, staff, subject, source, template, directory)
+      await purgePreviewProof(h, owner, staff, source, template, templates, directory)
       await api('retention.map', { kind: 'document_category', ref: category.id, class: 'personnel' })
       assertPreview(await api('erasure/preview?person=' + subject.person), 'retained')
       hold = await api('hold.place', { scope: 'document_category', ref: category.id, reason: 'synthetic-willow-16109', reviewDate })
@@ -149,11 +149,10 @@ export async function retentionSignatures(h, owner, staff, subject, directory) {
 
 // A live former worker's expired preview is purged through the owner review,
 // without erasing the worker or damaging another recipient of the same review.
-async function purgePreviewProof(h, owner, staff, subject, source, template, directory) {
+async function purgePreviewProof(h, owner, staff, source, template, templates, directory) {
   const api = (path, body, status) => h.api(path, owner, body, status)
-  const templates = await api('templates')
   const schedule = (await api('people/' + staff.employee.person)).current.schedule.id
-  const old = await api('joiner.start', { template: templates.find(row => row.kind === 'joiner' && row.status === 'active').id,
+  const old = await api('joiner.start', { template: templates.joiner,
     legalName: 'synthetic-willow-16110', workEmail: 'synthetic-willow-16110@example.com', startDate: '2010-01-01',
     employmentType: 'full_time', jobTitle: 'synthetic-willow-16111', payrollId: 'synthetic-willow-16112', scheduleId: schedule,
     payBasis: 'salary', payAmount: '80000' })
@@ -167,7 +166,7 @@ async function purgePreviewProof(h, owner, staff, subject, source, template, dir
   const original = await h.raw('/app/signature-reviews/' + review.id + '?person=' + old.person, { cookie: owner })
   assert.equal(original.status, 200)
   const originalHash = digest(Buffer.from(await original.arrayBuffer()))
-  await api('leaver.start', { template: templates.find(row => row.kind === 'leaver' && row.status === 'active').id, period: old.period, endDate: '2011-01-01', reason: 'synthetic-willow-16115' })
+  await api('leaver.start', { template: templates.leaver, period: old.period, endDate: '2011-01-01', reason: 'synthetic-willow-16115' })
   for (const open of (await api('people/' + old.person)).cases.filter(row => row.status === 'open')) {
     for (const task of (await api('cases/' + open.id)).tasks) await api('task.complete', { task: task.id, evidence: 'synthetic-willow-16116' })
     await api('case.complete', { case: open.id })

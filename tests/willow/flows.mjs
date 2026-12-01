@@ -1,6 +1,7 @@
 import { approvePolicy } from './approve-policy.mjs'
 import { policyImpactProof } from './policy-impact.mjs'
 import { timeClockProof } from './time-clock.mjs'
+import { federalW4 } from './federal-w4.mjs'
 import { auditTrailProof } from './audit-trail.mjs'
 import { sectionDoorProof } from './levels-section-doors.mjs'
 import { jobDoorProof } from './levels-job-doors.mjs'
@@ -441,6 +442,14 @@ try {
     ids.timesheet = await timeClockProof(h, cookie, ids, addDays(today, -30))
   })
 
+  let taxForms
+  await check('US-001 federal W-4', async () => {
+    taxForms = await federalW4(h, {
+      owner: cookie.owner, payroll: cookie.pat, manager: cookie.mia, other: cookie.hana,
+      managerPerson: ids.mia, today, nextDay: addDays(today, 1),
+    })
+  })
+
   await check('WIL-03', async () => {
     // ROLE-001: preserve the exact legacy combinations in named levels before
     // crawling every registered door. No preset substitution or extra grants.
@@ -479,10 +488,11 @@ try {
     const selectedReport=await h.api('report.save',cookie.owner,{definition:{name:'synthetic-willow-9701 limited report',columns:['name','jobTitle','phone','payAmount'],asOf:'today',status:'all'}})
     const ptoDraft = await h.api('policy.write', cookie.hana, { policy: ids.annual, summary: 'Review access fixture', accrualWeeks: '5' })
     const ptoReview = await h.api('policy.preview', cookie.hana, { version: ptoDraft.id, through: addDays(today, 1) })
-    const values = { timesheet: [ids.timesheet], policyReview: [ptoReview.id], leaveImpact: [ptoReview.id], signaturePayloadFile:['unknown-payload'],signatureReviewFile:['unknown-review'],signatureRequest:['unknown-signature'],signatureFile:['unknown-signature'], aiWorkflow:['unknown-workflow'], builtinReport:['builtin-headcount','builtin-payroll','builtin-i9-documents'],builtinReportCsv:['builtin-headcount','builtin-payroll','builtin-i9-documents'],builtinReportXlsx:['builtin-headcount','builtin-payroll','builtin-i9-documents'],preboardingReview: [eeoPacket.id], eeoPreboarding: [eeoPacket.id], eeoApplicant: [eeoApplication.id], eeoPerson: [ids.sam, ids.lee], erasureReceipt: ['unknown-receipt'], eeoRun: ['unknown-run'], eeoRunPeople: ['unknown-run'], eeoRunAggregate: ['unknown-run'], hiringOpening: ['unknown-opening'], hiringApplication: ['unknown-application'], levelReview: ['unknown-review'], performanceCycle: ['unknown-review'], performanceFile: ['unknown-review'], surveyPlan: ['unknown-plan'], surveyCsv: ['unknown-survey'], survey: ['unknown-survey'], surveyResults: ['unknown-survey'], compensationCycle: ['unknown-cycle'], companyFile: ['unknown-shared-file'], protectedCase: ['unknown-protected'], protectedDetail: ['unknown-protected','unknown-protected?certificate=1'], customReport: [selectedReport.id], customReportCsv: [selectedReport.id], customReportXlsx: [selectedReport.id], selfChange: ['unknown-self-change'], modelDraft: ['unknown-proposal'], changeRequest: ['unknown-request'], change: ['unknown-request', 'unknown-request?attachment=unknown'], person: [...people, 'me'], context: [...people, 'me'], case: cases, leave: requests, batch: ids.batches, proposal: ids.proposals, request: requests, batchFile: ids.batches, document: versions }
+    const values = { w4Detail: [taxForms.case], w4File: taxForms.versions, timesheet: [ids.timesheet], policyReview: [ptoReview.id], leaveImpact: [ptoReview.id], signaturePayloadFile:['unknown-payload'],signatureReviewFile:['unknown-review'],signatureRequest:['unknown-signature'],signatureFile:['unknown-signature'], aiWorkflow:['unknown-workflow'], builtinReport:['builtin-headcount','builtin-payroll','builtin-i9-documents'],builtinReportCsv:['builtin-headcount','builtin-payroll','builtin-i9-documents'],builtinReportXlsx:['builtin-headcount','builtin-payroll','builtin-i9-documents'],preboardingReview: [eeoPacket.id], eeoPreboarding: [eeoPacket.id], eeoApplicant: [eeoApplication.id], eeoPerson: [ids.sam, ids.lee], erasureReceipt: ['unknown-receipt'], eeoRun: ['unknown-run'], eeoRunPeople: ['unknown-run'], eeoRunAggregate: ['unknown-run'], hiringOpening: ['unknown-opening'], hiringApplication: ['unknown-application'], levelReview: ['unknown-review'], performanceCycle: ['unknown-review'], performanceFile: ['unknown-review'], surveyPlan: ['unknown-plan'], surveyCsv: ['unknown-survey'], survey: ['unknown-survey'], surveyResults: ['unknown-survey'], compensationCycle: ['unknown-cycle'], companyFile: ['unknown-shared-file'], protectedCase: ['unknown-protected'], protectedDetail: ['unknown-protected','unknown-protected?certificate=1'], customReport: [selectedReport.id], customReportCsv: [selectedReport.id], customReportXlsx: [selectedReport.id], selfChange: ['unknown-self-change'], modelDraft: ['unknown-proposal'], changeRequest: ['unknown-request'], change: ['unknown-request', 'unknown-request?attachment=unknown'], person: [...people, 'me'], context: [...people, 'me'], case: cases, leave: requests, batch: ids.batches, proposal: ids.proposals, request: requests, batchFile: ids.batches, document: versions }
     const fill = (pattern, name) => {
       const base = pattern.replace(/^\^|\$$/g, '').replace(/\\\./g, '.')
       if (name === 'employeeBundle') return ['self', 'team', 'organization'].map(scope => `${base}?scope=${scope}&fields=name,phone,payAmount,payrollId&history=employment,leave,lifecycle,documents`)
+      if (name === 'retainedW4File') return [base.replace('([\\w-]+)', '0')]
       if (name === 'employeeCsv' || name === 'employeeXlsx') return ['self', 'team', 'organization'].map(scope => `${base}?scope=${scope}&fields=name,phone,payAmount,payrollId` )
       if (name === 'preview') return memberIds.flatMap(member => [ids.sam, ids.lee].map(person => `preview?member=${member}&person=${person}`))
       if (name === 'quote') return [`quote?account=${ids.samAnnual}&startDate=${today}&endDate=${today}`, `quote?account=${ids.samPersonal}&startDate=${today}&endDate=${today}`]
@@ -492,6 +502,7 @@ try {
       if (name === 'careersOpening') return [base.replace('([\\w-]+)', eeoOpening.id)]
       return (values[name] ?? []).map(id => base.replace('([\\w-]+)', id))
     }
+    const taxPdfs = new Set(taxForms.versions.map(version => `/app/tax-forms/${version}.pdf`))
     const publicCareersUrls = CAREERS_DOORS.flatMap(([pattern, name]) => fill(pattern, name))
     const urls = [...API_DOORS.flatMap(([pattern, name]) => fill(pattern, name).map(path => `/api/willow/${path}`)),
       ...PAGE_DOORS.flatMap(([pattern, name]) => fill(pattern, name)), ...publicCareersUrls]
@@ -514,6 +525,8 @@ try {
       for (const url of urls) {
         const response = await h.raw(url, { cookie: cookie[who] })
         const body = await response.text()
+        if (taxPdfs.has(url)) assert.equal(response.status, who === 'pat' ? 200 : 404)
+        else for (const value of taxForms.privateValues) assert.ok(!body.includes(value), `${who} sees restricted W-4 data at ${url}`)
         for (const key of keys) assert.ok(!body.includes(SECRET[key]), `${who} read ${key} through ${url} (${response.status})`)
         for (const key of Object.keys(SECRET)) if (!keys.includes(key) && body.includes(SECRET[key])) seen.add(`${who}:${key}`)
       }
@@ -527,6 +540,7 @@ try {
     for (const url of urls) {
       const response = await h.raw(url, { cookie: cookie.pat })
       const body = await response.text()
+      if (taxPdfs.has(url)) assert.equal(response.status, 404, 'Payroll access revocation closes existing W-4 downloads')
       for (const value of Object.values(SECRET)) assert.ok(!body.includes(value), `ROLE-001 revoked level leaked through ${url}`)
     }
     const restore = await h.api('level.preview', cookie.owner, { kind: 'level', level: named.pat.id, name: 'Exact pat access', permissions: named.pat.permissions })

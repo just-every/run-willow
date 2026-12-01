@@ -22,7 +22,7 @@ export async function approveWorkPolicy(env: Bindings, actor: Actor, input: Inpu
  const revision = newId()
  await commit(env,[stmt(env,`INSERT INTO wl_work_policy(singleton,offsets,quiet_start,quiet_end,default_days,revision,approved_by,approved_at) VALUES(1,?,?,?,?,?,?,?) ON CONFLICT(singleton) DO UPDATE SET offsets=excluded.offsets,quiet_start=excluded.quiet_start,quiet_end=excluded.quiet_end,default_days=excluded.default_days,revision=excluded.revision,approved_by=excluded.approved_by,approved_at=excluded.approved_at`,JSON.stringify(offsets),start,end,days,revision,actor.id,now()),workHistory(env,'policy',actor.id,'policy.approved',{offsets,quietStart:start,quietEnd:end,defaultDays:days})],{actor:actor.id,action:'work.policy.approve',subject:revision})
  for (const source of await workSources(env,days)) {
-  if (['proposal','policy','opening','model','receipt','model-failure','notice-failure','identity-failure','identity-token-failure'].includes(source.kind)) await stmt(env,"UPDATE wl_work_schedule SET due_date=?,revision=? WHERE source=? AND updated_by='system'",source.due,newId(),source.key).run()
+  if (['proposal','policy','opening','model','receipt','w4-receipt','model-failure','notice-failure','identity-failure','identity-token-failure'].includes(source.kind)) await stmt(env,"UPDATE wl_work_schedule SET due_date=?,revision=? WHERE source=? AND updated_by='system'",source.due,newId(),source.key).run()
   if (source.kind==='signature' || source.kind==='signature-escalation') await stmt(env,"UPDATE wl_work_schedule SET due_date=?,revision=? WHERE source=? AND updated_by='system' AND due_date<>?",source.due,newId(),source.key,source.due).run()
  }
  return {id:revision}

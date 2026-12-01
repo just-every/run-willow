@@ -37,6 +37,7 @@ export const API_DOORS: [string, string][] = [
   ['^policy-reviews/([\\w-]+)$', 'policyReview'],
   ['^tasks$', 'tasks'], ['^policies$', 'policies'], ['^leave/([\\w-]+)$', 'leave'], ['^approvals$', 'approvals'], ['^quote$', 'quote'],
   ['^leave-calendar$', 'leaveCalendar'],
+  ['^tax-forms$', 'w4Forms'], ['^tax-forms/([\\w-]+)$', 'w4Detail'],
   ['^payroll$', 'payroll'], ['^payroll/([\\w-]+)$', 'batch'], ['^reports$', 'reports'], ['^proposals$', 'proposals'], ['^proposals/([\\w-]+)$', 'proposal'],
   ['^import-settings$', 'importSettings'], ['^imports$', 'imports'], ['^audit$', 'audit'],
 ]
@@ -69,6 +70,7 @@ export const PAGE_DOORS: [string, string][] = [
   ['^/app/reports/custom$', 'customReports'], ['^/app/reports/custom/([\\w-]+)\\.csv$', 'customReportCsv'], ['^/app/reports/custom/([\\w-]+)\\.xlsx$', 'customReportXlsx'], ['^/app/reports/custom/([\\w-]+)$', 'customReport'], ['^/app/eeo/self$', 'eeoSelf'], ['^/app/eeo/report$', 'eeoReport'],
   ['^/app/eeo/person/([\\w-]+)$', 'eeoPerson'], ['^/app/eeo/person$', 'eeoPeople'], ['^/app/eeo/mappings$', 'eeoMappings'], ['^/app/eeo/runs$', 'eeoRuns'], ['^/app/eeo/runs/([\\w-]+)$', 'eeoRun'], ['^/app/eeo/runs/([\\w-]+)/people$', 'eeoRunPeople'], ['^/app/eeo/runs/([\\w-]+)/aggregate$', 'eeoRunAggregate'],
   ['^/app/retention$', 'retention'], ['^/app/retention/erasure$', 'erasure'], ['^/app/retention/receipts/([\\w-]+)$', 'erasureReceipt'], ['^/app/retention/retained$', 'retained'], ['^/app/retention/review$', 'retentionReview'],
+  ['^/app/retention/retained/w4/([\\w-]+)\\.pdf$', 'retainedW4File'],
   ['^/app/self-changes$', 'selfChanges'], ['^/app/self-changes/([\\w-]+)$', 'selfChange'],
   ['^/app/custom-fields$', 'customFields'], ['^/app/reports/tables/([a-z][a-z0-9_]*)\\.csv$', 'recordReportFile'],
   ['^/app/exports/employees\\.zip$', 'employeeBundle'],
@@ -77,6 +79,7 @@ export const PAGE_DOORS: [string, string][] = [
   ['^/app/connections$', 'connections'],
   ['^/app$', 'home'], ['^/app/progress$', 'progress'], ['^/app/employer$', 'employer'], ['^/app/tasks$', 'tasks'], ['^/app/people$', 'people'], ['^/app/people/([\\w-]+)$', 'person'],
   ['^/app/cases/([\\w-]+)$', 'case'], ['^/app/leave$', 'leave'], ['^/app/leave/([\\w-]+)$', 'request'], ['^/app/settings$', 'settings'], ['^/app/access$', 'access'],
+  ['^/app/tax-forms$', 'w4Forms'], ['^/app/tax-forms/([\\w-]+)$', 'w4Detail'], ['^/app/tax-forms/([\\w-]+)\\.pdf$', 'w4File'],
   ['^/app/payroll$', 'payroll'], ['^/app/payroll/([\\w-]+)\\.csv$', 'batchFile'], ['^/app/payroll/([\\w-]+)$', 'batch'], ['^/app/reports$', 'reports'], ['^/app/reports\\.csv$', 'reportsFile'],
   ['^/app/proposals$', 'proposals'], ['^/app/proposals/([\\w-]+)$', 'proposal'], ['^/app/import$', 'import'], ['^/app/audit$', 'audit'], ['^/app/files/document/([\\w-]+)$', 'document'],
 ]

@@ -706,6 +706,18 @@
       "name": "core-0115_careers_applications.sql",
       "sha256": "e4ad2f632401b369b6271e21c92d157aabb86b6513081b40dd1619f46e51e790",
       "sql": "-- One receipt per submission, scoped to an opening. The random form key is\n-- never stored in plaintext and an email address is never a deduplication key.\nALTER TABLE wl_hiring_applications ADD COLUMN careers_request_hash TEXT;\nCREATE UNIQUE INDEX wl_careers_request ON wl_hiring_applications(opening_id, careers_request_hash)\n  WHERE careers_request_hash IS NOT NULL;\n\n-- Public submissions have no Willow member. Preserve all existing event\n-- identities, sequence numbers and erasure-aware immutability.\nCREATE TABLE wl_hiring_events_with_applicants (\n seq INTEGER PRIMARY KEY AUTOINCREMENT, application_id TEXT NOT NULL REFERENCES wl_hiring_applications(id),\n actor TEXT REFERENCES wl_members(id), kind TEXT NOT NULL,\n from_stage TEXT, to_stage TEXT NOT NULL, at INTEGER NOT NULL, agent_label TEXT,\n CHECK (actor IS NOT NULL OR kind='created')\n);\nINSERT INTO wl_hiring_events_with_applicants(seq,application_id,actor,kind,from_stage,to_stage,at,agent_label)\n SELECT seq,application_id,actor,kind,from_stage,to_stage,at,agent_label FROM wl_hiring_events;\nDROP TABLE wl_hiring_events;\nALTER TABLE wl_hiring_events_with_applicants RENAME TO wl_hiring_events;\nCREATE TRIGGER wl_hiring_events_no_delete BEFORE DELETE ON wl_hiring_events\n WHEN NOT EXISTS (SELECT 1 FROM wl_erasure_window) BEGIN SELECT RAISE(ABORT,'willow_immutable'); END;\nCREATE TRIGGER wl_hiring_events_no_update BEFORE UPDATE ON wl_hiring_events\n WHEN NOT EXISTS (SELECT 1 FROM wl_erasure_window) BEGIN SELECT RAISE(ABORT,'willow_immutable'); END;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "core-0116_federal_w4.sql",
+      "sha256": "dab96ef8dc6b36e40d544cb8bb20944b1fd6b4d7fade9d0519d1213b144f1ee3",
+      "sql": "-- Federal W-4 custody is separate from personnel documents and payroll exports.\n-- The assembled PDF is the sole copy of the employee's tax answers.\nCREATE TABLE wl_w4_versions (\n  id TEXT PRIMARY KEY,\n  case_id TEXT NOT NULL REFERENCES wl_cases(id),\n  version INTEGER NOT NULL CHECK (version > 0),\n  form_year INTEGER NOT NULL,\n  signed_by TEXT NOT NULL,\n  signed_at INTEGER NOT NULL,\n  signed_on TEXT NOT NULL,\n  pdf BLOB NOT NULL,\n  sha256 TEXT NOT NULL,\n  UNIQUE (case_id, version)\n);\n\nCREATE TABLE wl_w4_receipts (\n  version_id TEXT PRIMARY KEY REFERENCES wl_w4_versions(id),\n  recorded_by TEXT NOT NULL,\n  recorded_at INTEGER NOT NULL,\n  effective_on TEXT NOT NULL\n);\n\nCREATE TRIGGER wl_w4_version_immutable BEFORE UPDATE ON wl_w4_versions\nBEGIN SELECT RAISE(ABORT, 'willow_immutable'); END;\nCREATE TRIGGER wl_w4_receipt_immutable BEFORE UPDATE ON wl_w4_receipts\nBEGIN SELECT RAISE(ABORT, 'willow_immutable'); END;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "core-0117_w4_receipt_erasure.sql",
+      "sha256": "29269cdc7cb0bb9442636dc7c7902b35fe4d45724bc9c9cb977839b47b60f549",
+      "sql": "-- Keep receipt fields immutable while allowing the erasure journal to anonymize\n-- a former payroll member's attribution on another employee's receipt.\nDROP TRIGGER wl_w4_receipt_immutable;\nCREATE TRIGGER wl_w4_receipt_immutable BEFORE UPDATE ON wl_w4_receipts\nWHEN NOT EXISTS (SELECT 1 FROM wl_erasure_window)\n  OR NEW.version_id IS NOT OLD.version_id\n  OR NEW.recorded_at IS NOT OLD.recorded_at\n  OR NEW.effective_on IS NOT OLD.effective_on\nBEGIN SELECT RAISE(ABORT, 'willow_immutable'); END;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

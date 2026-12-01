@@ -1,5 +1,7 @@
 import { OKTA_SYSTEM } from './identity/okta-store'
 import { promotePacketStatements } from './preboarding'
+import { W4_ACTION } from './tax-forms/form'
+import { w4Path } from './tax-forms/store'
 // Flows 4, 6, 11 and 12: versioned lifecycle templates and joiner, mover and
 // leaver cases. Tasks go to HR, the manager, IT, payroll or the employee with
 // due dates; external account and device work stays open until the
@@ -39,12 +41,17 @@ export async function createTemplate(env: Bindings, actor: Actor, input: Input) 
   const evidence = input.list('taskEvidence', { keepEmpty: true }), systems = input.list('taskSystem', { keepEmpty: true }), actions = input.list('taskAction', { keepEmpty: true })
   const tasks = titles.map((title, index) => ({ sourcePosition: index, title, assignee: assignees[index], offset: offsets[index] ?? '0', evidence: evidence[index] === 'yes', system: systems[index] || null, action: actions[index] || null })).filter(task => task.title)
   insist(tasks.length > 0 && tasks.length <= 40, 'tasks_required')
+  insist(tasks.filter(task => task.action === W4_ACTION).length <= 1, 'w4_one_step_per_joiner')
   for (const task of tasks) {
     insist(task.title.length <= 200, 'too_long_taskTitle')
     insist((ASSIGNEES as readonly string[]).includes(task.assignee), 'invalid_taskAssignee')
     insist(/^-?\d{1,3}$/.test(task.offset), 'invalid_taskDueDays')
     insist(!task.system || task.system.length <= 80, 'too_long_taskSystem')
-    insist(!task.action || task.action === 'end_access', 'invalid_taskAction')
+    insist(!task.action || task.action === 'end_access' || task.action === W4_ACTION, 'invalid_taskAction')
+    if (task.action === W4_ACTION) {
+      insist(kind === 'joiner' && task.assignee === 'employee' && !task.system, 'w4_joiner_employee_required')
+      task.evidence = true
+    }
     insist(task.system !== OKTA_SYSTEM || task.assignee === 'it' && !task.action, 'okta_task_requires_it')
     // External account and device work always needs recorded evidence; Willow's own action is its own record.
     if (task.system) task.evidence = true
@@ -59,7 +66,7 @@ export async function createTemplate(env: Bindings, actor: Actor, input: Input) 
   await commit(env, [
     guard(env, 'stale', '(SELECT COALESCE(MAX(version),0) FROM wl_templates WHERE family_id=?)=?', family, version - 1),
     stmt(env, "INSERT INTO wl_templates (id, family_id, version, kind, name, required_fields, status, publication, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, 'retired', 'draft', ?, ?)", id, family, version, kind, input.text('name', { max: 120 }), JSON.stringify(required), actor.id, now()),
-    ...tasks.map((task, index) => stmt(env, 'INSERT INTO wl_template_tasks (id, template_id, position, title, assignee, due_offset_days, evidence_required, system, action, rule) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', newId(), id, index + 1, task.title, task.assignee, Number(task.offset), task.evidence ? 1 : 0, task.system, task.action, JSON.stringify(rules[index]))),
+    ...tasks.map((task, index) => stmt(env, 'INSERT INTO wl_template_tasks (id, template_id, position, title, assignee, due_offset_days, evidence_required, system, action, rule) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', newId(), id, index + 1, task.title, task.assignee, Number(task.offset), task.evidence ? 1 : 0, task.system, task.action === W4_ACTION ? null : task.action, JSON.stringify({ ...rules[index], ...(task.action === W4_ACTION ? { federalW4: true } : {}) }))),
   ], { actor: actor.id, action: 'template.create', subject: id, detail: { family, version, kind, tasks: tasks.length } })
   return { id, family, version, kind }
 }
@@ -67,7 +74,7 @@ export async function createTemplate(env: Bindings, actor: Actor, input: Input) 
 export async function templates(env: Bindings) {
   const rows = await all(env, 'SELECT * FROM wl_templates ORDER BY kind, name, version DESC')
   const tasks = await all(env, 'SELECT * FROM wl_template_tasks ORDER BY template_id, position')
-  return rows.map(row => ({ id: row.id, family: row.family_id, version: row.version, kind: row.kind, name: row.name, status: row.publication === 'draft' ? 'draft' : row.status, requiredFields: json<string[]>(row.required_fields, []), tasks: tasks.filter(task => task.template_id === row.id).map(task => ({ title: task.title, assignee: task.assignee, dueOffsetDays: task.due_offset_days, evidenceRequired: !!task.evidence_required, system: task.system, action: task.action, rule: json(task.rule, {}) })) }))
+  return rows.map(row => ({ id: row.id, family: row.family_id, version: row.version, kind: row.kind, name: row.name, status: row.publication === 'draft' ? 'draft' : row.status, requiredFields: json<string[]>(row.required_fields, []), tasks: tasks.filter(task => task.template_id === row.id).map(task => ({ title: task.title, assignee: task.assignee, dueOffsetDays: task.due_offset_days, evidenceRequired: !!task.evidence_required, system: task.system, action: json<{ federalW4?: boolean }>(task.rule, {}).federalW4 ? W4_ACTION : task.action, rule: json(task.rule, {}) })) }))
 }
 
 export async function activeTemplate(env: Bindings, id: string, kind: string) {
@@ -189,6 +196,7 @@ export async function completeTask(env: Bindings, actor: Actor, input: Input, _r
   // HR work reached only through a scoped level is rechecked against fresh terms inside the write (ROLE-002).
   const scopeAuthority = (task.assignee === 'hr' || (task.assignee === 'manager' && !task.assignee_person_id)) && !can(actor, 'people.manage') ? await scopeFence(env, actor, caseRow.person_id, 'people.manage') : []
   insist(task.system !== OKTA_SYSTEM, 'okta_readback_required',409)
+  insist(task.action !== W4_ACTION, 'w4_signature_required', 409)
   insist(task.action !== 'signature', 'signature_completion_required', 409)
   insist(task.status === 'open' && !task.superseded_at, 'task_already_done', 409)
   insist(!(await blockedBy(env, task)).length, 'dependencies_open', 409)
@@ -253,7 +261,7 @@ export async function caseDetail(env: Bindings, actor: Actor, id: string) {
     template: { id: template.id, family: template.family_id, name: template.name, version: template.version },
     missing: sees(actor, caseRow.person_id, 'lifecycle') ? await missingFields(env, caseRow, template) : [],
     upgrades: upgrades.map(upgrade => ({ ...upgrade, at: upgrade.at, detail: !history.some(task => task.action === 'signature') || can(actor, 'people.manage') && history.every(task => task.action !== 'signature' || !task.evidence || evidenceVisible.get(task.id)) ? upgrade.detail : null })),
-    tasks: await Promise.all(tasks.map(async task => ({ id: task.id, assetRow: task.record_row_id, title: task.title, assignee: task.assignee, dueDate: task.due_date, evidenceRequired: !!task.evidence_required, system: task.system, action: task.action, status: task.status, evidence: evidenceVisible.get(task.id) ? task.evidence : null, completedAt: task.completed_at, mine: answersFor(actor, task, caseRow), failure: task.failure, blockedBy: await blockedBy(env, task) }))),
+    tasks: await Promise.all(tasks.map(async task => ({ id: task.id, assetRow: task.record_row_id, title: task.title, assignee: task.assignee, dueDate: task.due_date, evidenceRequired: !!task.evidence_required, system: task.system, action: task.action, status: task.status, evidence: evidenceVisible.get(task.id) ? task.evidence : null, completedAt: task.completed_at, mine: answersFor(actor, task, caseRow), ...(task.action === W4_ACTION && actor.personId === caseRow.person_id ? { href: w4Path(id) } : {}), failure: task.failure, blockedBy: await blockedBy(env, task) }))),
   }
 }
 
@@ -270,5 +278,5 @@ export async function casesFor(env: Bindings, personId: string, asOf?: { date: s
 /** Open tasks this member answers for, across every case. */
 export async function myTasks(env: Bindings, actor: Actor) {
   const rows = await taskAssignments(env, await all(env, "SELECT t.*, c.person_id, c.kind, c.status AS case_status, p.legal_name, p.preferred_name FROM wl_case_tasks t JOIN wl_cases c ON c.id = t.case_id JOIN wl_people p ON p.id = c.person_id WHERE t.status = 'open' AND t.superseded_at IS NULL AND c.status='open' ORDER BY t.due_date, t.position"), actor.today)
-  return await Promise.all(rows.filter(row => answersFor(actor, row, row)).map(async row => ({ id: row.id, case: row.case_id, kind: row.kind, person: displayName(row), title: row.title, dueDate: row.due_date, overdue: row.due_date < actor.today, evidenceRequired: !!row.evidence_required, system: row.system, failure: row.failure, blockedBy: await blockedBy(env, row) })))
+  return await Promise.all(rows.filter(row => answersFor(actor, row, row)).map(async row => ({ id: row.id, case: row.case_id, kind: row.kind, person: displayName(row), title: row.title, dueDate: row.due_date, overdue: row.due_date < actor.today, evidenceRequired: !!row.evidence_required, ...(row.action === W4_ACTION ? { href: w4Path(row.case_id) } : {}), system: row.system, failure: row.failure, blockedBy: await blockedBy(env, row) })))
 }

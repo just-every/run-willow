@@ -17,10 +17,12 @@ export interface Store {
   /** Epoch-millisecond or ISO-date expression naming when a row was recorded. */
   ms?: string
   date?: string
-  /** Frozen EEO-1 run rows are kept until a submission confirmation or abandonment, which EEO-004 records; until then they carry no expiry. */
-  awaiting?: boolean
+  /** Reason a record's retention clock cannot yet be established. */
+  awaiting?: string
   /** Expression for each row's blob size; the row owns one blob in the FILES bucket. */
   blob?: string
+  /** Size of a binary value stored in the row itself. */
+  inlineBytes?: string
 }
 
 const PER = '(SELECT id FROM wl_periods WHERE person_id = ?1)'
@@ -38,8 +40,16 @@ const MEMBER_ROWS = (table: string, column: string): Store => ({ id: `${table}:$
 
 const cls = (key: ClassKey): Kind => ({ class: key })
 const s = (id: string, table: string, label: string, kind: Kind, from: string, extra: Partial<Store> = {}): Store => ({ id, table, label, kind, from: `${table} t WHERE ${from}`, ...extra })
+const W4_VERSIONS = `(SELECT id FROM wl_w4_versions WHERE case_id IN ${CASES})`
+const W4_WORK = `t.source IN (SELECT 'w4-receipt:' || id FROM wl_w4_versions WHERE case_id IN ${CASES})`
+const W4_RETENTION = 'Until the related employment tax due and payment dates are confirmed'
 
 export const STORES: Store[] = [
+  s('w4_receipt_work', 'wl_work_schedule', 'Federal W-4 receipt schedules', 'erase', W4_WORK),
+  s('w4_receipt_history', 'wl_work_history', 'Federal W-4 receipt work history', 'erase', W4_WORK),
+  s('w4_receipt_deliveries', 'wl_work_deliveries', 'Federal W-4 receipt reminders', 'erase', W4_WORK),
+  s('w4_receipts', 'wl_w4_receipts', 'Federal W-4 payroll receipts', cls('employment_tax'), `t.version_id IN ${W4_VERSIONS}`, { awaiting: W4_RETENTION }),
+  s('w4_versions', 'wl_w4_versions', 'Federal W-4 signed certificates', cls('employment_tax'), `t.case_id IN ${CASES}`, { awaiting: W4_RETENTION, inlineBytes: 'length(t.pdf)' }),
   s('signature_notifications','wl_sign_notifications','Signature notice delivery custody','erase','t.request_id IN (SELECT id FROM wl_sign_requests WHERE person_id=?1)',{ms:'t.created_at'}),
   s('signature_workflows','wl_workflow_signatures','Signature workflow custody','erase',"t.task_id IN (SELECT id FROM wl_case_tasks WHERE case_id IN (SELECT id FROM wl_cases WHERE person_id=?1))",{ms:'t.issued_at'}),
   s('signature_cohorts','wl_sign_cohorts','Signature enrollment and outreach consent','authored',"t.initiator=?2 OR t.hr_member=?2",{ms:'t.created_at'}),
@@ -113,8 +123,8 @@ export const STORES: Store[] = [
   s('application_closures', 'wl_hiring_closures', 'Application closure decisions', cls('personnel'), `t.application_id IN ${APPS}`, {ms:'t.closed_at'}),
   s('eeo', 'wl_eeo_answers', 'EEO self-identification answers', cls('eeo'), 't.person_id = ?1', { ms: 't.recorded_at' }),
   s('eeo_recorded', 'wl_eeo_recorded', 'HR-recorded EEO categories', cls('eeo'), 't.person_id = ?1', { ms: 't.recorded_at' }),
-  s('eeo_run_rows', 'wl_eeo_run_rows', 'Frozen EEO-1 snapshot rows', cls('eeo'), 't.person_id = ?1', { awaiting: true }),
-  s('eeo_run_excluded', 'wl_eeo_run_excluded', 'EEO-1 snapshot exclusions', cls('eeo'), 't.person_id = ?1', { awaiting: true }),
+  s('eeo_run_rows', 'wl_eeo_run_rows', 'Frozen EEO-1 snapshot rows', cls('eeo'), 't.person_id = ?1', { awaiting: 'Until the run’s submission confirmation or abandonment' }),
+  s('eeo_run_excluded', 'wl_eeo_run_excluded', 'EEO-1 snapshot exclusions', cls('eeo'), 't.person_id = ?1', { awaiting: 'Until the run’s submission confirmation or abandonment' }),
   s('document_proposals','wl_document_proposals','Pending and decided document revision links','erase','t.person_id = ?1'),
   s('performance_entries','wl_performance_entries','Authored feedback and private meeting notes',cls('personnel'),'t.person_id=?1',{ms:'t.created_at'}),
   s('performance_entry_changes','wl_self_changes','Authored performance proposals',cls('personnel'),"t.person_id=?1 AND t.kind='performanceEntry'",{ms:'t.requested_at'}),
@@ -177,6 +187,7 @@ export const STORES: Store[] = [
 
 // Rows another person's records keep: the person's attribution is replaced by the erasure label.
 export const AUTHORED: [string, string][] = [
+  ['wl_w4_receipts', 'recorded_by'],
   ['wl_sign_cohorts','initiator'], ['wl_sign_cohorts','hr_member'], ['wl_sign_payloads','member_id'], ['wl_sign_events','member_id'], ['wl_sign_requests','hr_member'], ['wl_sign_reviews','actor'], ['wl_sign_templates','recorded_by'], ['wl_sign_template_approvals','approved_by'],
   ['wl_okta_accounts','linked_by'], ['wl_okta_reviews','actor'], ['wl_okta_settings','approved_by'],
   ['wl_ai_policy_escalations','resolved_by'],
