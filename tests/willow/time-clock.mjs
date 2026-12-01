@@ -2,10 +2,16 @@ import assert from 'node:assert/strict'
 import { setTimeout } from 'node:timers/promises'
 
 export async function timeClockProof(h, cookie, ids, startDate) {
+  const managerPerson = await h.api('joiner.start', cookie.owner, {
+    template: ids.joinerTemplate, legalName: 'Robin Shift Manager', workEmail: 'robin-clock@example.com',
+    startDate, employmentType: 'full_time', jobTitle: 'Shift manager',
+  })
+  await h.api('access.give', cookie.owner, { person: managerPerson.person })
+  const manager = await h.signIn('robin-clock@example.com', { requested: true })
   const worker = await h.api('joiner.start', cookie.owner, {
     template: ids.joinerTemplate, legalName: 'Toni Hourly', workEmail: 'toni-clock@example.com',
     startDate, employmentType: 'part_time', jobTitle: 'Shift associate',
-    managerPersonId: ids.ivan, payBasis: 'hourly', payAmount: '25.00',
+    managerPersonId: managerPerson.person, payBasis: 'hourly', payAmount: '25.00',
   })
   await h.api('access.give', cookie.owner, { person: worker.person })
   const employee = await h.signIn('toni-clock@example.com', { requested: true })
@@ -33,7 +39,7 @@ export async function timeClockProof(h, cookie, ids, startDate) {
 
   assert.equal((await h.api('time.punch', employee, { kind: 'clock-in' }, 409)).error, 'shift_already_open')
   assert.equal((await h.api('time.submit', employee, await fields(), 409)).error, 'close_shift_first')
-  await h.api(detail, cookie.ivan, undefined, 404)
+  await h.api(detail, manager, undefined, 404)
   await submit('time.punch', employee, { ...await fields(), kind: 'start-break' }, clockPage)
   assert.match(await page(clockPage, employee), /<button[^>]*>End break<\/button>/)
   assert.equal((await punch('clock-out', 409)).error, 'break_already_open')
@@ -52,16 +58,16 @@ export async function timeClockProof(h, cookie, ids, startDate) {
   assert.match(await page(sheetPage, employee), /<button[^>]*>Submit to manager<\/button>/)
   await submit('time.submit', employee, await fields(), sheetPage)
 
-  const submitted = await read(cookie.ivan)
+  const submitted = await read(manager)
   assert.equal(submitted.status, 'submitted')
   assert.equal(submitted.workedMs, gross - rest)
-  assert.ok((await h.api('time', cookie.ivan)).team.some(item => item.id === sheet))
+  assert.ok((await h.api('time', manager)).team.some(item => item.id === sheet))
   assert.ok(!(await h.api('time', cookie.mia)).team.some(item => item.id === sheet))
   await page(sheetPage, cookie.mia, 404)
   await h.api('time.approve', cookie.mia, await fields(), 404)
   await h.api('time.approve', employee, await fields(), 404)
-  assert.match(await page(sheetPage, cookie.ivan), /<button[^>]*>Approve timesheet<\/button>/)
-  await submit('time.approve', cookie.ivan, await fields(), sheetPage)
+  assert.match(await page(sheetPage, manager), /<button[^>]*>Approve timesheet<\/button>/)
+  await submit('time.approve', manager, await fields(), sheetPage)
 
   const approved = await read()
   assert.equal(approved.status, 'approved')
