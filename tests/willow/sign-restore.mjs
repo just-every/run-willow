@@ -6,11 +6,25 @@ export async function signingRestoreSource(h,owner,s) {
  const api=(path,body)=>h.api(path,owner,body)
  const folder=await api('company.folder',{name:'synthetic-willow-15500',audience:{kind:'everyone',id:null}})
  const pdf=await PDFDocument.create();pdf.addPage([612,792])
- const source=await api('company.file',{folder:folder.id,title:'synthetic-willow-15501',file:file('agreement.pdf',await pdf.save())})
+ const originalBytes=await pdf.save()
+ const source=await api('company.file',{folder:folder.id,title:'synthetic-willow-15501',file:file('agreement.pdf',originalBytes)})
  const category=await api('category.create',{name:'synthetic-willow-15502',subjectReads:true})
- const template=await api('signature.template',{source:source.versionId,title:'Restore employment agreement',category:category.id,signers:['employee','hr'],fields:[0,1].map(signer=>({signer,kind:'signature',page:1,x:.1,y:.4+signer*.2,width:.5,height:.1}))})
- const definition=(await api('signature-templates')).find(t=>t.id===template.id)
- await api('signature.template.approve',{template:template.id,digest:definition.digest,reviewed:true})
+ const input={source:source.versionId,title:'Restore employment agreement',category:category.id,signers:['employee','hr'],fields:[0,1].map(signer=>({signer,kind:'signature',page:1,x:.1,y:.4+signer*.2,width:.5,height:.1}))}
+ const approve=async id=>{
+  const definition=(await api('signature-templates')).find(t=>t.id===id)
+  await api('signature.template.approve',{template:id,digest:definition.digest,reviewed:true})
+ }
+ const previous=await api('signature.template',input)
+ await approve(previous.id)
+ const draft=await api('signature.template',{...input,title:'Draft employment agreement'})
+ pdf.setTitle('Revised employment agreement')
+ const revisedBytes=await pdf.save()
+ const revisedSource=await api('company.file',{id:source.id,folder:folder.id,title:'Revised employment agreement',file:file('agreement.pdf',revisedBytes)})
+ const template=await api('signature.template',{...input,source:revisedSource.versionId,template:previous.id,title:'Revised employment agreement'})
+ await approve(template.id)
+ const history=await api('signature-templates')
+ assert.ok(history.some(row=>row.id===previous.id&&!row.current&&row.approvedAt),'The source has an approved historical template version to restore')
+ assert.ok(history.some(row=>row.id===draft.id&&!row.current&&row.approvedAt===null),'The source has an unapproved template pinned to superseded bytes')
  const hr=(await api('me')).id
  const review=await api('signature.preview',{template:template.id,cohortKind:'everyone',hr,expiryDays:7,futureJoiners:true,notify:true})
  const issued=await api('signature.send',{review:review.id,digest:review.digest,approved:true})
@@ -24,7 +38,8 @@ export async function signingRestoreSource(h,owner,s) {
  const record=await h.api('signature-requests/'+completed.id,s.employee.cookie)
  assert.equal(record.state,'signed')
  const unusedReview=await api('signature.preview',{template:template.id,people:[s.employee.person],hr,expiryDays:7})
- return {unusedReview,cohort:issued.id,completed:record,pending:r,payload:payload.id,count:issued.requests.length}
+ const templateSources=new Map([[source.versionId,originalBytes],[revisedSource.versionId,revisedBytes]])
+ return {unusedReview,cohort:issued.id,completed:record,pending:r,payload:payload.id,count:issued.requests.length,templateSources}
 }
 
 export async function signingRestoreProof(h,owner,employeeCookie,signing) {
@@ -34,6 +49,14 @@ export async function signingRestoreProof(h,owner,employeeCookie,signing) {
  assert.deepEqual(restored.certificate,signing.completed.certificate)
  const response=await h.raw('/app/signatures/'+restored.id+'.pdf',{cookie:employeeCookie});assert.equal(response.status,200)
  const {createHash}=await import('node:crypto');assert.equal(createHash('sha256').update(Buffer.from(await response.arrayBuffer())).digest('hex'),restored.certificate.sha256)
+ const templates=await h.api('signature-templates',owner)
+ for(const [version,bytes] of signing.templateSources) {
+  const template=templates.find(row=>row.sourceVersion===version)
+  assert.ok(template,'The restored template still references its source version')
+  const download=await h.raw(template.sourceUrl,{cookie:owner})
+  assert.equal(download.status,200)
+  assert.deepEqual(new Uint8Array(await download.arrayBuffer()),bytes,'Each template source PDF is restored byte for byte')
+ }
  const pending=await h.api('signature-requests/'+signing.pending.id,owner)
  assert.equal(pending.state,'voided');assert.equal(pending.canSign,false)
  await h.api('signature.act',owner,{request:pending.id,revision:pending.revision,digest:pending.digest,action:'sign',consent:true,payload:signing.payload},409)

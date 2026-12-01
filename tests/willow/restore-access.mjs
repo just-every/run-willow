@@ -1,5 +1,4 @@
 import { signingRestoreSource,signingRestoreProof } from './sign-restore.mjs'
-import { signatureTemplateProof } from './sign-templates.mjs'
 // Actual CLI export/import and ordinary email links; no SQL or dev identities.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -124,7 +123,6 @@ try {
   const api = apiAt(origin)
   const f = await fixture({ api, signIn: (email,options) => server.signIn(email,options) }, owner)
   const { staff: s } = f
-  await signatureTemplateProof(server,owner,s)
   const signingState=await signingRestoreSource(server,owner,s)
   const signatureDefinitions=await api('signature-templates',owner)
   const policyFollowup=await api('policy.escalate',s.employee.cookie,{})
@@ -282,8 +280,6 @@ try {
   await signingRestoreProof(destination,newOwner,htmlEmployee,signingState)
   assert.deepEqual(await after('signature-templates',newOwner),signatureDefinitions,'Native template versions, exact digests, placements and historical approvals survive the actual CLI restore')
   await after('signature-templates',owner,undefined,401)
-  const restoredTemplateSource=await destination.raw(signatureDefinitions[0].sourceUrl,{cookie:newOwner})
-  assert.equal(restoredTemplateSource.status,200,'The pinned shared PDF remains in destination custody')
   assert.equal((await fetch(restored + '/api/willow/people', { headers: { authorization: `Bearer ${credential.token}` } })).status, 401, 'A source bearer credential cannot authenticate after restore')
   assert.equal((await exchange(restored)).status,401,'Source OAuth client cannot exchange after restore')
   assert.equal((await fetch(restored+'/api/willow/people',{headers:{authorization:'Bearer '+partner.access_token}})).status,401,'Source partner access token cannot read after restore')
