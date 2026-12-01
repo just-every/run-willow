@@ -6955,7 +6955,7 @@
       "executable": false
     },
     "tests/willow/open-area-fixtures.mjs": {
-      "sha256": "465fd7fb05859066de92ba27c4e93e539ea54454bbdcfc6f8d86298697afbe5a",
+      "sha256": "28542206621c5212ce8250f93d00d7ce7c5a6f57422c6bd28c5358e7946e32f0",
       "executable": false
     },
     "tests/willow/open-billing.mjs": {

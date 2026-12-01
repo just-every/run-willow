@@ -1,6 +1,36 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { PDFDocument } from 'pdf-lib'
 import { publishTemplate } from './publish-template.mjs'
 import { openComplianceFixtures } from './open-compliance-fixtures.mjs'
+
+async function openSignatureFixtures(api, owner, person, folder) {
+  const pdf = await PDFDocument.create()
+  pdf.addPage([612, 792])
+  const source = await api('company.file', { folder, title: 'Service agreement', file: { filename: 'agreement.pdf', base64: Buffer.from(await pdf.save()).toString('base64') } })
+  const category = await api('category.create', { name: 'Signed service agreements', subjectReads: true })
+  const template = await api('signature.template', { source: source.versionId, title: 'Service agreement', category: category.id, signers: ['employee'],
+    fields: [{ signer: 0, kind: 'signature', page: 1, x: 0.1, y: 0.5, width: 0.5, height: 0.1 }] })
+  const { digest } = (await api('signature-templates')).find(item => item.id === template.id)
+  await api('signature.template.approve', { template: template.id, digest, reviewed: true })
+  const prepare = async () => {
+    const review = await api('signature.preview', { template: template.id, people: [person], hr: owner.id, expiryDays: 7 })
+    const sent = await api('signature.send', { review: review.id, digest: review.digest, approved: true })
+    const request = await api(`signature-requests/${sent.requests[0]}`)
+    const binding = { request: request.id, revision: request.revision, digest: request.digest }
+    const payload = await api('signature.prepare', { ...binding, name: 'Juniper agreement signer' })
+    return { review, binding, payload }
+  }
+  const signed = await prepare()
+  await api('signature.act', { ...signed.binding, action: 'sign', consent: true, payload: signed.payload.id })
+  const pending = await prepare()
+  return {
+    signaturePayloadFile: `/app/signature-payloads/${pending.payload.id}.pdf`,
+    signatureReviewFile: `/app/signature-reviews/${pending.review.id}?person=${person}`,
+    signatureFile: `/app/signatures/${signed.binding.request}.pdf`,
+    signatureRequest: `/app/signatures/${signed.binding.request}`,
+  }
+}
 
 // Real records for the shipped detail pages, created through public actions.
 export async function openAreaFixtures(h, { owner, employees, today, day }) {
@@ -44,8 +74,18 @@ export async function openAreaFixtures(h, { owner, employees, today, day }) {
   await api('change.chain', { requestType: 'job', template: mover.id, stepRole: ['hr'] })
   const change = await api('change.request', { person: colleague.person, effectiveFrom: day(30), reason: 'Quarterly development review', jobTitle: 'Senior Sales Specialist' })
   const compliance = await openComplianceFixtures(api, { owner, employees, today, acceptInvitation: h.acceptInvitation })
+  const levelReview = await api('level.preview', { kind: 'level', name: 'Connected reporting', permissions: ['reports.read'] })
+  const level = await api('level.apply', { review: levelReview.id })
+  const redirectUri = 'https://partner.example.test/callback'
+  const client = await api('apiKey.issue', { name: 'Connected reporting app', credentialType: 'oauth_client', level: level.id,
+    redirectUri, expiresAt: new Date(Date.now() + 7 * 86400000).toISOString() })
+  const challenge = createHash('sha256').update('juniper-public-start-proof-verifier-value-0001').digest('base64url')
+  const consent = new URLSearchParams({ client_id: client.id, redirect_uri: redirectUri, response_type: 'code', code_challenge: challenge, code_challenge_method: 'S256', state: 'public-start' })
+  const signatures = await openSignatureFixtures(api, owner, employee.person, folder.id)
   return {
     ...compliance,
+    ...signatures,
+    oauthConsent: `/app/oauth/authorize?${consent}`,
     builtinReport: `/app/reports/library/builtin-headcount?asOf=${today}`,
     builtinReportCsv: `/app/reports/library/builtin-headcount.csv?asOf=${today}`,
     builtinReportXlsx: `/app/reports/library/builtin-headcount.xlsx?asOf=${today}`,
