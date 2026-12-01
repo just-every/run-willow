@@ -24,6 +24,7 @@ import { redirectIssuedCredential } from './api-credentials/disclosure'
 import { settingAreaPage } from './ui/settings-areas'
 import { invitationResponse } from './invitation-http'
 import { preboardingPage, applicantRecordsPage } from './ui/preboarding'
+import { i9Page } from './ui/i9'
 import { packetRecord } from './preboarding'
 import { applicantRecord } from './eeo-applicants'
 import { invitationRecordPage } from './ui/eeo-invitations'
@@ -229,6 +230,7 @@ const pages: Record<string, Page> = {
   settingSecurity:(env,actor,_request,url)=>settingAreaPage(env,actor,'sign-in',url),
   settingRetention:(env,actor,_request,url)=>settingAreaPage(env,actor,'retention',url),
   preboarding: (env,actor,_request,url)=>preboardingPage(env,actor,url),
+  i9: (env, actor, _request, url, id) => i9Page(env, actor, id, url),
   eeoPreboarding: async (env,actor,_request,url,id)=>{const data=await packetRecord(env,actor,id);return invitationRecordPage(actor,`Preboarding EEO record: ${data.packet.name}`,data,url)},
   eeoApplicants: (env,actor,_request,url)=>applicantRecordsPage(env,actor,url),
   eeoApplicant: async (env,actor,_request,url,id)=>{const data=await applicantRecord(env,actor,id);return invitationRecordPage(actor,`Applicant EEO record: ${data.application.name}`,data,url)},

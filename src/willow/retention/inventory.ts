@@ -106,6 +106,8 @@ export const STORES: Store[] = [
   s('preboard_eeo', 'wl_preboard_eeo_answers', 'Preboarding self-identification answers', cls('eeo'), 't.packet_id IN (SELECT id FROM wl_preboard_packets WHERE linked_person_id = ?1)', {ms:'t.recorded_at'}),
   s('preboard_packets', 'wl_preboard_packets', 'Preboarding invitations', 'erase', 't.linked_person_id = ?1', {ms:'t.created_at'}),
   s('preboard_identities', 'wl_preboard_identities', 'Preboarding contact identity', 'erase', 't.id IN (SELECT identity_id FROM wl_preboard_packets WHERE linked_person_id = ?1)', {ms:'t.created_at'}),
+  s('i9_revisions', 'wl_i9_revisions', 'Signed I-9 revisions', cls('i9'), 't.case_id IN (SELECT id FROM wl_cases WHERE person_id=?1)', {ms:'t.signed_at'}),
+  s('i9_everify_events', 'wl_i9_everify_events', 'E-Verify tracking history', cls('i9'), 't.case_id IN (SELECT id FROM wl_cases WHERE person_id=?1)', {ms:'t.recorded_at'}),
   s('applicant_eeo', 'wl_applicant_eeo_answers', 'Application self-identification answers', cls('eeo'), `t.application_id IN ${APPS}`, {ms:'t.recorded_at'}),
   s('applicant_eeo_invites', 'wl_applicant_eeo_invitations', 'Application self-identification invitations', 'erase', `t.application_id IN ${APPS}`, {ms:'t.invited_at'}),
   s('application_closures', 'wl_hiring_closures', 'Application closure decisions', cls('personnel'), `t.application_id IN ${APPS}`, {ms:'t.closed_at'}),

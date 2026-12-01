@@ -1,5 +1,6 @@
 import { OKTA_SYSTEM } from './identity/okta-store'
 import { promotePacketStatements } from './preboarding'
+import { i9Action, i9JoinerStatements } from './preboarding/i9'
 // Flows 4, 6, 11 and 12: versioned lifecycle templates and joiner, mover and
 // leaver cases. Tasks go to HR, the manager, IT, payroll or the employee with
 // due dates; external account and device work stays open until the
@@ -117,9 +118,13 @@ export async function prepareJoiner(env: Bindings, actor: Actor, input: Input) {
   const period = await startPeriodStatements(env, actor, input, personId, employer.currency)
   const custom = await customValueStatements(env, actor, personId, customValuesInput(input), period.start, { requireAll: true })
   const opened = await caseStatements(env, actor, template, personId, period.periodId, period.start, period.terms.managerPersonId, await workflowContext(env, period.terms, period.type))
+  const i9 = await i9JoinerStatements(env, actor, input, { caseId: opened.caseId, person: personId, start: period.start, country: employer.country, location: period.terms.locationId })
   return {
-    statements: [...custom.guards, ...statements, ...period.statements, ...preboarding, ...custom.statements, ...opened.statements, guard(env, 'stale', "EXISTS(SELECT 1 FROM wl_templates WHERE id = ? AND status = 'active')", template.id)],
-    audit: { actor: actor.id, action: existing ? 'joiner.rehire' : 'joiner.start', subject: personId, detail: { period: period.periodId, case: opened.caseId, template: template.id } },
+    statements: [...custom.guards, ...statements, ...period.statements, ...preboarding, ...custom.statements, ...opened.statements, ...i9, guard(env, 'stale', "EXISTS(SELECT 1 FROM wl_templates WHERE id = ? AND status = 'active')", template.id)],
+    audit: [
+      { actor: actor.id, action: existing ? 'joiner.rehire' : 'joiner.start', subject: personId, detail: { period: period.periodId, case: opened.caseId, template: template.id } },
+      ...(i9.length ? [{ actor: actor.id, action: 'i9.assign', subject: opened.caseId, detail: { representative: input.text('i9Representative') } }] : []),
+    ],
     result: { id: opened.caseId, person: personId, period: period.periodId, case: opened.caseId },
   }
 }
@@ -188,6 +193,7 @@ export async function completeTask(env: Bindings, actor: Actor, input: Input, _r
   const scopeAuthority = (task.assignee === 'hr' || (task.assignee === 'manager' && !task.assignee_person_id)) && !can(actor, 'people.manage') ? await scopeFence(env, actor, caseRow.person_id, 'people.manage') : []
   insist(task.system !== OKTA_SYSTEM, 'okta_readback_required',409)
   insist(task.action !== 'signature', 'signature_completion_required', 409)
+  insist(!i9Action(task.action), 'i9_signature_required', 409)
   insist(task.status === 'open' && !task.superseded_at, 'task_already_done', 409)
   insist(!(await blockedBy(env, task)).length, 'dependencies_open', 409)
   const evidence = input.text('evidence', { optional: true, max: 2000 })
@@ -244,12 +250,14 @@ export async function caseDetail(env: Bindings, actor: Actor, id: string) {
   insist(sees(actor, caseRow.person_id, 'lifecycle') || mine.length, 'not_found', 404)
   const template = (await one(env, 'SELECT * FROM wl_templates WHERE id = ?', caseRow.template_id))!
   const person = (await one(env, 'SELECT legal_name, preferred_name FROM wl_people WHERE id = ?', caseRow.person_id))!
+  const i9Representative = actor.owner ? tasks.find(task => task.action === 'i9_section2')?.assigned_member_id as string | undefined : undefined
   const evidenceVisible = new Map(await Promise.all(history.map(async task => [task.id, await mayReadSigningEvidence(env, actor, task)] as const)))
   const upgrades = await all(env, 'SELECT from_template,to_template,at,detail FROM wl_workflow_upgrades WHERE case_id=? ORDER BY at', id)
   return {
     id, kind: caseRow.kind, status: caseRow.status, person: { id: caseRow.person_id, name: displayName(person) }, period: caseRow.period_id, anchorDate: caseRow.anchor_date,
     template: { id: template.id, family: template.family_id, name: template.name, version: template.version },
     missing: sees(actor, caseRow.person_id, 'lifecycle') ? await missingFields(env, caseRow, template) : [],
+    ...(i9Representative ? { i9Representative } : {}),
     upgrades: upgrades.map(upgrade => ({ ...upgrade, at: upgrade.at, detail: !history.some(task => task.action === 'signature') || can(actor, 'people.manage') && history.every(task => task.action !== 'signature' || !task.evidence || evidenceVisible.get(task.id)) ? upgrade.detail : null })),
     tasks: await Promise.all(tasks.map(async task => ({ id: task.id, assetRow: task.record_row_id, title: task.title, assignee: task.assignee, dueDate: task.due_date, evidenceRequired: !!task.evidence_required, system: task.system, action: task.action, status: task.status, evidence: evidenceVisible.get(task.id) ? task.evidence : null, completedAt: task.completed_at, mine: answersFor(actor, task, caseRow), failure: task.failure, blockedBy: await blockedBy(env, task) }))),
   }

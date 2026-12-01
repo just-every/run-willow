@@ -80,6 +80,7 @@ export async function propose(env: Bindings, actor: Actor, input: Input) {
   insist(kind === 'joiner' || kind === 'mover', 'invalid_kind')
   const plan = input.json('plan') as Record<string, unknown>
   insist(plan && typeof plan === 'object' && !Array.isArray(plan) && JSON.stringify(plan).length <= 20_000, 'invalid_plan')
+  insist(kind !== 'joiner' || !plan.i9Representative && !plan.i9Section2Due, 'i9_direct_joiner_required')
   // Validate with the code that will execute it; nothing is written.
   await (kind === 'joiner' ? prepareJoiner : prepareMover)(env, actor, Input.of(plan))
   const { changes, missing, expected } = await describe(env, kind, plan)

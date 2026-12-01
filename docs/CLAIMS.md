@@ -63,7 +63,7 @@ Generated from CONTRACT.md. Acceptance and delivery scope remain in that source.
 | FLOW-004 | Manager-initiated change requests through approval chains | done |
 | SIGN-001 | Offer and policy templates with native e-signature | partial |
 | SIGN-002 | Cohort signature requests and the signed-documents report | partial |
-| US-001 | I-9, E-Verify and W-4 through completion | missing |
+| US-001 | I-9, E-Verify and W-4 through completion | partial |
 | US-002 | State new-hire reporting and employer administration | missing |
 | EEO-001 | Voluntary EEO self-identification in self-service | done |
 | EEO-003 | EEO self-identification in preboarding and for applicants | done |

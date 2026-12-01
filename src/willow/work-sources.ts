@@ -22,6 +22,7 @@ import { answersTask } from './date-alerts/alerts'
 import { holds } from './retention/holds'
 import { providerRequests } from './retention/providers'
 import { mayDecideLeave } from './leave'
+import { i9Action } from './preboarding/i9'
 
 export interface WorkSource {
  key: string; kind: string; title: string; path: string; due: string; preferred?: string | null
@@ -65,7 +66,9 @@ export async function workSources(env: Bindings, defaultDays: number): Promise<W
  const tasks = await taskAssignments(env, await all(env, `SELECT t.*,c.person_id,c.kind,c.status AS case_status FROM wl_case_tasks t JOIN wl_cases c ON c.id=t.case_id WHERE t.status='open' AND t.superseded_at IS NULL AND c.status='open'`), today(zone))
  for (const t of tasks) {
  const blocked = await blockedBy(env,t)
- add('task',t,t.title,`/app/cases/${t.case_id}`,t.due_date,a=>sees(a,t.person_id,'lifecycle') || answersFor(a,t,t),a=>answersFor(a,t,t),null,t.failure?'External or assigned work failed; evidence still required':blocked.length?`Blocked by ${blocked.length} prerequisite(s)`:t.system?'External evidence required':'Task open')
+ const restricted = i9Action(t.action)
+ const responsible = (a: Actor) => answersFor(a,t,t)
+ add(restricted?'i9-task':'task',t,t.title,`/app/cases/${t.case_id}`,t.due_date,a=>responsible(a) || !restricted && sees(a,t.person_id,'lifecycle'),responsible,t.assigned_member_id,t.failure?'External or assigned work failed; evidence still required':blocked.length?`Blocked by ${blocked.length} prerequisite(s)`:t.system?'External evidence required':'Task open')
  }
  const cases = await all(env, `SELECT c.*,t.required_fields FROM wl_cases c JOIN wl_templates t ON t.id=c.template_id WHERE c.status='open'`)
  for (const c of cases) {

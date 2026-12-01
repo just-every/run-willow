@@ -22,6 +22,7 @@ import { editJobField } from './job-write'
 import { proposeDocument } from './document-write'
 import { editOtherPersonal } from './levels/other-personal'
 import { createPacket, withdrawPacket } from './preboarding'
+import { assignI9Representative, recordEVerify, signI9Section1, signI9Section2 } from './preboarding/i9'
 import { inviteApplicant, revokeApplicantInvitation, closeApplication } from './eeo-applicants'
 import { createHiringOpening, setHiringTeam, addHiringCandidate, moveHiringCandidate, scoreHiringCandidate, addHiringResume } from './hiring'
 import { previewLevel, applyLevel } from './levels/actions'
@@ -87,6 +88,7 @@ export const actions: Record<string, Handler> = {
   'ai.configure': configureAi, 'ai.policy.include': includeAiPolicy, 'policy.answer': policyAnswer,
   'webhook.register':registerWebhook,'webhook.disable':disableWebhook,'webhook.approve':approveWebhook,'webhook.replay':replayWebhook,'webhook.run':runWebhooksNow,
   'preboarding.send': createPacket, 'preboarding.withdraw': withdrawPacket,
+  'i9.section1': signI9Section1, 'i9.section2': signI9Section2, 'i9.everify': recordEVerify, 'i9.assign': assignI9Representative,
   'hiring.selfId.invite': inviteApplicant, 'hiring.selfId.withdraw': revokeApplicantInvitation, 'hiring.close': closeApplication,
   'hiring.opening': createHiringOpening, 'hiring.team': setHiringTeam, 'hiring.candidate': addHiringCandidate, 'hiring.move': moveHiringCandidate, 'hiring.scorecard': scoreHiringCandidate, 'hiring.resume': addHiringResume,
   'level.preview': previewLevel, 'level.apply': applyLevel,

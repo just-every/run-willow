@@ -38,7 +38,7 @@ export async function workState(env: Bindings) {
  }
  const schedules = new Map((await all(env,'SELECT * FROM wl_work_schedule')).map(r=>[r.source,r]))
  const reroutes: D1PreparedStatement[] = []
- for (const source of sources.filter(source=>source.approval || source.kind==='change-request')) {
+ for (const source of sources.filter(source=>source.approval || source.kind==='change-request' || source.kind==='i9-task')) {
   const current = schedules.get(source.key)!, next = approvalAssignments(source,members,current)
   if (current.owner===next.owner && current.substitute===next.substitute) continue
   const revision = newId()

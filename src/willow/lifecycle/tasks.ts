@@ -20,6 +20,7 @@ export async function taskAssignments(env: Bindings, tasks: Row[], date: string,
 /** The owner can take over manager work; employee work stays with the employee. */
 export function answersFor(actor: Actor, task: Row, caseRow: Row): boolean {
   if (task.assignee === 'employee') return actor.personId === caseRow.person_id
+  if (task.action === 'i9_section2') return actor.id === task.assigned_member_id && actor.personId !== caseRow.person_id && can(actor, 'people.manage')
   if (task.assignee === 'manager') return actor.owner || (task.assignee_person_id ? task.assignee_person_id === actor.personId : canAbout(actor, 'people.manage', caseRow.person_id))
   const permission = ASSIGNEE_PERMISSION[task.assignee as Assignee]!
   return permission === 'people.manage' ? canAbout(actor, permission, caseRow.person_id) : can(actor, permission)
