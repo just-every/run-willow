@@ -47,6 +47,7 @@ try {
     key: 'office_zone', id: oldField.id, label: 'Office zone', classification: 'general', type: 'text', effectiveFrom,
     validation: { maxLength: 12 }, required: false, employeeRead: true, managerRead: false, retired: true,
   } })
+  assert.match(await (await h.raw('/app/import', { cookie: owner })).text(), /name="customColumn_office_zone"/, 'the owner can map a retired field on a historical date')
   const badHeaders = await transfer.plan({ employees: file('wrong.csv', 'Employee ID,First name,Surname\n1,Jane,Smith\n') }, { status: 400 })
   assert.equal(badHeaders.error, 'hibob_headers')
   const heading = 'Employee ID,First name,Surname,Start date,Job title'
@@ -71,6 +72,7 @@ try {
     'missing Employee ID', 'field_value_out_of_bounds', 'required_field_value',
     'work email already used', 'unreadable work email', 'manager is absent, rejected or ambiguous', 'unreadable Date of birth',
     'Columns without a Willow mapping: Office zone',
+    'Conflicting values in Work email', 'Employment contract could not be carried across',
   ]) assert.ok(page.includes(msg), msg)
   assert.ok(!page.includes('Unmapped team'), 'rejected workers contribute no departments')
   assert.deepEqual(await api('people'), [], 'review changes no people')
@@ -106,7 +108,8 @@ try {
   assert.equal(fieldValue.history[0].definitionVersionId, field.versionId)
   assert.equal(fieldValue.history[0].effectiveFrom, effectiveFrom)
   assert.deepEqual(ana.customFields.fields.find(item => item.key === 'office_zone').history, [])
-  const beforeValue = await api(`people/${anaId}?asOf=2024-09-30`)
+  const historicalDate = '2024-09-30'
+  const beforeValue = await api(`people/${anaId}?asOf=${historicalDate}`)
   assert.equal(beforeValue.customFields.fields.find(item => item.key === 'cost_center').value, null)
   const priya = await api(`people/${find('priya.iyer@juniper.example')}`)
   assert.equal(priya.employment[0].endDate, '2024-09-30')
@@ -137,15 +140,19 @@ try {
   const managerRow = '4891999999999999999,000058,Rosa,Díaz,,rosa.diaz@juniper.example,01/05/2019,,Employed,Support Lead,Support,Montréal,Full time,,,,,,410,QC-01'
   const corrected = await transfer.plan({
     ...bundle, employees: file(filename, csv + managerRow + '\r\n', 'text/csv'),
-    customEffectiveFrom: '2024-10-02', customColumn_cost_center: 'Employee Number',
+    customEffectiveFrom: historicalDate, customColumn_cost_center: 'Employee Number', customColumn_office_zone: 'Office zone',
   }, { catchup: true })
   await transfer.apply(corrected)
   const chloeId = people.find(person => person.name === 'Chloé Nguyễn').id
   const rosaId = (await api('people')).find(person => person.workEmail === 'rosa.diaz@juniper.example').id
   assert.equal((await api(`people/${chloeId}`)).employment[0].terms[0].manager.id, rosaId)
-  const correctedCostCenter = (await api(`people/${anaId}`)).customFields.fields.find(item => item.key === 'cost_center')
-  assert.equal(correctedCostCenter.value, '41')
-  assert.ok(correctedCostCenter.history.some(entry => entry.effectiveFrom === '2024-10-02'))
+  const historicalFields = (await api(`people/${anaId}?asOf=${historicalDate}`)).customFields.fields
+  assert.equal(historicalFields.find(item => item.key === 'cost_center').value, '41')
+  const zone = historicalFields.find(item => item.key === 'office_zone')
+  assert.equal(zone.value, 'QC-05')
+  assert.equal(zone.history[0].definitionVersionId, oldField.versionId)
+  assert.equal(zone.currentDefinition.retired, true)
+  assert.equal((await api(`people/${anaId}`)).customFields.fields.find(item => item.key === 'cost_center').value, '140.5')
   await transfer.undo(corrected)
   assert.deepEqual(await api('people'), people)
   assert.deepEqual((await api(`people/${anaId}`)).customFields, ana.customFields)
