@@ -112,7 +112,7 @@ try {
   assert.equal(historical.revisions[0].sectionOneVersion, 1)
   assert.equal(historical.revisions[0].signedName, representative.signedName)
   const privatePage = await h.raw(page + '?section=2&version=1', { cookie: hrCookie })
-  assert.equal(privatePage.headers.get('cache-control'), 'no-store')
+  assert.match(privatePage.headers.get('cache-control') ?? '', /\bno-store\b/)
   assert.match(await privatePage.text(), /INVENTED-LICENSE/)
 
   // Managers can open the joiner case without opening any signed section.

@@ -41,7 +41,7 @@ export async function i9Representatives(env: Bindings, person = '') {
 }
 
 function sessionGuard(env: Bindings, actor: Actor, condition: string, ...params: unknown[]) {
-  return guard(env, 'access_changed', `EXISTS(SELECT 1 FROM oa_sessions s JOIN oa_operators o ON o.id=s.operator_id
+  return guard(env, 'stale', `EXISTS(SELECT 1 FROM oa_sessions s JOIN oa_operators o ON o.id=s.operator_id
     JOIN wl_members m ON m.email=lower(o.email) WHERE s.id=? AND m.id=? AND m.status='active' AND o.status='active'
     AND s.revoked_at IS NULL AND s.operator_version=o.version AND s.expires_at>? AND (${condition}))`,
   actor.sessionId, actor.id, now(), ...params)
@@ -74,8 +74,8 @@ export async function i9JoinerStatements(env: Bindings, actor: Actor, input: Inp
   const section1 = newId(), section2 = newId()
   return [
     sessionGuard(env, actor, "o.role='owner'"),
-    guard(env, 'i9_us_worksite_required', "EXISTS(SELECT 1 FROM wl_employer WHERE country='US') AND EXISTS(SELECT 1 FROM wl_locations WHERE id=? AND work_state IS NOT NULL)", hire.location),
-    guard(env, 'i9_invalid_representative', `EXISTS(SELECT 1 ${eligibleRepresentatives} AND m.id=? AND m.person_id IS NOT ?)`, representative, hire.person),
+    guard(env, 'stale', "EXISTS(SELECT 1 FROM wl_employer WHERE country='US') AND EXISTS(SELECT 1 FROM wl_locations WHERE id=? AND work_state IS NOT NULL)", hire.location),
+    guard(env, 'stale', `EXISTS(SELECT 1 ${eligibleRepresentatives} AND m.id=? AND m.person_id IS NOT ?)`, representative, hire.person),
     ...([
       [section1, 41, 'Sign I-9 Section 1', 'employee', hire.start, I9_ACTIONS[0], '[]', null],
       [section2, 42, 'Examine documents and sign I-9 Section 2', 'hr', due, I9_ACTIONS[1], JSON.stringify([section1]), representative],
@@ -159,7 +159,7 @@ async function sign(env: Bindings, actor: Actor, input: Input, section: Section)
     guard(env, 'stale', `${currentVersion}=?`, record.id, section, version),
     ...(section === 2 ? [
       guard(env, 'stale', `${currentVersion}=?`, record.id, 1, sectionOneVersion),
-      guard(env, 'i9_section1_required', "EXISTS(SELECT 1 FROM wl_case_tasks WHERE id=? AND status='done')", record.section_one_task),
+      guard(env, 'stale', "EXISTS(SELECT 1 FROM wl_case_tasks WHERE id=? AND status='done')", record.section_one_task),
     ] : []),
     stmt(env, `INSERT INTO wl_i9_revisions(case_id,section,version,section_one_version,data,signer_id,signed_name,attestation,form_edition,signed_at,signed_on)
       VALUES(?,?,?,?,?,?,?,?,?,?,?)`, record.id, section, version + 1, sectionOneVersion,
@@ -187,11 +187,11 @@ export async function recordEVerify(env: Bindings, actor: Actor, input: Input) {
   const status = input.text('status', { max: 20 })
   insist(I9_EVERIFY_STATUSES.some(option => option.value === status), 'invalid_everify_status')
   const reference = input.text('reference', { max: 80 })
+  const signed = "SELECT 1 FROM wl_case_tasks WHERE id=? AND status='done'"
+  if (version === 0) insist(await one(env, signed, record.section_two_task), 'i9_signatures_required', 409)
   await commit(env, [representativeGuard(env, actor, record),
     guard(env, 'stale', '(SELECT COALESCE(MAX(version),0) FROM wl_i9_everify_events WHERE case_id=?)=?', record.id, version),
-    ...(version === 0 ? [
-      guard(env, 'i9_signatures_required', "EXISTS(SELECT 1 FROM wl_case_tasks WHERE id=? AND status='done')", record.section_two_task),
-    ] : []),
+    ...(version === 0 ? [guard(env, 'stale', `EXISTS(${signed})`, record.section_two_task)] : []),
     stmt(env, 'INSERT INTO wl_i9_everify_events(case_id,version,status,reference,recorded_by,recorded_at) VALUES(?,?,?,?,?,?)',
       record.id, version + 1, status, reference, actor.id, now()),
   ], { actor: actor.id, action: 'i9.everify', subject: record.id, detail: { version: version + 1 } })
@@ -207,7 +207,7 @@ export async function assignI9Representative(env: Bindings, actor: Actor, input:
   insist((await i9Representatives(env, record.person_id)).some(member => member.value === representative), 'i9_invalid_representative')
   await commit(env, [sessionGuard(env, actor, "o.role='owner'"),
     guard(env, 'stale', 'EXISTS(SELECT 1 FROM wl_case_tasks WHERE id=? AND assigned_member_id=?)', record.section_two_task, previous),
-    guard(env, 'i9_invalid_representative', `EXISTS(SELECT 1 ${eligibleRepresentatives} AND m.id=? AND m.person_id IS NOT ?)`, representative, record.person_id),
+    guard(env, 'stale', `EXISTS(SELECT 1 ${eligibleRepresentatives} AND m.id=? AND m.person_id IS NOT ?)`, representative, record.person_id),
     stmt(env, 'UPDATE wl_case_tasks SET assigned_member_id=? WHERE id=?', representative, record.section_two_task),
     stmt(env, 'UPDATE wl_cases SET revision=? WHERE id=?', newId(), record.id),
   ], { actor: actor.id, action: 'i9.assign', subject: record.id, detail: { representative } })
