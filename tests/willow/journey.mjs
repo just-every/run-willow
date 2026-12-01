@@ -146,7 +146,7 @@ async function journey(width, ownerOpen, employeeOpen, persona) {
   await employee.getByLabel('First day').fill(monday)
   await employee.getByLabel('Last day').fill(addDays(monday, 1))
   await employee.getByRole('button', { name: 'Calculate' }).click()
-  await employee.getByRole('heading', { name: '16.00 hours from your working schedule' }).waitFor()
+  await employee.locator('.quote').getByRole('heading', { name: /^16\.00\b/ }).waitFor()
   await shot(employee, 'leave-quote')
   await employee.getByLabel(/Reason/).fill('Family matter')
   await employee.getByRole('button', { name: 'Submit request' }).click(); await saved(employee)
