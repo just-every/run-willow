@@ -212,6 +212,8 @@ HR approves the cadence as distinct nonnegative whole-day offsets from each dead
 
 HR configures the required contact fields for each role and work state. Each invitation keeps the requirements selected when it was sent. HR with access to private contact details reviews the hire’s submission and can ask for corrections. Starting employment from a contact packet creates the new employee with the approved values in the same transaction that closes the invitation.
 
+DATA-002 includes the packet's work state when previewing erasure for a withdrawn or expired invitation or for the employee it created. Owner-confirmed state rules govern the packet's retained contact details.
+
 Owner archives preserve packet definitions, submissions and review state. Preboarding links from the source installation stop at the restore boundary. HR can still review the saved details and start employment from an approved packet. To collect further information, HR withdraws the restored invitation and sends a fresh one.
 
 EEO step (ct 21 October 2026): EEO-003 governs the packet's self-identification step; progress shows only "done" and HR never sees answers.

@@ -712,7 +712,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "990405d0fb0b2dc89cbb576c04787094c258909ea062e37c886378123122692d",
+      "sha256": "9409b036d16423f5e74db5c3196da4a1b0498cf120400831442b485c32c499cd",
       "executable": false
     },
     "agent-surface.json": {
@@ -748,7 +748,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "70a80e11292c70b69278794eeebb25c205ba18a22ed9b77244c5a7f66552974d",
+      "sha256": "95b8843f901a714c0bf7c4e3c2e4b056b9aa43d24335dfa615d7454fdaf2edb7",
       "executable": false
     },
     "DEMO.md": {
@@ -5840,7 +5840,7 @@
       "executable": false
     },
     "src/willow/retention/erasure.ts": {
-      "sha256": "76ba0d2f30a809755051a8b2f96f6f5a2fb93e4bd78416c14853c3527d4a6815",
+      "sha256": "2ac473bd6dd52a00f04f8963563168b1c4e809a842b4ed7c39d853d0dd277041",
       "executable": false
     },
     "src/willow/retention/excluded.ts": {
@@ -5876,7 +5876,7 @@
       "executable": false
     },
     "src/willow/retention/preboarding.ts": {
-      "sha256": "4d8cb08ec4234e94ce3a4d64a0ffffc11afdc8f44ce2acfcff8d9bfba63d0157",
+      "sha256": "61002ca73a40d1bb27e6a48d540c1127ebbd862e7131d4f3a70cb98357fa67b8",
       "executable": false
     },
     "src/willow/retention/providers.ts": {
@@ -5896,7 +5896,7 @@
       "executable": false
     },
     "src/willow/retention/settings.ts": {
-      "sha256": "a2fea5f0737c7eb6f00a43f67c5f6ac30f7772a5bf5d5f0865d35b33cf719d02",
+      "sha256": "4edc7bb62071b4af46c6571f8094c97e0a320ab20d6aa0139fe81beada788b80",
       "executable": false
     },
     "src/willow/retention/signatures.ts": {
@@ -5904,7 +5904,7 @@
       "executable": false
     },
     "src/willow/retention/view.ts": {
-      "sha256": "cfcfc831d713604ea966b96ca457f3bb247147a4eb6df76d4cb79112e3bca364",
+      "sha256": "5c87fe1e251d395dc614d39518bec52374d6febd6d90ebb72a46760a8e6f05a9",
       "executable": false
     },
     "src/willow/self-service/personal.ts": {
@@ -6260,7 +6260,7 @@
       "executable": false
     },
     "src/willow/ui/retention.ts": {
-      "sha256": "1a5b5ce9a56f02b8c7ebf6d69384e9154e4a84b24a576fa09131892290338c08",
+      "sha256": "e8ccf050960034801acc8acdbae34882775b9b54cb824188a0a9a8f873e90e92",
       "executable": false
     },
     "src/willow/ui/self-service.ts": {
@@ -6752,7 +6752,7 @@
       "executable": false
     },
     "tests/willow/preboarding.mjs": {
-      "sha256": "da709f3ae44c2685100d49d9bdfe7eae7d3269d5dee59e2269cf5ba79465c759",
+      "sha256": "cd04a9ef002d8b8c288137e48a431409c1f99eb0a8f499005a3fa1517a7ce42a",
       "executable": false
     },
     "tests/willow/publish-template.mjs": {

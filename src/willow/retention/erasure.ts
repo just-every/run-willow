@@ -13,7 +13,7 @@ import { unclaimedFiles } from './blob-custody'
 import { selectImportErasure } from './import-custody'
 import { AUTHORED_STORES, DYNAMIC, OUT_OF_SCOPE, STORES, type Store } from './inventory'
 import { CLASSES, TABLE_VERSION, classExpiry, type ClassKey, type Contractor } from './rules'
-import { adoption, contractorStatus, mappings, stateRules } from './settings'
+import { adoption, contractorStatus, mappings, stateRules, stateRuleYears } from './settings'
 
 export const SOURCES = ['own_request', 'retention_expiry', 'counsel', 'other'] as const
 
@@ -148,8 +148,11 @@ export async function planErasure(env: Bindings, actor: Actor, personId: string)
     if (!term.work_state) blockers.push({ kind: 'location_state_missing', ref: term.location_id!, reason: 'A work location has no state' })
     else states.add(term.work_state)
   }
+  const packet = await one<{ work_state: string }>(env, `SELECT c.work_state FROM wl_preboard_contacts c
+    JOIN wl_preboard_packets p ON p.id = c.packet_id WHERE p.linked_person_id = ?`, personId)
+  if (packet) states.add(packet.work_state)
   for (const state of states) if (!rules.some(rule => rule.state === state)) blockers.push({ kind: 'state_unconfirmed', ref: state, reason: `The owner has not confirmed retention rules for ${state}` })
-  const extra = (cls: ClassKey) => Math.max(0, ...rules.filter(rule => states.has(rule.state) && rule.decision === 'longer' && (rule.class === 'all' || rule.class === cls)).map(rule => rule.years ?? 0))
+  const extra = (cls: ClassKey) => stateRuleYears(rules, states, cls)
   const context: Context = { today: actor.today, hire: periods[0]?.start ?? actor.today, end: periods.reduce((latest, period) => period.end && period.end > latest ? period.end : latest, periods[0]?.start ?? actor.today), contractor, holds: activeHolds, periods, personId, extra }
   const items: Item[] = []
   // A record with no date of its own is as recent as the newest record of its class: a child never outlives its parent's rule.

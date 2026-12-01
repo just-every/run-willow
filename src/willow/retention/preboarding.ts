@@ -10,12 +10,13 @@ import { BUSINESS_SEQUENCE, type Blocker, type Item } from './erasure'
 import { holds, type Hold } from './holds'
 import { movePreboarding, preboardRedactions, type PreboardStore } from './preboard-custody'
 import { classExpiry, CLASSES, TABLE_VERSION } from './rules'
-import { adoption, contractorStatus } from './settings'
+import { adoption, contractorStatus, stateRules, stateRuleYears } from './settings'
 
 interface Packet {
   id: string; identity_id: string; name: string; email: string; created_at: number; identity_created_at: number
   source_on: string; expires_on: string; expires_at: number; status: string; revision: number
   linked_person_id: string | null; delivery_status: string; revoked_at: number | null
+  work_state: string | null; contacts_updated_at: number | null
 }
 const EMPLOYEE = `EXISTS (SELECT 1 FROM wl_people WHERE lower(work_email) = lower(?))
   OR EXISTS (SELECT 1 FROM wl_eeo_answers WHERE source_packet_id = ?)`
@@ -35,11 +36,13 @@ export async function planPreboarding(env: Bindings, actor: Actor, packetId: str
   const sequence = (await one<{ value: number }>(env, `SELECT ${BUSINESS_SEQUENCE} AS value`))!.value
   const packet = await one<Packet>(env, `SELECT p.id, p.identity_id, i.name, i.email, p.created_at, i.created_at AS identity_created_at,
     p.source_on, p.expires_on, p.expires_at, p.status, p.revision, p.linked_person_id, p.delivery_status,
+    c.work_state, c.updated_at AS contacts_updated_at,
     (SELECT MAX(at) FROM wl_audit WHERE action = 'preboarding.withdraw' AND subject = p.id) AS revoked_at
-    FROM wl_preboard_packets p JOIN wl_preboard_identities i ON i.id = p.identity_id WHERE p.id = ?`, packetId)
+    FROM wl_preboard_packets p JOIN wl_preboard_identities i ON i.id = p.identity_id
+    LEFT JOIN wl_preboard_contacts c ON c.packet_id = p.id WHERE p.id = ?`, packetId)
   insist(packet, 'not_found', 404)
-  const [zone, adopted, contractor, activeHolds] = await Promise.all([
-    employerZone(env), adoption(env), contractorStatus(env, actor.today), holds(env, { active: true }),
+  const [zone, adopted, contractor, activeHolds, rules] = await Promise.all([
+    employerZone(env), adoption(env), contractorStatus(env, actor.today), holds(env, { active: true }), stateRules(env),
   ])
   const blockers: Blocker[] = []
   if (packet.status === 'linked' || packet.linked_person_id || await one(env, `SELECT 1 WHERE ${EMPLOYEE}`, packet.email, packet.id)) {
@@ -49,22 +52,25 @@ export async function planPreboarding(env: Bindings, actor: Actor, packetId: str
     blockers.push({ kind: 'active_preboarding', ref: packetId, reason: 'The preboarding invitation is still active; withdraw it or wait for expiry' })
   }
   if (!adopted || adopted.table_version !== TABLE_VERSION) blockers.push({ kind: 'retention_not_adopted', ref: TABLE_VERSION, reason: 'The owner has not adopted the current retention table' })
+  const states = new Set(packet.work_state ? [packet.work_state] : [])
+  if (packet.work_state && !rules.some(rule => rule.state === packet.work_state)) {
+    blockers.push({ kind: 'state_unconfirmed', ref: packet.work_state, reason: `The owner has not confirmed retention rules for ${packet.work_state}` })
+  }
   const answers = (await one<{ n: number; at: number | null; day: string | null }>(env,
     'SELECT COUNT(*) AS n, MAX(recorded_at) AS at, MAX(recorded_on) AS day FROM wl_preboard_eeo_answers WHERE packet_id = ?', packet.id))!
-  const contacts = await one<{ updated_at: number }>(env, 'SELECT updated_at FROM wl_preboard_contacts WHERE packet_id = ?', packet.id)
   const firstDay = [packet.source_on, dayOf(zone, Math.min(packet.created_at, packet.identity_created_at))].sort()[0]
   // Expiry is exclusive for portal authority, but retention uses the expiry day itself.
   const recordDay = [packet.source_on, packet.expires_on, dayOf(zone, Math.max(packet.created_at, packet.identity_created_at,
-    packet.expires_at, packet.revoked_at ?? 0, answers.at ?? 0, contacts?.updated_at ?? 0)), answers.day ?? ''].sort().at(-1)!
+    packet.expires_at, packet.revoked_at ?? 0, answers.at ?? 0, packet.contacts_updated_at ?? 0)), answers.day ?? ''].sort().at(-1)!
   const definitions = [
     { id: 'preboard_eeo', table: 'wl_preboard_eeo_answers', label: 'Preboarding self-identification answers', column: 'packet_id', subject: packet.id, cls: 'eeo' as const, rows: answers.n },
-    { id: 'preboard_contacts', table: 'wl_preboard_contacts', label: 'Preboarding contact details and review', column: 'packet_id', subject: packet.id, cls: 'personnel' as const, rows: contacts ? 1 : 0 },
+    { id: 'preboard_contacts', table: 'wl_preboard_contacts', label: 'Preboarding contact details and review', column: 'packet_id', subject: packet.id, cls: 'personnel' as const, rows: packet.contacts_updated_at === null ? 0 : 1 },
     { id: 'preboard_packets', table: 'wl_preboard_packets', label: 'Preboarding invitation metadata', column: 'id', subject: packet.id, cls: null, rows: 1 },
     { id: 'preboard_identities', table: 'wl_preboard_identities', label: 'Preboarding identity', column: 'id', subject: packet.identity_id, cls: 'personnel' as const, rows: 1 },
   ]
   const stores: PreboardStore[] = definitions.map(definition => {
     const cls = definition.cls, applicable = matchingHolds(activeHolds, packet, cls, firstDay, recordDay)
-    const expiry = cls ? classExpiry(cls, { hire: firstDay, end: recordDay, record: recordDay }, contractor) : recordDay
+    const expiry = cls ? classExpiry(cls, { hire: firstDay, end: recordDay, record: recordDay }, contractor, stateRuleYears(rules, states, cls)) : recordDay
     const disposition: Item['disposition'] = applicable.length ? 'held' : cls && expiry > actor.today ? 'retained' : 'erased'
     const item: Item = { id: definition.id, table: definition.table, label: definition.label, class: cls, rule: cls ? CLASSES[cls].citation : null,
       expiry: cls || applicable.length ? expiry : null, hold: applicable[0]?.id ?? null, disposition, rows: definition.rows, blobs: 0, bytes: 0 }
@@ -85,7 +91,7 @@ export async function planPreboarding(env: Bindings, actor: Actor, packetId: str
   const total = (disposition: Item['disposition']) => items.filter(item => item.disposition === disposition).reduce((sum, item) => sum + item.rows, 0)
   const view = {
     person: { id: packetId, name: packet.name }, preboarding: true, asOf: actor.today, tableVersion: TABLE_VERSION,
-    adopted: adopted ? { version: adopted.table_version, at: adopted.adopted_at } : null, states: [] as string[],
+    adopted: adopted ? { version: adopted.table_version, at: adopted.adopted_at } : null, states: [...states],
     eligible: !blockers.some(blocker => ['hired_preboarding', 'active_preboarding'].includes(blocker.kind)), confirmable: blockers.length === 0,
     blockers, request, examined: stores.length,
     summary: { rows: items.reduce((sum, item) => sum + item.rows, 0), blobs: 0, bytes: 0, erased: total('erased'), anonymized: 0, redacted: 0, retained: total('retained'), held: total('held') },

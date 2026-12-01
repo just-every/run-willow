@@ -157,14 +157,25 @@ try {
   assert.deepEqual(await hr('people?q=Brook+Support'), [])
 
   await api('retention.adopt', { version: (await api('retention')).tableVersion })
+  const hiredPreview = await api(`erasure/preview?person=${opened.person.id}`)
+  assert.ok(hiredPreview.blockers.some(blocker => blocker.kind === 'state_unconfirmed' && blocker.ref === 'WA'))
   await api('erasure.request', { preboarding: second.id, source: 'own_request', receivedOn: day(0) })
+  const unconfirmed = await api(`erasure/preview?preboarding=${second.id}`)
+  assert.deepEqual(unconfirmed.states, ['OR'])
+  assert.ok(unconfirmed.blockers.some(blocker => blocker.kind === 'state_unconfirmed' && blocker.ref === 'OR'))
+  await api('retention.state', { state: 'OR', decision: 'longer', class: 'personnel', years: 4, citation: 'Synthetic state rule for test' })
   const preview = await api(`erasure/preview?preboarding=${second.id}`)
-  assert.equal(preview.items.find(item => item.id === 'preboard_contacts').rows, 1)
+  const retainedContacts = preview.items.find(item => item.id === 'preboard_contacts')
+  assert.equal(retainedContacts.rows, 1)
+  assert.equal(retainedContacts.disposition, 'retained')
+  const expires = (await hr('preboarding')).find(packet => packet.id === second.id).expiresOn
+  const expiryYear = Number(expires.slice(0, 4)) + 4
+  assert.equal(retainedContacts.expiry, `${expiryYear}${expires.slice(4)}`)
   assert.ok(!JSON.stringify(preview).includes('700 Fictional Lane'))
   await api('erasure.confirm', { preboarding: second.id, digest: preview.digest })
   await hr(`preboarding/${second.id}`, undefined, 404)
 
-  console.log('FLOW-003 role and state packets, contact review, promotion and withdrawal: passed')
+  console.log('FLOW-003 role and state packets, contact review, promotion, withdrawal and retention: passed')
 } finally {
   await h.close()
 }
