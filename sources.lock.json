@@ -6415,7 +6415,7 @@
       "executable": false
     },
     "tests/willow/benefits.mjs": {
-      "sha256": "e93425a9856118c89757333ca33c9a825b4c3f37ae9dd0aac5aa6e5dbe00c71c",
+      "sha256": "d188eaa94557a12245f618906cae52f810d5bdf7ec2395f8cf586ec2e1caf070",
       "executable": false
     },
     "tests/willow/bundle-review-fixture.mjs": {

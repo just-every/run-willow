@@ -10,7 +10,7 @@ try {
   const owner = await h.signIn(h.vars.OWNER_EMAIL)
   await h.raw('/setup', { cookie: owner, form: new URLSearchParams({ confirm: 'yes' }) })
   const { api, join, staff, templates } = await fixture(h, owner)
-  const { employee, hr, managera, payroll } = staff
+  const { employee, hr, managera, payroll, ended: departing } = staff
   const other = await join('Upcoming new hire', { workEmail: 'second-hire@example.com', startDate: day(5) })
   const otherMember = await api('access.give', { person: other.person })
   const otherCookie = await h.signIn('second-hire@example.com', { requested: true })
@@ -18,7 +18,7 @@ try {
   const work = async cookie => (await h.api('work', cookie)).items.filter(item => item.kind.startsWith('benefit-enrollment'))
   const html = async (path, cookie) => {
     const response = await h.raw(path, { cookie })
-    assert.equal(response.status, 200)
+    assert.equal(response.status, 200, path)
     return response.text()
   }
   const tick = async date => {
@@ -96,10 +96,7 @@ try {
   await tick(day(2))
   assert.equal(await countReminders(), 4, 'An election and a waiver both stop later reminders')
 
-  await api('leaver.start', { period: employee.period, template: templates.leaver, endDate: day(-1), reason: 'Resigned' })
-  assert.match(await html(pagePath, hr.cookie), /action="\/app\/do\/benefits\.confirm"/,
-    'HR can record late carrier evidence for coverage within the employment period')
-  await h.api('benefits.confirm', hr.cookie, { ...confirm, coverageStart: day(0) }, 400)
+  assert.match(await html(pagePath, hr.cookie), /action="\/app\/do\/benefits\.confirm"/)
   const recorded = await h.submit('benefits.confirm', hr.cookie, confirm, pagePath)
   assert.equal(recorded.searchParams.get('notice'), 'Saved.')
   await h.api('benefits.confirm', hr.cookie, confirm, 409)
@@ -114,6 +111,14 @@ try {
     const body = await html(path, managera.cookie)
     for (const value of [plan, election.id, confirm.reference]) assert.ok(!body.includes(value), `Manager read private enrollment through ${path}`)
   }
+  const historical = await h.api('benefits.offer', hr.cookie, { period: departing.period, plan: 'Historical plan', deadline })
+  await h.api('benefits.respond', departing.cookie, { offer: historical.id, choice: 'elect' })
+  await api('leaver.start', { period: departing.period, template: templates.leaver, endDate: day(-1), reason: 'Resigned' })
+  assert.equal((await benefits(hr.cookie)).offers.find(offer => offer.id === historical.id).mayConfirm, true,
+    'HR can record late carrier evidence for coverage within the employment period')
+  await h.api('benefits.confirm', hr.cookie, { ...confirm, offer: historical.id, coverageStart: day(0) }, 400)
+  await h.api('benefits.confirm', hr.cookie, { ...confirm, offer: historical.id })
+  assert.equal((await benefits(hr.cookie)).offers.find(offer => offer.id === historical.id).status, 'confirmed')
   console.log('BENEFITS-001 passed')
 } finally {
   await h.close()
