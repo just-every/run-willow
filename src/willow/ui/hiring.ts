@@ -1,3 +1,5 @@
+import { canReviewOffers } from '../sign/offer-store'
+import { offerSection } from './hiring-offers'
 // HIRING-003: native forms reuse the existing guarded manual pipeline actions.
 import type { Bindings } from '../../auth.server'
 import { can, employerZone, type Actor } from '../actor'
@@ -45,6 +47,7 @@ export async function hiringApplicationPage(env: Bindings, actor: Actor, url: UR
  ${candidate.resumes.length ? table(['Version','File','Size','Uploaded'], candidate.resumes.map(r=>[r.version,h`<a href="${here}?resume=${r.id}">${r.filename}</a>`,`${r.size} bytes`,when(r.uploaded_at,zone)])) : h`<p>No resume has been uploaded.</p>`}
  ${form('hiring.resume',here,[hidden('application',id),hidden('version',candidate.resumes[0]?.version??0),fileField('Resume file','file',{required:true})], 'Upload resume', {multipart:true})}<p class="hint">Up to 10 MB. Files download as attachments.</p></section>
  ${closed ? h`<section class="card"><h2>Application closed</h2><p>${closed.outcome}</p></section>` : h`<section class="card"><h2>Move candidate</h2>${form('hiring.move',here,[hidden('application',id),hidden('revision',candidate.revision),select('Next stage','stage',opening.stages.filter(s=>s!==candidate.stage).map(value=>({value,label:value})))], 'Move candidate')}</section>`}
+ ${canReviewOffers(actor) ? await offerSection(env,actor,candidate,opening.name) : ''}
  ${can(actor,'people.manage') ? h`<section class="card"><h2>Private self-identification invitation</h2><p>A separate private link is sent to this application's contact email. No answers or completion status appear in the hiring review. Post-offer invitations require the Offer stage or a closed hired application.</p>
  ${!closed || closed.outcome==='hired' ? form('hiring.selfId.invite',here,[hidden('application',id),select('Invitation phase','phase',closed ? [{value:'post-offer',label:'Post-offer'}] : [{value:'pre-offer',label:'Pre-offer'},...(candidate.stage.trim().toLowerCase()==='offer' ? [{value:'post-offer',label:'Post-offer'}] : [])])],'Send private invitation') : ''}</section>
  ${!closed ? h`<section class="card"><h2>Close application</h2><p>This records the human decision and ends further stage changes.</p>${form('hiring.close',here,[hidden('application',id),hidden('revision',candidate.revision),hidden('openingRevision',opening.revision),select('Outcome','outcome',[{value:'hired',label:'Hired'},{value:'rejected',label:'Rejected'},{value:'withdrawn',label:'Withdrawn'}])],'Close application')}</section>` : ''}` : ''}

@@ -52,6 +52,7 @@ export const PAGE_DOORS: [string, string][] = [
   ['^/app/reports/library$', 'builtinReports'], ['^/app/reports/library/([\\w-]+)\\.csv$', 'builtinReportCsv'], ['^/app/reports/library/([\\w-]+)\\.xlsx$', 'builtinReportXlsx'], ['^/app/reports/library/([\\w-]+)$', 'builtinReport'],
   ['^/app/preboarding$', 'preboarding'], ['^/app/eeo/preboarding/([\\w-]+)$', 'eeoPreboarding'],
   ['^/app/eeo/applicants$', 'eeoApplicants'], ['^/app/eeo/applicants/([\\w-]+)$', 'eeoApplicant'],
+  ['^/app/hiring/offers/([\\w-]+)$', 'hiringOffer'],
   ['^/app/hiring$', 'hiring'], ['^/app/hiring/openings/([\\w-]+)$', 'hiringOpening'], ['^/app/hiring/applications/([\\w-]+)$', 'hiringApplication'],
   ['^/app/performance$', 'performance'], ['^/app/performance/([\\w-]+)\\.json$', 'performanceFile'], ['^/app/performance/([\\w-]+)$', 'performanceCycle'], ['^/app/goals$', 'goals'],
   ['^/app/survey-plans/([\\w-]+)$', 'surveyPlan'],
@@ -82,8 +83,9 @@ export function match(doors: [string, string][], path: string): { name: string; 
   return null
 }
 
-/** Bearer invitations are independent of employee admission and expose one EEO record only. */
+/** Each bearer invitation reaches one private record independently of employee admission. */
 export const INVITATION_DOORS: [string,string][] = [
+ ['^/offer-signing/([a-f0-9]{64})$', 'offer'],
  ['^/preboarding/([A-Za-z0-9_-]+)$','preboarding'],
  ['^/applicant-self-id/([A-Za-z0-9_-]+)$','applicant'],
 ]

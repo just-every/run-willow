@@ -1,3 +1,4 @@
+import { hiringOfferPage } from './ui/hiring-offers'
 import { proposalInstructionsPage } from './ui/proposal-instructions'
 import { confirmation, consumeConfirmation } from './flash'
 import { signatureTemplateSettings } from './ui/signature-templates'
@@ -234,6 +235,7 @@ const pages: Record<string, Page> = {
   eeoApplicant: async (env,actor,_request,url,id)=>{const data=await applicantRecord(env,actor,id);return invitationRecordPage(actor,`Applicant EEO record: ${data.application.name}`,data,url)},
   hiring: (env,actor,request,url)=>hiringPage(env,actor,request,url),
   hiringOpening: (env,actor,request,url,id)=>hiringOpeningPage(env,actor,request,url,id),
+  hiringOffer: (env,actor,_request,url,id)=>hiringOfferPage(env,actor,url,id),
   hiringApplication: (env,actor,_request,url,id)=>hiringApplicationPage(env,actor,url,id),
   training: (env,actor,_request,url)=>trainingPage(env,actor,url),
   performance: (env,actor,_request,url)=>performancePage(env,actor,url),

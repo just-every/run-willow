@@ -1,3 +1,4 @@
+import { applicationOffers } from './sign/offers'
 import { audit } from './audit'
 import { webhookList } from './webhooks'
 import { trainingHome } from './training'
@@ -84,7 +85,7 @@ export const views: Record<string, View> = {
   settingLocations:(env,actor)=>settingAreaData(env,actor,'locations'),settingSchedules:(env,actor)=>settingAreaData(env,actor,'schedules'),settingCategories:(env,actor)=>settingAreaData(env,actor,'document-categories'),settingPayroll:(env,actor)=>settingAreaData(env,actor,'payroll-connections'),settingSecurity:(env,actor)=>settingAreaData(env,actor,'sign-in'),settingRetention:(env,actor)=>settingAreaData(env,actor,'retention'),
   preboarding: packets, eeoPreboarding: (env,actor,_request,id)=>packetRecord(env,actor,id),
   eeoApplicants: applicantRecordsList, eeoApplicant: (env,actor,_request,id)=>applicantRecord(env,actor,id),
-  hiring: hiringOpenings, hiringOpening: (env,actor,_request,id)=>hiringOpening(env,actor,id), hiringApplication: (env,actor,_request,id)=>hiringApplication(env,actor,id),
+  hiring: hiringOpenings, hiringOpening: (env,actor,_request,id)=>hiringOpening(env,actor,id), hiringApplication: async (env,actor,_request,id)=>({ ...await hiringApplication(env,actor,id), offers: await applicationOffers(env,actor,id) }),
   training: trainingHome,
   performance: performanceHome, performanceCycle: (env,actor,_request,id)=>performanceDetail(env,actor,id), goals: goalHome,
   surveyPlan: (env,actor,_request,id)=>ownSurveyPlan(env,actor,id),

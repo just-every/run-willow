@@ -6,7 +6,7 @@ import { signatureTemplates } from '../sign/templates'
 import { field, form, h, hidden, page, select, table } from './html'
 
 const route='/app/settings/signatures'
-const kinds=[['signature','Signature'],['initial','Initials'],['date','Signing date'],['text','Signer text'],['employee_name','Employee name'],['job_title','Job title'],['compensation','Compensation'],['work_email','Work email'],['employee_number','Employee number'],['start_date','Employment start'],['department','Department'],['location','Location']].map(([value,label])=>({value,label}))
+const kinds=[['signature','Signature'],['initial','Initials'],['date','Signing date'],['text','Signer text'],['employee_name','Employee name'],['job_title','Job title'],['compensation','Compensation'],['work_email','Work email'],['employee_number','Employee number'],['start_date','Employment start'],['department','Department'],['location','Location'],['manager_name','Manager name']].map(([value,label])=>({value,label}))
 
 export async function signatureTemplateSettings(env:Bindings,actor:Actor,_request:Request,url:URL) {
  requirePermission(actor,'people.manage')

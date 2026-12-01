@@ -31,7 +31,9 @@ const CASES = '(SELECT id FROM wl_cases WHERE person_id = ?1)'
 const PCASES = '(SELECT id FROM wl_protected_cases WHERE person_id = ?1)'
 const GOALS = '(SELECT id FROM wl_goals WHERE person_id = ?1)'
 const OP = '(SELECT id FROM oa_operators WHERE lower(email) = ?5)'
-const APPS = "(SELECT id FROM wl_hiring_applications WHERE ?3 <> '' AND lower(contact_email) = ?3)"
+const APPS = `(SELECT id FROM wl_hiring_applications WHERE ?3 <> '' AND lower(contact_email) = ?3
+ UNION SELECT application_id FROM wl_hiring_offers WHERE filed_person=?1)`
+const OFFERS = `(SELECT id FROM wl_hiring_offers WHERE application_id IN ${APPS})`
 const SELFC = '(SELECT id FROM wl_self_changes WHERE person_id = ?1)'
 const SURVEYA = '(SELECT id FROM wl_survey_answers WHERE member_id = ?2)'
 const MEMBER_ROWS = (table: string, column: string): Store => ({ id: `${table}:${column}`, table, label: `${table.replace(/^wl_/, '').replace(/_/g, ' ')} authored by the person`, kind: 'authored', from: `${table} t WHERE t.${column} = ?2${table === 'wl_comp_records' || table === 'wl_sign_requests' ? ' AND t.person_id <> ?1' : ['wl_sign_events', 'wl_sign_payloads'].includes(table) ? ' AND t.request_id NOT IN (SELECT id FROM wl_sign_requests WHERE person_id=?1)' : ''}` })
@@ -82,7 +84,7 @@ export const STORES: Store[] = [
   s('case_upgrades', 'wl_workflow_upgrades', 'Case workflow upgrades', cls('personnel'), `t.case_id IN ${CASES}`, { ms: 't.at' }),
   s('change_requests', 'wl_change_requests', 'Employee change requests', cls('personnel'), 't.person_id = ?1', { ms: 't.updated_at' }),
   s('change_events', 'wl_change_events', 'Change-request history', cls('personnel'), 't.request_id IN (SELECT id FROM wl_change_requests WHERE person_id = ?1)', { ms: 't.at' }),
-  s('proposals', 'wl_proposals', 'Employee-change proposals naming the person', cls('personnel'), 'instr(t.plan, ?1) > 0 OR instr(t.diff, ?1) > 0', { ms: 't.proposed_at' }),
+  s('proposals', 'wl_proposals', 'Employee-change proposals naming the person', cls('personnel'), `instr(t.plan, ?1) > 0 OR instr(t.diff, ?1) > 0 OR t.id IN (SELECT proposal_id FROM wl_hiring_offers WHERE id IN ${OFFERS})`, { ms: 't.proposed_at' }),
   s('training_assignments', 'wl_training_assignments', 'Training assignments', cls('personnel'), 't.person_id = ?1', { ms: 't.created_at' }),
   s('training_events', 'wl_training_events', 'Training completion and certification evidence', cls('personnel'), 't.assignment_id IN (SELECT id FROM wl_training_assignments WHERE person_id = ?1)', { ms: 't.created_at' }),
   s('training_requests', 'wl_training_requests', 'Training change requests', cls('personnel'), 't.person_id = ?1', { ms: 't.requested_at' }),
@@ -96,7 +98,9 @@ export const STORES: Store[] = [
   s('review_notes', 'wl_review_notes', 'Calibration notes about the person', cls('personnel'), 't.person_id = ?1', { ms: 't.created_at' }),
   s('review_summaries', 'wl_review_summaries', 'Review summaries', cls('personnel'), 't.person_id = ?1', { ms: 't.created_at' }),
   s('review_withholdings', 'wl_review_withholdings', 'Review withholdings', cls('personnel'), 't.summary_id IN (SELECT id FROM wl_review_summaries WHERE person_id = ?1)', { ms: 't.created_at' }),
-  s('applications', 'wl_hiring_applications', 'Applications under the person\'s work email', cls('personnel'), `t.id IN ${APPS}`, { ms: 't.created_at' }),
+  s('hiring_offer_files', 'wl_hiring_offer_files', 'Candidate offer PDF versions', cls('personnel'), `t.offer_id IN ${OFFERS}`, { ms: 't.created_at', blob: 't.size' }),
+  s('hiring_offers', 'wl_hiring_offers', 'Candidate offers and signature evidence', cls('personnel'), `t.id IN ${OFFERS}`, { ms: 't.created_at' }),
+  s('applications', 'wl_hiring_applications', 'Applications under the person\'s work email or linked hire', cls('personnel'), `t.id IN ${APPS}`, { ms: 't.created_at' }),
   s('resumes', 'wl_hiring_resumes', 'Resume versions', cls('personnel'), `t.application_id IN ${APPS}`, { ms: 't.uploaded_at', blob: 't.size' }),
   s('scorecards', 'wl_hiring_scorecards', 'Interviewer scorecards about the applicant', cls('personnel'), `t.application_id IN ${APPS}`, { ms: 't.created_at' }),
   s('doc_acks', 'wl_acknowledgements', 'Document receipts', cls('personnel'), 't.person_id = ?1', { ms: 't.at' }),
@@ -181,7 +185,7 @@ export const AUTHORED: [string, string][] = [
   ['wl_ai_handbooks','created_by'], ['wl_ai_handbooks','withdrawn_by'], ['wl_ai_handbook_versions','created_by'], ['wl_ai_handbook_approvals','approved_by'], ['wl_ai_handbook_inclusions','included_by'],
   ['wl_ai_workflows','published_by'], ['wl_ai_calls','actor'], ['wl_ai_sources','approved_by'],
   ['wl_default_access', 'approved_by'],
-  ['wl_preboard_packets','created_by'], ['wl_applicant_eeo_invitations','invited_by'], ['wl_applicant_eeo_invitations','revoked_by'], ['wl_hiring_closures','closed_by'],
+  ['wl_hiring_offers','hr_member'], ['wl_preboard_packets','created_by'], ['wl_applicant_eeo_invitations','invited_by'], ['wl_applicant_eeo_invitations','revoked_by'], ['wl_hiring_closures','closed_by'],
   ['wl_documents', 'created_by'], ['wl_document_versions', 'uploaded_by'], ['wl_comp_bands', 'recorded_by'], ['wl_comp_cycles', 'created_by'], ['wl_comp_records', 'recorded_by'],
   ['wl_custom_field_values', 'recorded_by'], ['wl_custom_field_versions', 'recorded_by'], ['wl_custom_fields', 'recorded_by'],
   ['wl_record_row_versions', 'recorded_by'], ['wl_record_table_versions', 'recorded_by'], ['wl_record_tables', 'recorded_by'],
@@ -218,7 +222,8 @@ export const OUT_OF_SCOPE = new Map<string, string>([
   ...NONE('value-free erasure receipts and the post-commit blob work list: counts, labels and content digests only', 'wl_erasure_receipts', 'wl_erasure_blobs'),
   ...NONE('in-batch precondition scratch rows, emptied by every commit', 'wl_guard'),
   ...NONE('non-portable API authentication hashes and rate counters, never employee records', 'wl_api_credentials', 'wl_api_credential_limits', 'wl_oauth_tokens','wl_oauth_codes','wl_oauth_refresh'),
-  ...NONE('identity-provider and installation state with no person data', 'oa_auth_settings', 'oa_bootstrap', 'oa_domain_rules', 'oa_first_run', 'oa_identity_provider_health', 'oa_identity_providers', 'oa_limits', 'oa_logout_events', 'oa_oidc_limits', 'oa_oidc_transactions', 'wl_identity_token_health', 'oc_idp_grants', 'oc_owner_claims', 'rer_dependency_codes', 'rer_dependency_installation', 'rer_dependency_keys', 'rer_dependency_link', 'rer_dependency_pending', 'rer_mail_development_outbox'),
+  ...NONE('local-only offer mail, excluded from archives and covered by outbox retention', 'rer_mail_development_outbox'),
+  ...NONE('identity-provider and installation state with no person data', 'oa_auth_settings', 'oa_bootstrap', 'oa_domain_rules', 'oa_first_run', 'oa_identity_provider_health', 'oa_identity_providers', 'oa_limits', 'oa_logout_events', 'oa_oidc_limits', 'oa_oidc_transactions', 'wl_identity_token_health', 'oc_idp_grants', 'oc_owner_claims', 'rer_dependency_codes', 'rer_dependency_installation', 'rer_dependency_keys', 'rer_dependency_link', 'rer_dependency_pending'),
   ...NONE('archive import lease: transfer job id, expiry timestamp and random request holder only; no person data', 'rer_portability_import_leases'),
   ...NONE('archive object inventory: chunked storage keys, sizes and digests of an export job manifest, deleted with its job', 'rer_portability_object_inventory'),
   ...NONE('archive journal and portability state: counts, epochs and digests only','rer_portability_epochs', 'rer_portability_guard', 'rer_portability_jobs', 'rer_portability_journal', 'rer_portability_owned', 'rer_portability_parts', 'rer_portability_segments', 'rer_portability_state'),

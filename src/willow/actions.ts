@@ -1,3 +1,5 @@
+import { reviewOffer, sendOffer, withdrawOffer } from './sign/offers'
+import { prepareOfferCountersignature, countersignOffer } from './sign/offer-signatures'
 import { savePerformanceEntry } from './performance/entries'
 import { auditedSigning } from './sign/action-audit'
 import { prepareSignature } from './sign/payloads'
@@ -88,6 +90,8 @@ export const actions: Record<string, Handler> = {
   'webhook.register':registerWebhook,'webhook.disable':disableWebhook,'webhook.approve':approveWebhook,'webhook.replay':replayWebhook,'webhook.run':runWebhooksNow,
   'preboarding.send': createPacket, 'preboarding.withdraw': withdrawPacket,
   'hiring.selfId.invite': inviteApplicant, 'hiring.selfId.withdraw': revokeApplicantInvitation, 'hiring.close': closeApplication,
+  'hiring.offer.review': reviewOffer, 'hiring.offer.send': sendOffer, 'hiring.offer.withdraw': withdrawOffer,
+  'hiring.offer.prepare': prepareOfferCountersignature, 'hiring.offer.sign': countersignOffer,
   'hiring.opening': createHiringOpening, 'hiring.team': setHiringTeam, 'hiring.candidate': addHiringCandidate, 'hiring.move': moveHiringCandidate, 'hiring.scorecard': scoreHiringCandidate, 'hiring.resume': addHiringResume,
   'level.preview': previewLevel, 'level.apply': applyLevel,
   'survey.create': createSurvey, 'survey.close': closeSurvey, 'survey.respond': respondSurvey,

@@ -12,6 +12,7 @@ export async function unclaimedFiles(env: Bindings) {
       const sha = object.key.slice('sha256/'.length)
       const row = await one<{ n: number }>(env, `SELECT
         (SELECT COUNT(*) FROM wl_sign_files WHERE sha256=?1) +
+        (SELECT COUNT(*) FROM wl_hiring_offer_files WHERE sha256=?1) +
         (SELECT COUNT(*) FROM wl_document_versions WHERE sha256=?1) +
         (SELECT COUNT(*) FROM wl_hiring_resumes WHERE sha256=?1) +
         (SELECT COUNT(*) FROM wl_protected_certifications WHERE sha256=?1) +

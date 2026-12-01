@@ -13,5 +13,6 @@ export async function proposalReceipt(env: Bindings, receipt: any, kind: string)
   ])
   const personId = result.person ?? person?.id
   return h`<section class="card"><h2>Receipt</h2><p>Approved by ${member?.name ?? 'a former member'} on ${formatInstant(receipt.executedAt, company?.timezone ?? 'UTC')}.</p>
-  <p>${kind === 'joiner' ? 'Started employment for' : 'Scheduled an employment change for'} ${personId ? h`<a href="/app/people/${personId}">${person?.name ?? 'the person'}</a>` : 'the person'}${result.case ? h` and opened a <a href="/app/cases/${result.case}">${kind === 'joiner' ? 'joiner' : 'change'} case</a>` : ''}.</p></section>`
+  <p>${kind === 'joiner' ? 'Started employment for' : 'Scheduled an employment change for'} ${personId ? h`<a href="/app/people/${personId}">${person?.name ?? 'the person'}</a>` : 'the person'}${result.case ? h` and opened a <a href="/app/cases/${result.case}">${kind === 'joiner' ? 'joiner' : 'change'} case</a>` : ''}.</p>
+  ${receipt.filedOffer ? h`<p><a href="/app/files/document/${receipt.filedOffer.version}">Open filed offer</a></p>` : ''}</section>`
 }

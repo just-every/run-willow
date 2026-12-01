@@ -77,6 +77,7 @@ export async function proposalPage(env: Bindings, actor: Actor, id: string, url:
   const body = h`<p class="back"><a href="/app/proposals">← Proposals</a></p><h1>${item.summary}</h1><p>${KIND_LABELS[item.kind] ?? item.kind} prepared by ${item.agent} · ${tag(item.status)}</p>
 <section class="card"><h2>Exact changes</h2>${table(['Field', 'Now', 'Proposed'], item.changes.map(change => [(PRIVATE_LABELS as Record<string, string>)[change.field] ?? change.field, displayValue(change.from), displayValue(change.to)]))}</section>
 ${item.missing.length ? h`<section class="card"><h2>Missing information</h2><ul>${item.missing.map(entry => h`<li>${entry.replace(/_/g, ' ')}</li>`)}</ul></section>` : ''}
+${item.status === 'pending' && item.filingCategory ? h`<p>Approval also files the sealed offer PDF in ${item.filingCategory}.</p>` : ''}
 ${item.status === 'pending' ? h`<section class="card">${item.approvalBlockers.length ? h`<h2>Approval access needed</h2>${item.approvalBlockers.map(message=>h`<p role="status">${message}</p>`)}` : form('proposal.decide', `/app/proposals/${id}`, [hidden('proposal', id), hidden('decision', 'approve')], 'Approve and run this plan')}${form('proposal.decide', `/app/proposals/${id}`, [hidden('proposal', id), hidden('decision', 'decline')], 'Decline', { secondary: true })}</section>` : ''}
 ${item.receipt ? await proposalReceipt(env, item.receipt, item.kind) : ''}`
   return page('Proposal', actor, body, { current: '/app/proposals', url })

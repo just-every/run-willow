@@ -20,6 +20,12 @@ async function application(env: Bindings, actor: Actor, id: string) {
  insist(row, 'not_found', 404)
  return { row, opening: await opening(env, actor, row.opening_id) }
 }
+// The native offer path uses the same application and opening authority.
+export async function candidateForOffer(env: Bindings, actor: Actor, id: string) {
+ requirePermission(actor, 'people.manage')
+ return application(env, actor, id)
+}
+
 // Recheck current access and the team revision inside every business transaction.
 function accessGuard(env: Bindings, actor: Actor, row: Opening, admin = false) {
  return guard(env, 'stale', `EXISTS(SELECT 1 FROM wl_hiring_openings WHERE id=? AND revision=?)

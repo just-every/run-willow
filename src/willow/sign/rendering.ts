@@ -13,7 +13,7 @@ export async function renderFields(env: Bindings, source: { sha256: string; size
  const font = await pdf.embedFont(StandardFonts.Helvetica)
  for (const field of fields) {
   insist(field.page <= pdf.getPageCount(), 'signature_page_missing')
-  draw(pdf.getPage(field.page - 1), font, values[field.kind], field)
+  if (Object.hasOwn(values, field.kind)) draw(pdf.getPage(field.page - 1), font, values[field.kind], field)
  }
  return store(env, { filename, bytes: await pdf.save() })
 }
@@ -40,6 +40,7 @@ export async function mergeValues(env:Bindings,actor:Actor,person:string,fields:
   if(field.kind==='work_email')values.work_email=view.workEmail??''
   if(field.kind==='employee_number')values.employee_number=view.employeeNumber??''
   if(field.kind==='start_date')values.start_date=view.current?.startDate??view.employment?.find((p:any)=>p.id===view.selectedPeriod)?.startDate??''
+  if(field.kind==='manager_name')values.manager_name=view.current?.manager?.name??''
   if(field.kind==='department')values.department=view.current?.department?.name??''
   if(field.kind==='location')values.location=view.current?.location?.name??''
   if(field.kind==='compensation') {

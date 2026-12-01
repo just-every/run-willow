@@ -29,7 +29,8 @@ export async function planApplicant(env: Bindings, actor: Actor, applicationId: 
   if (!email) linked[0].stage = (await one<{ stage: string }>(env, 'SELECT stage FROM wl_hiring_applications WHERE id = ?', app.id))!.stage
   const list = linked.map(row => quote(row.id)).join(', ')
   const blockers: Blocker[] = []
-  if (email && await one(env, 'SELECT 1 FROM wl_people WHERE lower(work_email) = ?', email)) blockers.push({ kind: 'hired_applicant', ref: applicationId, reason: 'The applicant became an employee; erase them as a worker' })
+  if (await one(env, `SELECT 1 FROM wl_hiring_offers WHERE application_id IN (${list}) AND filed_person IS NOT NULL
+    UNION ALL SELECT 1 FROM wl_people WHERE ?<>'' AND lower(work_email)=?`, email, email)) blockers.push({ kind: 'hired_applicant', ref: applicationId, reason: 'The applicant became an employee; erase them as a worker' })
   for (const row of linked) if (!TERMINAL.has(row.stage.toLowerCase()) && !await one(env,'SELECT 1 FROM wl_hiring_closures WHERE application_id=?',row.id)) blockers.push({ kind: 'open_application', ref: row.id, reason: 'An application is still in selection' })
   const adopted = await adoption(env)
   if (!adopted) blockers.push({ kind: 'retention_not_adopted', ref: TABLE_VERSION, reason: 'The owner has not adopted the retention table' })
@@ -37,6 +38,9 @@ export async function planApplicant(env: Bindings, actor: Actor, applicationId: 
     { id: 'applicant_eeo', table: 'wl_applicant_eeo_answers', label: 'Application self-identification answers', ms: 't.recorded_at', from: `wl_applicant_eeo_answers t WHERE t.application_id IN (${list})` },
     { id: 'applicant_eeo_invites', table: 'wl_applicant_eeo_invitations', label: 'Application self-identification invitations', ms: 't.invited_at', from: `wl_applicant_eeo_invitations t WHERE t.application_id IN (${list})` },
     { id: 'application_closures', table: 'wl_hiring_closures', label: 'Application closure decisions', ms: 't.closed_at', from: `wl_hiring_closures t WHERE t.application_id IN (${list})` },
+    { id: 'hiring_offer_files', table: 'wl_hiring_offer_files', label: 'Candidate offer PDF versions', ms: 't.created_at', blob: 't.size', from: `wl_hiring_offer_files t WHERE t.offer_id IN (SELECT id FROM wl_hiring_offers WHERE application_id IN (${list}))` },
+    { id: 'hiring_offer_proposals', table: 'wl_proposals', label: 'Joiner proposals from signed offers', ms: 't.proposed_at', from: `wl_proposals t WHERE t.id IN (SELECT proposal_id FROM wl_hiring_offers WHERE application_id IN (${list}))` },
+    { id: 'hiring_offers', table: 'wl_hiring_offers', label: 'Candidate offers and signature evidence', ms: 't.created_at', from: `wl_hiring_offers t WHERE t.application_id IN (${list})` },
     { id: 'applications', table: 'wl_hiring_applications', label: 'Applications', ms: 't.created_at', from: `wl_hiring_applications t WHERE t.id IN (${list})` },
     { id: 'resumes', table: 'wl_hiring_resumes', label: 'Resume versions', ms: 't.uploaded_at', blob: 't.size', from: `wl_hiring_resumes t WHERE t.application_id IN (${list})` },
     { id: 'scorecards', table: 'wl_hiring_scorecards', label: 'Interviewer scorecards', ms: 't.created_at', from: `wl_hiring_scorecards t WHERE t.application_id IN (${list})` },

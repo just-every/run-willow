@@ -7,4 +7,5 @@ mkdir -p "$WILLOW_EVIDENCE_DIR"
 export WILLOW_SIGN_BROWSER=1
 pnpm exec vite build
 node tests/willow/company-home.mjs
+node tests/willow/hiring-offers.mjs
 node tests/willow/workflows.mjs

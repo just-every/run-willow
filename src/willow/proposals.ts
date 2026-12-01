@@ -17,6 +17,7 @@ import { PRIVATE_FIELDS, displayName, termsOn } from './people'
 import { employer } from './employer'
 import { formatPay } from './money'
 import { personView } from './profile'
+import { canReviewOffers, fileOfferOnHire } from './sign/offer-store'
 
 type Change = { field: string; from: string | null; to: string | null; sensitivity?: 'private' | 'pay' }
 
@@ -74,18 +75,26 @@ async function describe(env: Bindings, kind: string, plan: Record<string, unknow
   return { changes, missing, expected }
 }
 
+export async function prepareProposal(env: Bindings, actor: Actor, kind: 'joiner' | 'mover', plan: Record<string, unknown>) {
+  await (kind === 'joiner' ? prepareJoiner : prepareMover)(env, actor, Input.of(plan))
+  return { plan, ...await describe(env, kind, plan) }
+}
+
+export function proposalInsert(env: Bindings, actor: Actor, id: string, kind: 'joiner' | 'mover', summary: string, agent: string, prepared: Awaited<ReturnType<typeof prepareProposal>>) {
+  return stmt(env, "INSERT INTO wl_proposals (id, kind, summary, agent, plan, expected, diff, missing, status, proposed_by, proposed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
+    id, kind, summary, agent, JSON.stringify(prepared.plan), JSON.stringify(prepared.expected), JSON.stringify(prepared.changes), JSON.stringify(prepared.missing), actor.id, now())
+}
+
 export async function propose(env: Bindings, actor: Actor, input: Input) {
   requirePermission(actor, 'people.manage')
   const kind = input.text('kind', { max: 10 })
   insist(kind === 'joiner' || kind === 'mover', 'invalid_kind')
   const plan = input.json('plan') as Record<string, unknown>
   insist(plan && typeof plan === 'object' && !Array.isArray(plan) && JSON.stringify(plan).length <= 20_000, 'invalid_plan')
-  // Validate with the code that will execute it; nothing is written.
-  await (kind === 'joiner' ? prepareJoiner : prepareMover)(env, actor, Input.of(plan))
-  const { changes, missing, expected } = await describe(env, kind, plan)
-  const id = newId()
-  await commit(env, [stmt(env, "INSERT INTO wl_proposals (id, kind, summary, agent, plan, expected, diff, missing, status, proposed_by, proposed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)", id, kind, input.text('summary', { max: 500 }), input.text('agent', { max: 120 }), JSON.stringify(plan), JSON.stringify(expected), JSON.stringify(changes), JSON.stringify(missing), actor.id, now())], { actor: actor.id, action: 'proposal.create', subject: id, detail: { kind, agent: input.text('agent', { max: 120 }) } })
-  return { id, status: 'pending', missing, changes: redact(actor, changes) }
+  const prepared = await prepareProposal(env, actor, kind, plan)
+  const id = newId(), summary = input.text('summary', { max: 500 }), agent = input.text('agent', { max: 120 })
+  await commit(env, [proposalInsert(env, actor, id, kind, summary, agent, prepared)], { actor: actor.id, action: 'proposal.create', subject: id, detail: { kind, agent } })
+  return { id, status: 'pending', missing: prepared.missing, changes: redact(actor, prepared.changes) }
 }
 
 function redact(actor: Actor, changes: Change[]) {
@@ -100,7 +109,8 @@ export async function decideProposal(env: Bindings, actor: Actor, input: Input) 
   const decision = input.text('decision', { max: 10 })
   insist(decision === 'approve' || decision === 'decline', 'invalid_decision')
   if (decision === 'decline') {
-    await commit(env, [stmt(env, "UPDATE wl_proposals SET status = 'declined', decided_by = ?, decided_at = ? WHERE id = ? AND status = 'pending'", actor.id, now(), proposal.id)], { actor: actor.id, action: 'proposal.decline', subject: proposal.id })
+    await commit(env, [guard(env, 'proposal_decided', "EXISTS(SELECT 1 FROM wl_proposals WHERE id=? AND status='pending')", proposal.id),
+      stmt(env, "UPDATE wl_proposals SET status = 'declined', decided_by = ?, decided_at = ? WHERE id = ? AND status = 'pending'", actor.id, now(), proposal.id)], { actor: actor.id, action: 'proposal.decline', subject: proposal.id })
     return { id: proposal.id, status: 'declined' }
   }
   const expected = json<{ template?: string; person?: { id: string; revision: string }; period?: { id: string; revision: string } }>(proposal.expected, {})
@@ -116,12 +126,15 @@ export async function decideProposal(env: Bindings, actor: Actor, input: Input) 
   const plan = JSON.parse(proposal.plan)
   insist(!needsPayApproval(plan) || can(actor, 'pay.read'), 'proposal_pay_approval_required', 403)
   const prepared = await (proposal.kind === 'joiner' ? prepareJoiner : prepareMover)(env, actor, Input.of(plan))
-  const receipt = { executedBy: actor.id, executedAt: now(), planSha256: await sha256Hex(proposal.plan), result: prepared.result }
+  const filed = proposal.kind === 'joiner' && 'person' in prepared.result
+    ? await fileOfferOnHire(env, actor, proposal.id, prepared.result.person as string) : null
+  const receipt = { ...(filed ? { filedOffer: { version: filed.version, sha256: filed.sha256 } } : {}), executedBy: actor.id, executedAt: now(), planSha256: await sha256Hex(proposal.plan), result: prepared.result }
   await commit(env, [
     ...fences,
+    guard(env, 'proposal_decided', "EXISTS(SELECT 1 FROM wl_proposals WHERE id=? AND status='pending')", proposal.id),
     stmt(env, "UPDATE wl_proposals SET status = 'approved', decided_by = ?, decided_at = ?, receipt = ? WHERE id = ? AND status = 'pending'", actor.id, receipt.executedAt, JSON.stringify(receipt), proposal.id),
-    guard(env, 'stale', "EXISTS(SELECT 1 FROM wl_proposals WHERE id = ? AND status = 'approved' AND decided_by = ?)", proposal.id, actor.id),
     ...prepared.statements,
+    ...(filed?.statements ?? []),
   ], [...[prepared.audit].flat(), { actor: actor.id, action: 'proposal.approve', subject: proposal.id, detail: { planSha256: receipt.planSha256 } }])
   return { id: proposal.id, status: 'approved', receipt }
 }
@@ -135,7 +148,12 @@ export async function proposalDetail(env: Bindings, actor: Actor, id: string) {
   requirePermission(actor, 'people.manage')
   const row = await one(env, 'SELECT * FROM wl_proposals WHERE id = ?', id)
   insist(row, 'not_found', 404)
-  return { id: row.id, kind: row.kind, summary: row.summary, agent: row.agent, status: row.status, proposedAt: row.proposed_at, decidedAt: row.decided_at, expected: json(row.expected, {}), changes: redact(actor, json<Change[]>(row.diff, [])), missing: json<string[]>(row.missing, []), approvalBlockers: needsPayApproval(JSON.parse(row.plan)) && !can(actor, 'pay.read') ? ['This plan sets pay. A member with People management and Read compensation must approve it. Ask the owner or HR to assign that access level.'] : [], receipt: json(row.receipt, null) }
+  const offer = row.kind === 'joiner' ? await one(env, `SELECT c.name AS category FROM wl_hiring_offers o JOIN wl_sign_templates t ON t.id=o.template_id
+    JOIN wl_doc_categories c ON c.id=t.category_id WHERE o.proposal_id=?`, id) : null
+  const approvalBlockers: string[] = []
+  if (needsPayApproval(JSON.parse(row.plan)) && !can(actor, 'pay.read')) approvalBlockers.push('This plan sets pay. A member with People management and Read compensation must approve it.')
+  if (offer && !canReviewOffers(actor)) approvalBlockers.push('Filing a signed offer also requires employer-wide access to private contact details and document categories.')
+  return { id: row.id, kind: row.kind, summary: row.summary, agent: row.agent, status: row.status, proposedAt: row.proposed_at, decidedAt: row.decided_at, expected: json(row.expected, {}), changes: redact(actor, json<Change[]>(row.diff, [])), missing: json<string[]>(row.missing, []), approvalBlockers, filingCategory: offer && canReviewOffers(actor) ? offer.category : null, receipt: json(row.receipt, null) }
 }
 
 const needsPayApproval = (plan: Record<string, unknown>) => ['payBasis', 'payAmount'].some(key => typeof plan[key] === 'string' && !!plan[key].trim())

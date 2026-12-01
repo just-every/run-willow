@@ -8,6 +8,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
+import { createD1DevelopmentOutbox } from '../../src/modules/mail/src/development/index.mjs'
 import { workerEnvironment } from '../worker-environment.mjs'
 
 export async function freePort() {
@@ -181,7 +182,8 @@ export async function harness({ bindings = {}, transientBindings = {}, provider,
     return new URL(links.get(email)).searchParams.get('token')
   }
 
-  return { origin, vars, raw, outstanding, businessMail:()=>businessMail,  upgradeSnapshot, setBindings: async changes => { assert.ok(mf); Object.assign(vars, changes); await mf.setOptions(convertOptions({...mfOptions,bindings:{...vars,...transientBindings}})) },  api, submit, signIn, close, output: ()=>capturedOutput.join('\n') }
+  return { origin, vars, raw,
+    outbox: async () => createD1DevelopmentOutbox({ db: await mf.getD1Database('DB') }).list(), outstanding, businessMail:()=>businessMail,  upgradeSnapshot, setBindings: async changes => { assert.ok(mf); Object.assign(vars, changes); await mf.setOptions(convertOptions({...mfOptions,bindings:{...vars,...transientBindings}})) },  api, submit, signIn, close, output: ()=>capturedOutput.join('\n') }
 }
 
 export const file = (filename, content, type = 'application/octet-stream') => ({ filename, base64: Buffer.from(content).toString('base64'), type })

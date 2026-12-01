@@ -1,3 +1,4 @@
+import { offerInvitationResponse } from './offer-http'
 // Public invitation authority is scoped to one EEO record, never a Willow session.
 import type { Bindings } from '../auth.server'
 import { AuthError } from '../modules/operator-auth/index.mjs'
@@ -12,6 +13,7 @@ import { h, page } from './ui/html'
 export async function invitationResponse(env: Bindings,request: Request,url: URL): Promise<Response|null> {
  const found=match(INVITATION_DOORS,url.pathname)
  if(!found) return null
+ if(found.name==='offer') return offerInvitationResponse(env,request,url,found.id)
  const wantsJson=request.headers.get('accept')?.includes('application/json') || request.headers.get('content-type')?.startsWith('application/json')
  const json=(body:unknown,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store','referrer-policy':'strict-origin','x-content-type-options':'nosniff'}})
  try {
