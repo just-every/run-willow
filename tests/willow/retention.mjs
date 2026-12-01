@@ -13,6 +13,7 @@ import { browserEvidence } from './retention-browser.mjs'
 import { payrollErasure } from './retention-payroll.mjs'
 import { retentionSignatures } from './retention-signatures.mjs'
 import { importErasure } from './retention-import.mjs'
+import { readZip } from './export-reader.mjs'
 
 const directory = await mkdtemp(join(tmpdir(), 'willow-retention-'))
 const h = await harness({ persistTo: directory, scheduled: true, bindings:{MODELS_ENDPOINT:'https://api.openai.com/v1/chat/completions',MODELS_KEY:'synthetic-willow-17001'}, provider: async request => {
@@ -293,6 +294,21 @@ try {
   const pastRun = await api(`custom-reports/${past.id}`)
   assert.equal(pastRun.result.excludesErased, 1)
   assert.ok(!JSON.stringify(pastRun).includes(q) && !JSON.stringify(pastRun).includes('quinn'), 'drill-down never reaches them')
+  const reportPath = `/app/reports/custom/${past.id}`
+  const search = '?q=retired-worker'
+  const searched = await api(`custom-reports/${past.id}${search}`)
+  assert.equal(searched.result.excludesErased, 1)
+  assert.deepEqual(searched.result.rows, [])
+  for (const suffix of ['', '.csv', '.xlsx']) {
+    for (const query of ['', search]) {
+      const response = await h.raw(reportPath + suffix + query, { cookie: owner })
+      assert.equal(response.status, 200)
+      const bytes = Buffer.from(await response.arrayBuffer())
+      const text = suffix === '.xlsx' ? readZip(bytes).get('xl/worksheets/sheet1.xml').toString() : bytes.toString()
+      assert.ok(text.includes('Excludes 1 erased person.'), `Erasure label in report ${suffix || 'page'}${query}`)
+      assert.ok(!text.includes(q) && !/quinn/i.test(text), 'Report does not expose the erased person')
+    }
+  }
 
   // A class whose period has run out is erased with its bytes: an I-9-class document of someone who left years ago.
   const rae = await f.join('rae', { startDate: '2019-01-01' })
