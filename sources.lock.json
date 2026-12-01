@@ -6697,6 +6697,10 @@
       "sha256": "ab52c0f21d1a665f80c7a97a6a7dc073ec03c987bf588573252c69b01068f07a",
       "executable": false
     },
+    "tests/willow/onboarding-blockers.mjs": {
+      "sha256": "0b2cd257542079fd8e3796b2918ae2ca55278e1bc0bf0c95a9757ed3d7d9a6a3",
+      "executable": false
+    },
     "tests/willow/open-area-fixtures.mjs": {
       "sha256": "465fd7fb05859066de92ba27c4e93e539ea54454bbdcfc6f8d86298697afbe5a",
       "executable": false
