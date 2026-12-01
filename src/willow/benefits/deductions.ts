@@ -9,6 +9,10 @@ import { displayName } from '../people'
 type Rule = { id: string; person_id: string; code: string; effective_from: string; amount_cents: number; currency: string }
 type Person = { id: string; legal_name: string; preferred_name: string | null }
 
+// The review stays open when there is no observation or its latest amount differs.
+export const latestDeductionAmount = `(SELECT o.amount_cents FROM wl_benefit_deduction_observations o
+  WHERE o.review_id = r.id ORDER BY o.position DESC LIMIT 1)`
+
 const eligiblePerson = `EXISTS (SELECT 1 FROM wl_periods e WHERE e.person_id = p.id)
   AND NOT EXISTS (SELECT 1 FROM wl_erasure_requests r WHERE r.person_id = p.id AND r.receipt_id IS NOT NULL)`
 

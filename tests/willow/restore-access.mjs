@@ -190,6 +190,15 @@ try {
   const webhookLog=await fetch(origin+'/api/willow/v1/webhooks/'+webhook.data.id+'/deliveries',{headers:{authorization:'Bearer '+webhookKey.token}})
   assert.ok((await webhookLog.json()).deliveries.length>0,'Archive source holds an active hook and delivery custody')
   const payroll = await api('payroll.draft', owner, { periodStart: day(-120), periodEnd: day(20) })
+  const rule = await api('benefits.deduction.approve', s.hr.cookie, {
+    person: s.employee.person, code: 'HEALTH', effectiveFrom: day(-30), amount: '25.00',
+  })
+  const deductionPeriod = { rule: rule.id, periodStart: day(-14), periodEnd: day(-1) }
+  const deductionPath = `payroll/deductions?${new URLSearchParams(deductionPeriod)}`
+  const { preview: deduction } = await api(deductionPath, s.payroll.cookie)
+  const review = await api('payroll.deduction.review', s.payroll.cookie, { ...deductionPeriod, fingerprint: deduction.fingerprint })
+  await api('payroll.deduction.record', s.payroll.cookie, { review: review.id, revision: review.id, reference: 'deduction-archive-preview', amount: '20.00' })
+  const deductionBefore = await api(deductionPath, s.payroll.cookie)
   const noticeHistory = (await api('connections', owner)).history
   assert.ok(sourceNotices > 0)
   const members = await api('members', owner)
@@ -267,6 +276,16 @@ try {
   assert.equal(report.archiveHash, legacyRecords.at(-1).archiveHash, 'DATA-001: receipt authenticates original archive bytes')
   assert.equal(report.contentHash, legacyRecords.at(-1).contentHash, 'DATA-001: original content integrity is preserved')
   assert.deepEqual(await readFile(join(target, 'exports/enabled.rer')), oldArchive, 'DATA-001: original backup bytes untouched')
+  const deductionRows = items => items.filter(item => item.table?.startsWith('wl_benefit_deduction_'))
+  const originalDeductions = deductionRows(items)
+  assert.equal(originalDeductions.length, 3)
+  await command(target, ['export', '--output', 'exports/deduction-roundtrip.rer'])
+  const roundtrip = await readFile(join(target, 'exports/deduction-roundtrip.rer'))
+  const roundtripDeductions = []
+  for await (const record of readArchive(new ReadableStream({ start(c) { c.enqueue(roundtrip); c.close() } }))) {
+    if (record.kind === 'part') roundtripDeductions.push(...deductionRows(record.items))
+  }
+  assert.deepEqual(roundtripDeductions.map(item => [item.table, item.row]), originalDeductions.map(item => [item.table, item.row]))
   const targetPort = await setup(target)
   destination = await harness({persistTo:join(target,'.wrangler/state'),port:targetPort,bindings:modelBindings,provider:provider('restored')})
   restored=destination.origin
@@ -303,6 +322,9 @@ try {
     try { cookies[who] = who === 'employee' ? htmlEmployee : await destination.signIn(`${who}@example.com`); const me = await after('me', cookies[who]); assert.equal(me.id, s[who].member); console.log(`restored ${who}: email sign-in PASS`) }
     catch (error) { failures.push(who); console.log(`restored ${who}: email sign-in FAIL (${error.message.split('\n')[0]})`) }
   }
+  assert.deepEqual(await after(deductionPath, cookies.payroll), deductionBefore)
+  await after(deductionPath, htmlEmployee, undefined, 403)
+  await after(deductionPath, s.payroll.cookie, undefined, 401)
   await assert.rejects(destination.signIn('ended@example.com'), /no sign-in message/)
   console.log('restored ended: denied; source cookie/token: denied; IDs/grants: preserved')
   assert.deepEqual(failures, [], 'every active restored member can sign in')

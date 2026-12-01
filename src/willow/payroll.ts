@@ -39,6 +39,10 @@ export async function payrollDeductions(env: Bindings, actor: Actor, url: URL) {
   const preview = canReview && Object.values(selection).some(Boolean)
     ? (await expectedDeduction(env, selection.rule, selection.periodStart, selection.periodEnd)).preview
     : null
+  if (rules.length || reviews.length) {
+    await auditRead(env, actor.id, 'payroll.deduction.read', preview?.person ?? 'employer',
+      { rules: rules.length, reviews: reviews.length })
+  }
   return { canApprove, canReview, currency: company.currency, timezone: company.timezone, rules, people, reviews, preview }
 }
 

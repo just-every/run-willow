@@ -10,7 +10,7 @@ export const DEPENDENTS = {
   person: `((SELECT COUNT(*) FROM wl_periods WHERE person_id = ?1 AND origin = 'native') + (SELECT COUNT(*) FROM wl_documents WHERE person_id = ?1 AND origin = 'native')
     + (SELECT COUNT(*) FROM wl_members WHERE person_id = ?1) + (SELECT COUNT(*) FROM wl_terms WHERE manager_person_id = ?1 AND origin = 'native')
     + (SELECT COUNT(*) FROM wl_cases WHERE person_id = ?1) + (SELECT COUNT(*) FROM wl_leave_requests WHERE person_id = ?1) + (SELECT COUNT(*) FROM wl_acknowledgements WHERE person_id = ?1) + (SELECT COUNT(*) FROM wl_custom_field_values WHERE person_id = ?1 AND origin = 'native') + (SELECT COUNT(*) FROM wl_record_rows WHERE person_id = ?1 AND origin = 'native')
-    + (SELECT COUNT(*) FROM wl_benefit_deduction_rules WHERE person_id = ?1))`,
+    + (SELECT COUNT(*) FROM wl_benefit_deduction_rules WHERE person_id = ?1) + (SELECT COUNT(*) FROM wl_benefit_deduction_reviews WHERE person_id = ?1))`,
   period: `((SELECT COUNT(*) FROM wl_terms WHERE period_id = ?1 AND origin = 'native') + (SELECT COUNT(*) FROM wl_leave_accounts WHERE period_id = ?1 AND origin = 'native')
     + (SELECT COUNT(*) FROM wl_cases WHERE period_id = ?1) + (SELECT COUNT(*) FROM wl_payroll_items WHERE source_id = ?1 AND source_kind IN ('start', 'end')))`,
   account: '((SELECT COUNT(*) FROM wl_ledger WHERE account_id = ?1) + (SELECT COUNT(*) FROM wl_leave_requests WHERE account_id = ?1))',

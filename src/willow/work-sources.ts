@@ -22,6 +22,7 @@ import { answersTask } from './date-alerts/alerts'
 import { holds } from './retention/holds'
 import { providerRequests } from './retention/providers'
 import { mayDecideLeave } from './leave'
+import { latestDeductionAmount } from './benefits/deductions'
 
 export interface WorkSource {
  key: string; kind: string; title: string; path: string; due: string; preferred?: string | null
@@ -108,6 +109,11 @@ export async function workSources(env: Bindings, defaultDays: number): Promise<W
   const open = json<{key:string}[]>(r.exceptions,[]).filter(e=>!claims.has(e.key))
   if (open.length) add('payroll-exception',r,'Resolve payroll exceptions',`/app/payroll/${r.id}`,r.period_end,payroll,payroll,null,`${open.length} unresolved exception(s)`)
   if (r.status==='exported') add('payroll-receipt',r,'Record provider acknowledgment',`/app/payroll/${r.id}`,r.period_end,payroll)
+ }
+ for (const r of await all(env,`SELECT r.id, r.person_id, r.assignee, r.period_end, ${latestDeductionAmount} AS latest
+   FROM wl_benefit_deduction_reviews r WHERE r.expected_cents IS NOT latest`)) {
+  const progress = r.latest === null ? 'Awaiting a payroll preview' : 'Mismatch awaits a corrected payroll preview'
+  add('benefit-deduction',r,'Review payroll preview amounts',`/app/payroll/deductions#${r.id}`,r.period_end,payroll,payroll,r.assignee,progress)
  }
  const failures = await all(env, "SELECT id,template_id,proposed_at FROM wl_model_drafts f WHERE status='failed' AND NOT EXISTS(SELECT 1 FROM wl_model_drafts n WHERE n.template_id=f.template_id AND n.proposed_at>f.proposed_at AND n.status<>'failed')")
  for (const r of failures) add('model-failure',r,'Resolve failed model draft',`/app/proposals?draft=${r.id}`,deadline(r.proposed_at),hr,hr,null,'Draft failed; request a fresh draft or leave this exception open')

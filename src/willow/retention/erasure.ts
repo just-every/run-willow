@@ -14,6 +14,7 @@ import { selectImportErasure } from './import-custody'
 import { AUTHORED_STORES, DYNAMIC, OUT_OF_SCOPE, STORES, type Store } from './inventory'
 import { CLASSES, TABLE_VERSION, classExpiry, type ClassKey, type Contractor } from './rules'
 import { adoption, contractorStatus, mappings, stateRules } from './settings'
+import { latestDeductionAmount } from '../benefits/deductions'
 
 export const SOURCES = ['own_request', 'retention_expiry', 'counsel', 'other'] as const
 
@@ -115,10 +116,11 @@ const OPEN_WORK: [string, string, string, string][] = [
   ['pending_self_change', 'wl_self_changes', 'person_id = ?1 AND id NOT IN (SELECT change_id FROM wl_self_decisions)', 'An undecided personal-detail change'],
   ['open_alert_task', 'wl_date_alert_tasks', "person_id = ?1 AND status = 'open'", 'An open date-alert review task'],
   ['payroll_exception', 'wl_payroll_batches', "status IN ('draft', 'exported') AND instr(exceptions, ?1) > 0", 'An unresolved payroll exception'],
-  ['deduction_mismatch', 'wl_benefit_deduction_reviews', `person_id = ?1 AND expected_cents <> (
-    SELECT amount_cents FROM wl_benefit_deduction_observations o
-    WHERE o.review_id = wl_benefit_deduction_reviews.id ORDER BY position DESC LIMIT 1
-  )`, 'An unresolved benefit deduction mismatch'],
+  ['deduction_review', 'wl_benefit_deduction_reviews r',
+    `(r.person_id = ?1 OR COALESCE(
+      (SELECT owner FROM wl_work_schedule WHERE source = 'benefit-deduction:' || r.id), r.assignee
+    ) IN (SELECT id FROM wl_members WHERE person_id = ?1))
+      AND r.expected_cents IS NOT ${latestDeductionAmount}`, 'An unfinished benefit deduction review'],
 ]
 
 export const BUSINESS_SEQUENCE = "COALESCE((SELECT MAX(seq) FROM wl_audit WHERE action NOT LIKE '%.read' AND action <> 'erasure.preview'), 0)"

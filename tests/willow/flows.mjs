@@ -371,6 +371,14 @@ try {
     assert.equal(assigned.observations[0].amountCents, 2500)
     assert.equal(assigned.assignee.id, ids.patMember)
     assert.deepEqual((await read('hana')).reviews, [])
+    const workKey = `benefit-deduction:${queued.id}`
+    const work = async who => (await h.api('work', cookie[who])).items.find(item => item.source === workKey)
+    const followup = await work('pat')
+    assert.equal(followup?.owner, ids.patMember)
+    assert.equal(followup.dueDate, periodEnd)
+    assert.equal(await work('hana'), undefined)
+    const audit = await h.api('audit', cookie.owner)
+    assert.ok(audit.some(event => event.actor === ids.patMember && event.action === 'payroll.deduction.read'))
     const reviewPage = await h.raw(path, { cookie: cookie.pat })
     assert.match(await reviewPage.text(), /Open mismatch/)
 
@@ -385,6 +393,7 @@ try {
     const [matched] = (await read('pat')).reviews
     assert.equal(matched.status, 'matched')
     assert.deepEqual(matched.observations.map(row => row.amountCents), [3929, 3500, 2500])
+    assert.equal(await work('pat'), undefined)
   })
 
   await check('WIL-12', async () => {

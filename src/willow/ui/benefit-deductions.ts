@@ -48,12 +48,12 @@ export async function payrollDeductionsPage(env: Bindings, actor: Actor, url: UR
     </section>
     <h2>Payroll reviews</h2>
     <p>Enter the amount and reference from your payroll preview. Willow assigns follow-up to the person who opened the review.</p>
-    ${reviews.length ? reviews.map(review => h`<section class="card">
+    ${reviews.length ? reviews.map(review => h`<section class="card" id="${review.id}">
       <div class="title-row"><h3>${review.name} · ${review.code}</h3>${tag(status[review.status])}</div>
       <p>${formatDate(review.periodStart)} – ${formatDate(review.periodEnd)}</p>
       <dl><dt>Approved amount when reviewed</dt><dd>${plainMoney(review.expectedCents, review.currency)}</dd>
         <dt>Latest recorded preview</dt><dd>${review.observations.length ? plainMoney(review.observations[0].amountCents, review.currency) : 'Awaiting amount'}</dd>
-        <dt>Assigned to</dt><dd>${review.assignee.name}</dd></dl>
+        <dt>Opened by</dt><dd>${review.assignee.name}</dd></dl>
       ${review.status === 'mismatch' ? h`<p>Check the deduction in payroll and record the corrected preview amount with its new reference.</p>` : ''}
       ${form('payroll.deduction.record', path, [
         hidden('review', review.id), hidden('revision', review.revision),

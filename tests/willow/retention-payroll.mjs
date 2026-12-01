@@ -31,10 +31,25 @@ export async function payrollErasure(h, owner, f) {
   assert.ok(before.lines.some(row => row.person === target.person) && before.lines.some(row => row.person === peer.person))
   assert.equal((await h.raw(`/app/payroll/${draft.id}.csv`, { cookie: owner })).status, 200)
   await api('erasure.request', { person: target.person, source: 'own_request', receivedOn: today })
+  const rule = await api('benefits.deduction.approve', { person: target.person, code: 'HEALTH', effectiveFrom: day(-30), amount: '20.00' })
+  const period = { rule: rule.id, periodStart: day(-14), periodEnd: day(-1) }
+  const { preview: deduction } = await api(`payroll/deductions?${new URLSearchParams(period)}`)
+  const review = await api('payroll.deduction.review', { ...period, fingerprint: deduction.fingerprint })
+  const blockers = async () => (await api(`erasure/preview?person=${target.person}`)).blockers
+  assert.ok((await blockers()).some(item => item.ref === review.id), 'A review awaiting its first payroll preview blocks erasure')
+  const mismatch = await api('payroll.deduction.record', { review: review.id, revision: review.id, reference: 'first-preview', amount: '18.00' })
+  assert.ok((await blockers()).some(item => item.ref === review.id), 'An unresolved mismatch blocks erasure')
+  await api('payroll.deduction.record', { review: review.id, revision: mismatch.observation, reference: 'corrected-preview', amount: '20.00' })
   const preview = await api(`erasure/preview?person=${target.person}`)
   assert.deepEqual(preview.blockers, [])
   assert.equal(preview.items.find(row => row.id === 'payroll_batches').disposition, 'retained')
+  for (const id of ['deduction_rules', 'deduction_reviews', 'deduction_observations']) {
+    assert.equal(preview.items.find(row => row.id === id).disposition, 'retained')
+  }
   const erased = await confirmThroughBrowser(h, owner, target.person) ?? await api('erasure.confirm', { person: target.person, digest: preview.digest })
+  const liveDeductions = await api('payroll/deductions')
+  assert.ok(!liveDeductions.rules.some(row => row.person === target.person))
+  assert.ok(!liveDeductions.reviews.some(row => row.id === review.id))
   const after = await api(`payroll/${draft.id}`)
   assert.deepEqual(after.lines, before.lines.filter(row => row.person !== target.person))
   assert.equal(after.filePreview, null)

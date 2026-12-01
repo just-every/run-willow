@@ -784,7 +784,7 @@ Before shipping, extend REPORT-001 saved reports with this capability’s dated 
 
 #### BENEFITS-002 — Benefit deductions and payroll mismatch resolution.
 
-HR can approve fixed employee deductions by effective date and deduction code. Payroll can preview the expected amount for a pay period using calendar-day proration and open a review that preserves that amount. A different amount recorded from a payroll preview assigns follow-up to the reviewer and stays open until a new recorded amount agrees.
+HR with employer-wide `people.manage` can approve fixed employee deductions by effective date and deduction code. Members with employer-wide `payroll.handoff` and `pay.read` can preview the expected amount for a pay period using calendar-day proration and open a review that preserves that amount. The FLOW-002 queue initially assigns the review to the member who opened it, due on the period end date. It stays open while awaiting a payroll preview or while the latest recorded amount differs from the approved amount. Willow audits reads of the deduction amounts.
 
 Benefits/employee elections map to provider plans and employee/employer contribution codes, coverage effective dates, pay frequencies, pre/post-tax treatment and arrears rules approved by payroll. Reconcile carrier/broker elections, payroll deductions and observed payroll results per employee/pay period. Exceptions name the owner, amount/date discrepancy and corrective action; retroactive changes require reviewed adjustments and a returned acknowledgment.
 
