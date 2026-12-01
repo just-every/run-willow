@@ -47,6 +47,35 @@ rer setup --owner-email you@example.com
 rer dev
 ```
 
+If you already cloned Willow (for example, to work on a branch), run the
+following **inside that checkout**. The installer command deliberately omits
+the repository argument.
+
+```sh
+curl -fsSL https://runeditrun.com/install.sh | sh -s -- install
+export PATH="$HOME/.local/bin:$PATH"
+rer install
+rer setup --owner-email owner@example.com --non-interactive
+rer dev
+```
+
+On a headless machine, use `--non-interactive` for explicit setup so rer
+skips opening the browser. If an earlier setup fails while opening the
+application after **First owner claimed**, retry setup with that flag and the
+same owner email. Keep terminal output from setup and dev private.
+
+If rer cannot download the exact Node or pnpm release, but npm can reach its
+registry, install both checkout pins and put them before the existing tools in
+the same terminal. Then retry `rer install` and continue with setup and dev.
+
+```sh
+npm install --prefix "$HOME/.rer/willow-local-tools" --no-save node@22.20.0 pnpm@10.12.4
+export PATH="$HOME/.rer/willow-local-tools/node_modules/.bin:$HOME/.local/bin:$PATH"
+node --version
+pnpm --version
+rer install
+```
+
 `rer dev` also bootstraps a fresh checkout without prompting, using a local
 owner at `owner@<checkout-name>.test` and the manifest's local defaults. Run
 `rer setup` first when you want to supply the real owner mailbox.
@@ -106,8 +135,8 @@ reactivated by recovery. A Business can prepare a deploy with email off using
 Cloudflare account. With email off, the owner runs `rer signin` from the checkout
 that deployed Willow with its Cloudflare credentials. Email sign-in, invitations
 and notices require a provider. See [Deployment](OPERATIONS.md#deployment).
-Pins: Node 22.20.0 and pnpm 10.12.4, selected
-automatically. `RUN-LOCALLY.md` and `SEED-COMMAND-CONTRACT.md` are shared Base
+Pins: Node 22.20.0 and pnpm 10.12.4, declared in `package.json`. rer tries to
+acquire both automatically. `RUN-LOCALLY.md` and `SEED-COMMAND-CONTRACT.md` are shared Base
 references. Their captured-mail and legacy `--login` instructions are stale;
 use the local sign-in steps above and [Getting started](docs/getting-started.md).
 

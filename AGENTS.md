@@ -6,7 +6,7 @@ For adapting an installation, also read [AGENTS.consumer.md](AGENTS.consumer.md)
 
 ```sh
 rer install
-rer setup --owner-email you@example.com
+rer setup --owner-email you@example.com --non-interactive
 rer dev
 ```
 
@@ -15,8 +15,9 @@ private answers file inside the checkout: `--answers exports/answers.json
 --non-interactive`). `dev` prints `RER_OPEN`, which opens Willow signed in as
 the owner; `dev --as hr|payroll|it|manager|employee` prints one for a persona
 (real local members at `<as>@dev.localhost`, defined in `src/dev-personas.ts`);
-the legacy `dev --login` flag uses the same automatic sign-in. No external mail is
-sent and no provider account is needed. Stop servers with
+the legacy `dev --login` flag uses the same automatic sign-in. Keep the full
+setup and dev output private, including any line that repeats the sign-in link.
+No external mail is sent and no provider account is needed. Stop servers with
 `rer dev --stop` or `rer preview --stop`
 before build, verification or deployment dry runs.
 
@@ -29,8 +30,9 @@ rer deploy --dry-run
 rer describe
 ```
 
-`verify` checks the source lock and Base copy record, builds, typechecks and
-runs `tests/email-link.mjs` and `tests/willow/flows.mjs`. The browser journey
+`verify` checks the source lock and Base copy records, builds, typechecks and
+runs the core, regression and access suites listed in `scripts/verify-app.mjs`.
+The browser journey
 runs only in a disposable fresh clone: `WILLOW_TEST_CHECKOUT=1 pnpm run
 test:journey` (it runs setup, dev, build, preview, export and import itself).
 Reset is destructive local cleanup; import needs an empty destination. Read

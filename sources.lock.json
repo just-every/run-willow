@@ -722,7 +722,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "268bd4a80065a05657e73c7f53c013f8d88305f36987d0d36283f6cdf16fc1b4",
+      "sha256": "9971e6f7eeacd427ffda4f3d1fcd14175d5608630b03e45e68776556cc3fe149",
       "executable": false
     },
     "API.md": {
@@ -790,7 +790,7 @@
       "executable": false
     },
     "docs/getting-started.md": {
-      "sha256": "70fcf0e5dda95c518f2c887cb642aad865195085a917715f20e0f6309464cac3",
+      "sha256": "e7358e486a31d5bdeaa2cbe8d8e24ff497263b0e059792f194732f297f394441",
       "executable": false
     },
     "docs/leave.md": {
@@ -1610,7 +1610,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "9863c1ff395017e8dc693fe17920fe3e8017462410617fce8a3f2e94ce7837f0",
+      "sha256": "e0544fa96e957f2e25c95cf4fec23b9f730c15961f75a4da34e6abc8facdecc7",
       "executable": false
     },
     "release-history/0.1.0.json": {
