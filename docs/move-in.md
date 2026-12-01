@@ -41,6 +41,9 @@ the report and download the English-language CSV directly from Bob. [HiBob repor
 In Willow, open **Move in**, choose **HiBob** as the source, and select the CSV.
 Choose the date order shown in the report. You can map extra columns to
 existing Willow custom fields before selecting **Preview import**. Review the
-row messages and choose **Apply import**. This brings across people and one
-dated employment period per worker. Earlier terms, pay, leave, documents and
-other history require separate setup.
+rejected rows, conflicting values and unmapped columns before choosing **Apply
+import**. This brings across people and one dated employment period per worker.
+Willow uses start and termination dates to determine employment status. Earlier
+terms, pay, leave, documents and other history require separate setup. To review
+a later version of the same report, select **Compare with the previous import
+(catch-up)**.

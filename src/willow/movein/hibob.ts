@@ -2,6 +2,7 @@ import { Buffer } from 'node:buffer'
 import { normalizeEmail } from '../../modules/operator-auth/index.mjs'
 import type { Bindings } from '../../auth.server'
 import { canonicalJson, sha256, type ImportMapping, type Json, type MappingResult, type SourceRecord, type TargetEffect } from '../../modules/import-kit/src/d1/index'
+import { DoorError } from '../../modules/import-kit/src/door/protocol'
 import { all, insist, one, WillowError } from '../core'
 import { customImportSource } from '../custom-fields/import'
 import type { Input } from '../input'
@@ -14,6 +15,7 @@ const namespace = 'hibob'
 export const HIBOB_MAPPING_VERSION = 'hibob-people-1'
 const requiredFields = ['id', 'first', 'last', 'start', 'title'] as const
 const requiredLabels = ['Employee ID', 'First name', 'Surname', 'Start date', 'Job title']
+const formerStatuses = new Set(['inactive', 'terminated', 'former', 'ended', 'offboarded'])
 type Field = keyof typeof HIBOB_COLUMNS
 const fields = Object.keys(HIBOB_COLUMNS) as Field[]
 
@@ -57,6 +59,8 @@ export async function prepareHibob(env: Bindings, input: Input) {
   })
   insist(headerRow >= 0, 'hibob_headers', 400, { needs: requiredLabels })
   const headers = csv.rows[headerRow].map(header => header.trim())
+  const dataRows = csv.rows.slice(headerRow + 1)
+  insist(dataRows.some(cells => cells.some(cell => cell.trim())), 'hibob_no_workers')
   const labeled = headers.filter(Boolean).map(header => header.toLowerCase())
   const normalized = headers.map(hibobColumnKey)
   const mappedLabels = new Set<string>(Object.values(HIBOB_COLUMNS).flat())
@@ -67,11 +71,14 @@ export async function prepareHibob(env: Bindings, input: Input) {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: company.timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(Date.now())
   const custom = await customImportSource(env, input, today)
   const knownColumns = new Set(Object.values(columns).flat().map(index => headers[index].toLowerCase()))
-  for (const definition of custom.definitions) {
+  const customColumns = new Set<string>()
+  const customMapping = custom.definitions.map(definition => {
     const header = input.text(`customColumn_${definition.key}`, { optional: true, max: 200 }) || `custom:${definition.key}`
-    knownColumns.add(header.toLowerCase())
-  }
-  const unmapped = headers.filter(header => header && !knownColumns.has(header.toLowerCase()))
+    customColumns.add(header.toLowerCase())
+    return [definition.definitionVersionId, header.toLowerCase()]
+  })
+  const customMappingHash = customMapping.length ? sha256(canonicalJson([custom.carry.customEffectiveFrom, customMapping])) : null
+  const unmapped = headers.filter(header => header && !knownColumns.has(header.toLowerCase()) && !customColumns.has(header.toLowerCase()))
   const existingPeople = await all<{ id: string; work_email: string | null; employee_number: string | null }>(env, 'SELECT id,work_email,employee_number FROM wl_people')
   const existingEmails = new Map(existingPeople.filter(person => person.work_email).map(person => [person.work_email!.toLowerCase(), person.id]))
   const existingNumbers = new Map(existingPeople.filter(person => person.employee_number).map(person => [person.employee_number!, person.id]))
@@ -82,6 +89,7 @@ export async function prepareHibob(env: Bindings, input: Input) {
     gaps: [
       'Each worker contributes one employment period with the role, site and reporting line in this snapshot. Earlier employment and job changes require separate records.',
       'Pay, payroll identifiers, leave balances, documents and record tables require separate setup in Willow.',
+      'Willow derives employment status from Start date and Termination date. HiBob lifecycle statuses, including leave, do not create Willow leave or lifecycle records.',
       ...(unmapped.length ? [`Columns without a Willow mapping: ${unmapped.join(', ')}.`] : []),
     ],
     carry: {},
@@ -95,11 +103,16 @@ export async function prepareHibob(env: Bindings, input: Input) {
   }
 
   const seen = new Map<string, number>(), emails = new Set<string>(), numbers = new Set<string>()
-  const rows = csv.rows.slice(headerRow + 1).flatMap((cells, index) => {
+  const rows = dataRows.flatMap((cells, index) => {
     if (!cells.some(cell => cell.trim())) return []
     const row = headerRow + index + 2
-    const at = (field: Field) => columns[field].map(index => cells[index]?.trim()).find(Boolean) ?? ''
-    const payload = { provider: namespace, row, cells: Object.fromEntries(headers.map((header, index) => [header || `column ${index + 1}`, cells[index] ?? ''])) }
+    const supplied = (field: Field) => columns[field].filter(index => cells[index]?.trim())
+    const at = (field: Field) => cells[supplied(field)[0]]?.trim() ?? ''
+    const payload = {
+      provider: namespace, row,
+      cells: Object.fromEntries(headers.flatMap((header, index) => header ? [[header, cells[index] ?? '']] : [])),
+      overflow: cells.filter((cell, index) => !headers[index] && cell.trim()),
+    }
     const id = at('id'), earlier = seen.get(id), personId = hibobPersonId(id)
     const sourceId = canonicalJson(id && !earlier ? ['id', id] : ['row', row])
     const email = at('email').toLowerCase(), number = at('number')
@@ -108,17 +121,19 @@ export async function prepareHibob(env: Bindings, input: Input) {
     if (id && !earlier) seen.set(id, row)
     const reject = (reason: string) => {
       preview.rejected.push({ location, reason })
-      record('person', sourceId, payload, row, { effects: [], rejection: reason })
+      record('person', sourceId, { ...payload, rejection: reason }, row, { effects: [], rejection: reason })
       return []
     }
     if (cells.slice(headers.length).some(cell => cell.trim())) return reject('more values than report columns')
+    const unlabeled = headers.flatMap((header, index) => !header && cells[index]?.trim() ? [index + 1] : [])
+    if (unlabeled.length) return reject(`values in unnamed columns: ${unlabeled.join(', ')}`)
     if (!id) return reject('missing Employee ID')
     if (earlier) return reject(`duplicate Employee ID from row ${earlier}`)
     if (!at('first') || !at('last') || !at('title')) return reject('missing First name, Surname or Job title')
     if (!start) return reject('missing or unreadable Start date')
     if (at('end') && !end) return reject('unreadable Termination date')
     if (end && end < start) return reject('Termination date precedes Start date')
-    if (!end && /^(inactive|terminated|former|ended)$/i.test(at('status'))) return reject('former worker without a Termination date')
+    if (!end && supplied('status').some(index => formerStatuses.has(hibobColumnKey(cells[index])))) return reject('former worker without a Termination date')
     if (email) {
       try { normalizeEmail(email) } catch { return reject('unreadable work email') }
     }
@@ -135,12 +150,17 @@ export async function prepareHibob(env: Bindings, input: Input) {
     if (number) numbers.add(number)
     const legalName = `${at('first')} ${at('last')}`
     const preferredName = at('preferred'), birth = parseDate(at('birth'), order)
+    for (const field of fields) {
+      const ignored = supplied(field).slice(1).filter(index =>
+        cells[index].trim() !== at(field) && !customColumns.has(headers[index].toLowerCase()))
+      if (ignored.length) preview.attention.push({ location, reason: `Conflicting values in ${ignored.map(index => headers[index]).join(', ')}; used ${headers[supplied(field)[0]]}.` })
+    }
     if (at('birth') && !birth) preview.attention.push({ location, reason: 'unreadable Date of birth; left empty' })
     const person: TargetEffect = { targetKind: 'person', targetId: personId, value: {
       ...values, legalName, preferredName: preferredName || null, workEmail: email || null, employeeNumber: number || null,
       private: { personal_email: at('personalEmail').toLowerCase() || null, phone: at('phone') || null, address: null, date_of_birth: birth, emergency_contact: null },
     } }
-    return [{ row, sourceId, id, person, at, location, payload, legalName, preferredName, start, end }]
+    return [{ row, sourceId, id, person, at, supplied, location, payload, legalName, preferredName, start, end }]
   })
 
   const byId = new Map(rows.map(row => [row.id, row]))
@@ -171,7 +191,8 @@ export async function prepareHibob(env: Bindings, input: Input) {
   }
   const departments = await dimension('department', 'wl_departments', 'department')
   const locations = await dimension('location', 'wl_locations', 'site')
-  for (const row of rows) record('person', row.sourceId, row.payload, row.row, { effects: [row.person] })
+  for (const row of rows) record('person', row.sourceId,
+    customMappingHash ? { ...row.payload, customMappingHash } : row.payload, row.row, { effects: [row.person] })
   for (const row of rows) {
     const { at, start, end } = row
     const managerId = at('managerId'), managerName = at('managerName')
@@ -180,9 +201,21 @@ export async function prepareHibob(env: Bindings, input: Input) {
     if ((managerId || managerName) && !managerPersonId) {
       preview.attention.push({ location: row.location, reason: manager === row ? 'manager is the same worker; left empty' : 'manager is absent, rejected or ambiguous in this report; left empty' })
     }
+    if (managerId && managerName && managerPersonId && byName.get(managerName.toLowerCase()) !== manager &&
+        !row.supplied('managerName').some(index => customColumns.has(headers[index].toLowerCase()))) {
+      preview.attention.push({ location: row.location, reason: 'Reports to did not match the worker identified by Manager’s ID; used the ID.' })
+    }
     const departmentId = departments.get(at('department').toLowerCase()) ?? null
     const locationId = locations.get(at('site').toLowerCase()) ?? null
-    const type = [at('type'), at('contract')].map(employmentType).find(value => value !== 'unknown') ?? 'unknown'
+    const typeField = (['type', 'contract'] as const).find(field => employmentType(at(field)) !== 'unknown')
+    const type = typeField ? employmentType(at(typeField)) : 'unknown'
+    for (const field of ['type', 'contract'] as const) {
+      const column = row.supplied(field)[0]
+      if (column !== undefined && !customColumns.has(headers[column].toLowerCase()) &&
+          (type === 'unknown' || employmentType(at(field)) !== type)) {
+        preview.attention.push({ location: row.location, reason: `${headers[column]} could not be carried across as Willow’s employment type.` })
+      }
+    }
     const missing = [
       [at('email'), 'work email'], [departmentId, 'department'], [locationId, 'site'],
       [managerPersonId, 'manager'], [scheduleId, 'working schedule'], [type !== 'unknown', 'employment type'],
@@ -197,7 +230,13 @@ export async function prepareHibob(env: Bindings, input: Input) {
       pay: { basis: 'unknown', amountCents: null, currency: company.currency },
     } }] }
     periodMappings.push(result)
-    record('employment', row.sourceId, row.payload, row.row, result)
+    record('employment', row.sourceId, {
+      ...row.payload,
+      // Catch-up compares source payloads before calling the mapping. Include
+      // resolved links and date/schedule choices, which can change independently
+      // of the text in this employee's row.
+      employmentMappingHash: sha256(canonicalJson(result.effects[0].value)),
+    }, row.row, result)
   }
   await validateImportedOrganization(env, periodMappings)
 
@@ -210,8 +249,9 @@ export async function prepareHibob(env: Bindings, input: Input) {
     version: HIBOB_MAPPING_VERSION,
     map(source) {
       // Base screens source payloads before mapping. Never recover a scrubbed value from this cache.
-      return mapped.get(canonicalJson([source.kind, source.sourceId, source.payloadHash]))
-        ?? { effects: [], rejection: 'Source changed during credential screening; review a clean export.' }
+      const result = mapped.get(canonicalJson([source.kind, source.sourceId, source.payloadHash]))
+      if (!result) throw new DoorError('source_credential', 422, { reason: 'HiBob source values changed during credential screening. Remove credential columns and upload again.' })
+      return result
     },
   }
   return { records, preview, mapping, files: new Map<string, Uint8Array>(), hashes: new Map<string, string>() }

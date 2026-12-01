@@ -11,7 +11,7 @@ import { canonicalJson, sha256, type D1Database, type ImportMapping, type Json }
 import { createImportOperatorHandler } from '../../modules/import-kit/src/door/operator'
 import { createImportDoorHandler } from '../../modules/import-kit/src/door/index'
 import type { ImportDoorSource } from '../../modules/import-kit/src/door/types'
-import { undoBlockers, type Preview } from './bamboohr'
+import { undoBlockers } from './bamboohr'
 import { IMPORT_SOURCES, isImportSource, type ImportSource } from './sources'
 import { willowTargets } from './target'
 import { doorKey, initializeDoor, ownerPredicate } from './authority'
@@ -57,7 +57,11 @@ async function uploadedSource(env: Bindings, key: string, namespace: ImportSourc
       return prepared.records.map(({kind,sourceId,payload}) => ({kind,sourceId,payload}))
     },
   }
-  return {...source,preview:prepared.preview}
+  const locations = new Map(prepared.records.map(record => [
+    canonicalJson([record.kind, record.sourceId]),
+    [record.location.artifact, record.location.row || null].filter(Boolean).join(' row '),
+  ]))
+  return { ...source, preview: prepared.preview, locations }
 }
 
 export async function importDoorResponse(request: Request, env: Bindings): Promise<Response | null> {
@@ -70,7 +74,7 @@ export async function importDoorResponse(request: Request, env: Bindings): Promi
     const key = await doorKey(env)
     const owner = await one<{id:string}>(env, "SELECT m.id FROM wl_members m JOIN oa_operators o ON lower(o.email)=m.email WHERE o.role='owner' AND o.status='active' AND m.status='active'")
     if (!owner) return Response.json({error:'owner_required'}, {status:401})
-    let prepared: (ImportDoorSource & {preview:Preview}) | null = null
+    let prepared: Awaited<ReturnType<typeof uploadedSource>> | null = null
     const body = async () => {
       const length = request.headers.get('content-length')
       insist(!length || Number(length)<=100_000, 'request_too_large', 413)
@@ -86,7 +90,7 @@ export async function importDoorResponse(request: Request, env: Bindings): Promi
       return parsed as Record<string,unknown>
     }
     const source = async (name: string) => {
-      if (!isImportSource(name)) return null
+      if (!isImportSource(name) || (grant && name === 'hibob')) return null
       if (path.endsWith('/undo')) {
         const input=await body()
         const plan=await one<{job_id:string}>(env,'SELECT job_id FROM ik_door_plans WHERE id=? AND installation_id=? AND namespace=?',input.planId,key,name)
@@ -133,8 +137,19 @@ export async function importDoorResponse(request: Request, env: Bindings): Promi
       },
     })(request)
     if(response?.ok && path.endsWith('/plan') && prepared) {
-      const summary=(prepared as {preview:Preview}).preview
-      return Response.json({...summary,...await response.json() as object,rowRejections:summary.rejected},{headers:response.headers})
+      const { preview, locations } = prepared as Awaited<ReturnType<typeof uploadedSource>>
+      const plan = await response.json() as { rejected: { kind: string; sourceId: string; reason: string }[] }
+      const { carry, rejected, ...summary } = preview
+      const rowRejections = new Map(rejected.map(row => [canonicalJson([row.location, row.reason]), row]))
+      for (const item of plan.rejected) {
+        const location = locations.get(canonicalJson([item.kind, item.sourceId]))
+        if (location) rowRejections.set(canonicalJson([location, item.reason]), { location, reason: item.reason })
+      }
+      return Response.json({
+        ...summary, ...plan,
+        ...(namespace === 'bamboohr' ? { carry } : { filename: carry.employees_name }),
+        rowRejections: [...rowRejections.values()],
+      }, { headers: response.headers })
     }
     return response
   } catch (error) {

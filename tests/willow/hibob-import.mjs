@@ -1,5 +1,6 @@
 // MIGRATE-001: a downloaded Bob General report through the native move-in doors.
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { file, harness } from './harness.mjs'
 import { imports } from './import-transport.mjs'
@@ -48,6 +49,15 @@ try {
   } })
   const badHeaders = await transfer.plan({ employees: file('wrong.csv', 'Employee ID,First name,Surname\n1,Jane,Smith\n') }, { status: 400 })
   assert.equal(badHeaders.error, 'hibob_headers')
+  const heading = 'Employee ID,First name,Surname,Start date,Job title'
+  const empty = await transfer.plan({ employees: file('empty.csv', heading + '\n') }, { status: 400 })
+  assert.equal(empty.error, 'hibob_no_workers')
+  const credentialUpload = await transfer.upload({
+    employees: file('credentials.csv', `${heading},Password\n1,Jane,Smith,2024-09-16,Coordinator,${randomUUID()}\n`),
+  })
+  const screened = await transfer.request('plan', { uploadId: credentialUpload }, 422)
+  assert.equal(screened.error, 'source_credential')
+  await transfer.request('uploads', { uploadId: credentialUpload }, 404)
   const uploadId = await transfer.upload(bundle)
   await imports(h, owner).request('plan', { uploadId }, 404)
   const form = formFor({ source: 'hibob', dateFormat: 'DMY', ...customOptions })
@@ -96,6 +106,8 @@ try {
   assert.equal(fieldValue.history[0].definitionVersionId, field.versionId)
   assert.equal(fieldValue.history[0].effectiveFrom, effectiveFrom)
   assert.deepEqual(ana.customFields.fields.find(item => item.key === 'office_zone').history, [])
+  const beforeValue = await api(`people/${anaId}?asOf=2024-09-30`)
+  assert.equal(beforeValue.customFields.fields.find(item => item.key === 'cost_center').value, null)
   const priya = await api(`people/${find('priya.iyer@juniper.example')}`)
   assert.equal(priya.employment[0].endDate, '2024-09-30')
   assert.equal(priya.employment[0].terms[0].manager.id, minaId, 'a unique Reports to name can resolve within the report')
@@ -114,9 +126,29 @@ try {
   // The operator API can encode the same CSV in a different bundle shape.
   const comparison = await transfer.plan(bundle, { catchup: true })
   assert.equal(comparison.counts.effects, 0)
+  assert.equal(comparison.carry, undefined, 'the owner plan response has no file bytes')
   await transfer.apply(comparison)
   assert.deepEqual(await api('people'), people)
   await transfer.undo(comparison)
+
+  // The worker's CSV row is unchanged when the missing manager joins the
+  // export. The new reporting link and the different custom effective date
+  // still need review as catch-up changes.
+  const managerRow = '4891999999999999999,000058,Rosa,Díaz,,rosa.diaz@juniper.example,01/05/2019,,Employed,Support Lead,Support,Montréal,Full time,,,,,,410,QC-01'
+  const corrected = await transfer.plan({
+    ...bundle, employees: file(filename, csv + managerRow + '\r\n', 'text/csv'),
+    customEffectiveFrom: '2024-10-02', customColumn_cost_center: 'Employee Number',
+  }, { catchup: true })
+  await transfer.apply(corrected)
+  const chloeId = people.find(person => person.name === 'Chloé Nguyễn').id
+  const rosaId = (await api('people')).find(person => person.workEmail === 'rosa.diaz@juniper.example').id
+  assert.equal((await api(`people/${chloeId}`)).employment[0].terms[0].manager.id, rosaId)
+  const correctedCostCenter = (await api(`people/${anaId}`)).customFields.fields.find(item => item.key === 'cost_center')
+  assert.equal(correctedCostCenter.value, '41')
+  assert.ok(correctedCostCenter.history.some(entry => entry.effectiveFrom === '2024-10-02'))
+  await transfer.undo(corrected)
+  assert.deepEqual(await api('people'), people)
+  assert.deepEqual((await api(`people/${anaId}`)).customFields, ana.customFields)
 
   const other = await harness({ bindings: { OWNER_EMAIL: 'owner@another-company.example' } })
   try {
@@ -149,6 +181,12 @@ try {
     const refused = await anotherTransfer.plan(bundle, { status: 409 })
     assert.equal(refused.error, 'erased_import_source')
     assert.ok(JSON.stringify(refused).includes(receipt.receipt), 'the erased Bob source ID cannot be imported again')
+    const referenced = await anotherTransfer.plan({
+      employees: file('reports-only.csv', heading + ",Manager's ID\n200,Lee,Chen,2024-08-01,Coordinator,4891000000000000003\n"),
+    }, { status: 409 })
+    assert.equal(referenced.error, 'erased_import_source', 'a manager ID cannot reintroduce the erased worker through another row')
+    const fenced = await anotherTransfer.request('undo', { planId: reimported.planId }, 409)
+    assert.equal(fenced.error, 'import_withdrawn_by_erasure')
     await other.api(`people/${former}`, otherOwner, undefined, 404)
     assert.deepEqual(await api('people'), people, 'erasure in the other installation leaves this company intact')
   } finally { await other.close() }
@@ -161,6 +199,9 @@ try {
   const deferred = await api('import.access', { job: reapplied.job.id, choice: 'defer', reason: 'Complete cutover review first' })
   assert.equal(deferred.deferred.length, people.length)
   assert.deepEqual(deferred.invited, [])
+  await api('customField.write', { person: anaId, effectiveFrom, values: { cost_center: '150' } })
+  const blockedByValue = await transfer.request('undo', { planId: baseline.planId }, 409)
+  assert.equal(blockedByValue.error, 'undo_blocked')
   await api('access.give', { person: minaId })
   const manager = await h.signIn('mina.okafor@juniper.example', { requested: true })
   const scoped = await h.api(`people/${anaId}`, manager)

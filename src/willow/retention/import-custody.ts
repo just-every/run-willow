@@ -207,10 +207,13 @@ export async function quarantinedImportSources(env: Bindings, records: Pick<Sour
   const erased = new Map(rows.map(row => [row.digest, row.receipt_id]))
   const matches: { index: number; receiptId: string }[] = []
   for (const [index, record] of records.entries()) {
-    const { key } = importIdentity(record)
-    if (!key) continue
-    const receiptId = erased.get(await keyedDigest(secret.secret, key))
-    if (receiptId) matches.push({ index, receiptId })
+    const { key, supervisor } = importIdentity(record)
+    const keys = isHibob(record) ? [key, supervisor] : [key]
+    for (const sourceKey of keys) {
+      if (!sourceKey) continue
+      const receiptId = erased.get(await keyedDigest(secret.secret, sourceKey))
+      if (receiptId) matches.push({ index, receiptId })
+    }
   }
   return matches
 }

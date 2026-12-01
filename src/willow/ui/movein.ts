@@ -56,7 +56,7 @@ export async function previewPage(env: Bindings, actor: Actor, input: Input, url
   }
   const prepared = await IMPORT_SOURCES[source].prepare(env, input)
   const plan = await uploadAndPlan(env,request,source,{...prepared.preview.carry,...(input.flag('catchup')?{catchup:'yes'}:{})})
-  const preview: Preview = { ...plan, rejected: plan.rowRejections }
+  const preview: Preview = { ...plan, rejected: plan.rowRejections, carry: prepared.preview.carry }
 
   const policyList = await policies(env)
   const carried = (except: string[] = []): Html[] => Object.entries(preview.carry).filter(([name]) => !except.some(prefix => name.startsWith(prefix))).map(([name, value]) => hidden(name, value))
