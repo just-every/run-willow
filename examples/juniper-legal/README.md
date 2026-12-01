@@ -34,7 +34,8 @@ with this wording:
 > in the firm's conflicts register. Enter only the clearance reference here.
 > Keep client and matter details in the firm's matter system.
 
-Use Settings to create Toronto, a weekday schedule, and the three departments
+In Settings, create a Toronto location with the **America/Toronto** time zone,
+a schedule of eight hours Monday through Friday, and the three departments
 listed above. Department is the practice-group category. It already has an
 effective-dated place in employment terms, a directory column and filter, and
 an export column. This example uses those features without a schema change.
