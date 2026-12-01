@@ -5384,7 +5384,7 @@
       "executable": false
     },
     "src/willow/http.ts": {
-      "sha256": "6740f12ac9dec3f41eddc44fe59d8991a50ffc032719befed0eed51b0d1355a7",
+      "sha256": "8d4cd86a6ae7f3fa227cc2902fc829a950d7508f09640d8f7f85475dcbef4050",
       "executable": false
     },
     "src/willow/identity/okta-actions.ts": {
@@ -5609,6 +5609,10 @@
     },
     "src/willow/notices.ts": {
       "sha256": "de1fef3f99fb6633f397aeda56c703fbff7c51415f3b42c91dc0b9b2aacea20d",
+      "executable": false
+    },
+    "src/willow/operator-auth-internals.d.ts": {
+      "sha256": "c40f2e328c864fd5d5a8edd469a8f6ec04ad29935b0c3ea0efb71ec931db649d",
       "executable": false
     },
     "src/willow/organization-import.ts": {
@@ -6056,7 +6060,7 @@
       "executable": false
     },
     "src/willow/ui/careers.ts": {
-      "sha256": "5f18c51241b3b037ae74f54f9633c67636935c8c852637b1ebed599c2b67cbf5",
+      "sha256": "64615b96b8d3e2a7876ba6ad82f41995ace1c17326a52f937433cee2194ba7f2",
       "executable": false
     },
     "src/willow/ui/change-compensation.ts": {
@@ -6416,7 +6420,7 @@
       "executable": false
     },
     "tests/willow/careers-browser.mjs": {
-      "sha256": "71a63dc824008767399becd43c1b6cfb5009989ca93bb44de74dca4f7412b963",
+      "sha256": "d670b0be052fa9ad3f7e29d93b8fd38171cad141179a0198d7bb3ffae7958177",
       "executable": false
     },
     "tests/willow/change-requests-browser.mjs": {

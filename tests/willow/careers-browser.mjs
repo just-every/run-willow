@@ -18,7 +18,8 @@ try {
   assert.equal((await h.raw('/auth/bootstrap', { body: { token: h.vars.SETUP_TOKEN, displayName: 'Owner' } })).status, 303)
   const owner = await h.signIn(h.vars.OWNER_EMAIL)
   await h.raw('/setup', { cookie: owner, form: new URLSearchParams({ confirm: 'yes' }) })
-  const incomplete = await h.api('hiring.opening', owner, { name: 'Pre-setup opening', stages: ['New', 'Interview'] })
+  const { id: ownerMember } = await h.api('me', owner)
+  const incomplete = await h.api('hiring.opening', owner, { name: 'Pre-setup opening', stages: ['New', 'Interview'], members: [ownerMember] })
   const approvedBeforeSetup = await h.api('hiring.posting.approve', owner, { opening: incomplete.id, revision: incomplete.revision,
     location: 'Oakland, CA', description: 'Review incoming orders.', payMin: 24, payMax: 27, payPeriod: 'hour' })
   const refusedPublish = await h.api('hiring.posting.publish', owner, { opening: incomplete.id, revision: approvedBeforeSetup.revision }, 409)

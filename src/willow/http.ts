@@ -162,7 +162,7 @@ async function careersResponse(env: Bindings, request: Request, door: { name: st
   if (new URL(request.url).origin !== env.AUTH_ORIGIN || request.headers.get('origin') !== env.AUTH_ORIGIN) {
     return rejectedResponse(request, new Response('Forbidden', { status: 403 }))
   }
-  let fields: Record<string, string> | undefined
+  let fields: Record<string, unknown> | undefined
   try {
     if (request.headers.get('content-type')?.split(';')[0] !== 'application/x-www-form-urlencoded') {
       throw new WillowError('unsupported_content_type', 415)
@@ -178,9 +178,8 @@ async function careersResponse(env: Bindings, request: Request, door: { name: st
         status: 429, headers: { 'retry-after': retryAfter, 'cache-control': 'no-store' },
       }))
     }
-    const parsed: Record<string, string> = await readInput(request)
-    fields = parsed
-    await applyForOpening(env, door.id, Input.of(parsed))
+    fields = await readInput(request)
+    await applyForOpening(env, door.id, Input.of(fields))
     return new Response(null, { status: 303, headers: { location: '/careers/application-received', 'cache-control': 'no-store' } })
   } catch (error) {
     const { code, status } = failure(error)
