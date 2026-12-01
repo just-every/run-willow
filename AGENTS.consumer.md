@@ -14,8 +14,10 @@ hide a failure with fabricated providers or fallback application behavior.
 
 Keep applied migrations unchanged and add forward migrations for schema changes.
 Before upgrading, stop dev and preview, make a private export and retain the
-release that made it. Restore on that release before upgrading in place; see
-[OPERATIONS.md](OPERATIONS.md) and [ACCEPTANCE.md](ACCEPTANCE.md).
+release that made it. Rehearse a fresh restore and the release merge using [Upgrading Willow](UPGRADING.md)
+and [Back up and restore](docs/backup.md). The
+[Juniper Legal example](examples/juniper-legal/README.md) uses built-in settings,
+a department, a published workflow and a scoped saved report.
 
 Keep credentials in private runtime settings. Do not commit employee data,
 exports, local evidence or provider secrets. Optional connections start off;

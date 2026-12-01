@@ -26,6 +26,9 @@ journal with retained originals, and stored files. The check reads the full
 archive, validates its integrity, and prints counts without printing records.
 Export refuses to overwrite an existing backup. Use a new filename for each
 backup and keep an access-restricted copy away from the machine running Willow.
+If the release that made the archive predates `backup:check`, run the check
+from a newer checkout using absolute paths. Use the recorded release for the
+restore itself.
 
 Sessions, provider credentials, local settings and application source stay
 with the installation. Some connections and unfinished signing work are

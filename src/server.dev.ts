@@ -6,6 +6,7 @@ import worker from './server'
 import { withDevIdentity } from './modules/operator-auth/dev/index.mjs'
 import { authConfig, runtimeBindings, type Bindings } from './auth.server'
 import { PERSONA_PERMISSIONS, devPersonas } from './dev-personas'
+import { recoverMemberIdentities } from './willow/recover-access'
 
 const devWorker = withDevIdentity<Bindings, typeof worker>(worker, { bindings: runtimeBindings, config: authConfig, personas: devPersonas })
 
@@ -27,6 +28,13 @@ export default {
   ...devWorker,
   async fetch(request, env, execution) {
     await personaMembers(env)
-    return devWorker.fetch!(request as never, env, execution as never) as Promise<Response>
+    const response = await devWorker.fetch!(request as never, env, execution as never) as Response
+    if (env.AUTH_LOCAL === 'true' && request.method === 'POST' && new URL(request.url).pathname === '/setup'
+        && response.status === 303 && response.headers.get('location') === '/app') {
+      // Restored members have no local auth identities. Recover them after the
+      // owner confirms setup so dev can issue a fresh link for an active mailbox.
+      await recoverMemberIdentities(env)
+    }
+    return response
   },
 } satisfies ExportedHandler<Bindings>

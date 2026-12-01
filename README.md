@@ -83,7 +83,7 @@ flag uses the same automatic sign-in; it does not open an email outbox. Stop `de
 ```sh
 rer verify                                   # checks, build, typecheck, email-link and flow proofs
 rer reset --yes                              # removes local data, owner and settings
-rer export --output exports/installation.rer # every Willow table and stored document
+rer export --output exports/installation.rer # private installation archive
 rer import --input exports/installation.rer --yes  # into an empty checkout only
 rer deploy --dry-run                         # validates and builds; no provider request
 rer describe                                 # the commands and flags this checkout supports
@@ -96,12 +96,11 @@ confirmation; after it, run `setup` and sign in again (sessions and credentials
 never travel in an archive). Active members request new email links through the
 normal sign-in page; their member/person IDs and grants survive, and HR sign-in
 authority follows the restored people.manage grant. Ended members stay denied.
-An export restores with the Willow release that made it. Before upgrading, keep
-a private export and retain that release for recovery. To move to a new release,
-upgrade the existing installation in place with `rer install` and `rer setup`.
-If recovery is needed, restore the export on its original release first, then
-upgrade that installation in place. Existing inactive sign-in identities are never
-reactivated by recovery. A Business can prepare a deploy with email off using
+Use [Back up and restore](docs/backup.md) to verify an archive and compare it
+with a fresh restore. See [Upgrading an adapted checkout](UPGRADING.md) for
+release merges, generated files and in-place upgrades.
+
+A Business can prepare a deploy with email off using
 `MAIL_PROVIDER=none rer deploy --dry-run`. A real deploy uses the Business's own
 Cloudflare account. With email off, the owner runs `rer signin` from the checkout
 that deployed Willow with its Cloudflare credentials. Email sign-in, invitations

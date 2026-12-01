@@ -52,21 +52,17 @@ dev key is private to this checkout. Anyone who can read its `RER_OPEN` link
 can sign in locally. There is no local outbox or message-body viewer. Private settings are
 kept in `.dev.vars` with mode 0600 and are not copied into build output.
 
-Local export creates a private archive with an integrity receipt and explicit
-exclusions. Willow's archive holds every `wl_*` table (employer, places,
-schedules, members and permissions, people and their private details,
-employment periods, terms and pay, leave policies, accounts, the leave ledger,
-requests and confidential reasons, lifecycle templates and cases, documents and
-acknowledgements, payroll batches, proposals and the audit trail), the import
-kit's `ik_*` journal with retained originals, and every object in the `FILES`
-bucket (document versions keyed by SHA-256). The archive therefore contains
-private employee data: keep it owner-only and out of `public/`. Willow has no
-background jobs. Owner/auth, outbox, bookkeeping, private settings and
-transient runtime state are excluded. Import validates and restores atomically
-into an empty destination; confirmed reset preserves export archives. Run setup
-after restore to establish a fresh owner. Each first-party seed verifies local
-export/import/export equivalence across its supported resources. Remote transfer
-is available only when the adapter declares complete resource coverage.
+Use [Back up and restore](docs/backup.md) for the local owner archive, its
+integrity check and a fresh-install restore rehearsal. [Employee
+exports](EXPORTING.md) describes CSV/XLSX and the readable employee ZIP when
+leaving Willow, and details the installation archive's consent and custody
+rules. An owner archive retains portable data, including the move-in journal
+and stored files, with explicit exclusions for credentials, sessions, runtime
+configuration and other environment authority. Remote transfer is available
+only when the adapter declares complete resource coverage.
+
+Use the [upgrade guide](UPGRADING.md) to merge a release into adapted source
+and to rehearse migration of the existing business state.
 
 Preserve ambiguous state and applied migration history. Never place a remote
 credential, owner secret or local resource ID in source. A schema change needs

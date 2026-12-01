@@ -1,7 +1,8 @@
 // Auth credentials are installation-local and are never restored. Willow's
 // durable active membership is the authority to recreate a missing sign-in
 // identity after the new installation's owner has completed bootstrap. Actual
-// admission still requires Base's ordinary email proof; no session is minted here.
+// admission still requires Base's email proof or local dev sign-in; no session
+// is minted here.
 // This also handles older Willow archives without changing their portable schema.
 import type { Bindings } from '../auth.server'
 
