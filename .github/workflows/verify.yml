@@ -79,7 +79,8 @@ jobs:
 
   commands-and-restore:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # The journey, restore and signing-restore checks take about 15 minutes at once.
+    timeout-minutes: 25
     env:
       CI: 'true'
       WRANGLER_SEND_METRICS: 'false'
