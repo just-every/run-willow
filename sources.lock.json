@@ -711,7 +711,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "a090bdd3820be5507b2a9fdfcc8d386343349f875996f29480c25abc50291faf",
+      "sha256": "0250d2e4654ede01a420a82ed9580993c78dc4a6e6e9429eeecd5222850ca86a",
       "executable": false
     },
     "agent-surface.json": {
@@ -723,7 +723,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "d6299815012c7c7a12841c4941a71025eb33862f56b6b7e85da94e550f380e67",
+      "sha256": "705570c70eb407c45071b3d2d0a6a2045faf90c098f5eae99a63672d33f3c6d3",
       "executable": false
     },
     "API.md": {
@@ -747,7 +747,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "f154e50b4054edef19702ae19c7db8f20031cac18f1a4e33ed663c20da594d6d",
+      "sha256": "5f0dbe669ffda61c0bf7e74cda5fc22586000aa68b701550d038ff1ccd998788",
       "executable": false
     },
     "DEMO.md": {
@@ -5375,7 +5375,7 @@
       "executable": false
     },
     "src/willow/hiring-email.ts": {
-      "sha256": "bd7eee0ce2dfde0fd377c756e36266d664d9b88ba47d2fc71e6c36a0bf024bed",
+      "sha256": "39b59bf0c050a1ec53d2170054325fa52c4de4301fdbc83d41be08ab66748cb4",
       "executable": false
     },
     "src/willow/hiring.ts": {
@@ -6107,11 +6107,11 @@
       "executable": false
     },
     "src/willow/ui/errors.ts": {
-      "sha256": "b15db0b1c9b38e83707b4e01298305c35dbb837a6e1bf064372f2985c515ccdf",
+      "sha256": "08108464573e7f19c3afec785c88aeed7e906c4a6bfe60f6a633c8e688320028",
       "executable": false
     },
     "src/willow/ui/hiring.ts": {
-      "sha256": "10596d8605f3f86e6f9b5be3a2d964e41fbd40dbb7fdb6ea03769fdbd2f9ee18",
+      "sha256": "a29aa4569a39f231d607a013c7b0f202881480c64f9a1a79efb93cd12fb85d11",
       "executable": false
     },
     "src/willow/ui/home.ts": {
@@ -6535,7 +6535,7 @@
       "executable": false
     },
     "tests/willow/hiring-email.mjs": {
-      "sha256": "4f7cffc7566ed568bc4addf3c9e85e94ee4dd1db3c6ec9032696c6ce8faf5017",
+      "sha256": "5921b0c6a306a2c0ffd38f5bec8a94bd9931075c4cb6b7140210a6bb7d81b565",
       "executable": false
     },
     "tests/willow/identity.mjs": {
@@ -6771,7 +6771,7 @@
       "executable": false
     },
     "tests/willow/restore-access.mjs": {
-      "sha256": "08a0b87ceba04caa621f800fe58293768a3accf35cf7591bad230c84da73ef71",
+      "sha256": "ac968a723c0130232bec567a77b04cdcf26e452f1592401d84388e86264ec749",
       "executable": false
     },
     "tests/willow/restore-archive-fixture.mjs": {

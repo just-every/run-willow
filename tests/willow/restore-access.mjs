@@ -20,11 +20,16 @@ let origin, restored
 let server, destination, browser
 const modelBindings = { OKTA_ORG_URL:'https://synthetic-willow-16803.okta.com',OKTA_API_TOKEN:'synthetic-willow-16804', MODELS_ENDPOINT: 'https://api.openai.com/v1/chat/completions', MODELS_KEY: 'synthetic-willow-16800' }
 let sourceNotices = 0, restoredNotices = 0, modelCalls = 0
+let candidateMailCalls = 0
 const questionCanary='synthetic-willow-'+randomUUID(), providerCanary='synthetic-willow-'+randomUUID()
 const provider = side => async request => {
   if (new URL(request.url).hostname === 'api.sendgrid.com') {
     const body = await request.json()
     if (body.subject === 'Willow: an update is ready') { if (side === 'source') sourceNotices++; else restoredNotices++ }
+    if (body.subject === 'Update on Archive review') {
+      candidateMailCalls++
+      return new Response(null, { status: 400 })
+    }
     return new Response(null, { status: 202 })
   }
   if(new URL(request.url).hostname==='synthetic-willow-16100.example.com')return new Response(null,{status:204})
@@ -124,6 +129,22 @@ try {
   const api = apiAt(origin)
   const f = await fixture({ api, signIn: (email,options) => server.signIn(email,options) }, owner)
   const { staff: s } = f
+  const opening = await api('hiring.opening', owner, { name: 'Archive review', stages: ['New', 'Rejected'], members: [s.hr.member] })
+  const candidate = await api('hiring.candidate', s.hr.cookie, {
+    opening: opening.id, name: 'Robin Fields', contactEmail: 'robin@example.test', source: 'Referral',
+  })
+  const candidatePath = `hiring/applications/${candidate.id}`
+  const templatePath = 'hiring/email-templates'
+  const template = (await api(templatePath, owner)).find(row => row.kind === 'rejection')
+  await api('hiring.email.template.save', owner, {
+    kind: template.kind, revision: template.revision, subject: 'Update on {{opening_name}}', body: 'Hello {{candidate_name}},\n\nThank you for applying.',
+  })
+  const candidatePreview = (await api(`${candidatePath}?email=rejection`, s.hr.cookie)).emailPreview
+  const candidateSend = { application: candidate.id, kind: candidatePreview.kind, digest: candidatePreview.digest }
+  const candidateDelivery = await api('hiring.email.send', s.hr.cookie, candidateSend)
+  assert.equal(candidateDelivery.status, 'refused')
+  const candidateTemplates = await api(templatePath, owner)
+  const candidateTimeline = (await api(candidatePath, s.hr.cookie)).timeline
   await signatureTemplateProof(server,owner,s)
   const signingState=await signingRestoreSource(server,owner,s)
   const signatureDefinitions=await api('signature-templates',owner)
@@ -209,6 +230,12 @@ try {
   for(const table of ['wl_sign_templates','wl_sign_template_approvals']) assert.ok(header.tables.some(t=>t.name===table),'Native signature definitions and approval history enter the owner archive')
   assert.ok(!header.tables.some(t => /^oa_/.test(t.name)), 'auth credentials, sessions and tokens excluded')
   const items = records.filter(r => r.kind === 'part').flatMap(r => r.items)
+  const hiringTables = ['wl_hiring_email_templates', 'wl_hiring_email_deliveries']
+  const hiringRows = archived => archived.filter(item => hiringTables.includes(item.table))
+    .map(({ table, row }) => ({ table, row }))
+    .toSorted((a, b) => a.table.localeCompare(b.table) || a.row.kind.localeCompare(b.row.kind))
+  assert.deepEqual(hiringRows(items).filter(item => item.table === hiringTables[0]).map(item => item.row), candidateTemplates)
+  assert.equal(hiringRows(items).find(item => item.table === hiringTables[1]).row.id, candidateDelivery.id)
   assert.ok(!items.some(item => ['wl_api_credentials', 'wl_api_credential_limits','wl_oauth_tokens','wl_oauth_codes','wl_oauth_refresh','wl_webhooks','wl_webhook_deliveries'].includes(item.table)), 'Credential custody and limits have no archived rows')
   for (const table of ['wl_eeo_answers', 'wl_eeo_recorded', 'wl_contractor_status']) assert.ok(items.some(item => item.table === table), `EEO-001: ${table} is in the owner archive`)
   // ROLE-001: portable authority is the exact union of direct and assigned grants.
@@ -306,6 +333,12 @@ try {
   await assert.rejects(destination.signIn('ended@example.com'), /no sign-in message/)
   console.log('restored ended: denied; source cookie/token: denied; IDs/grants: preserved')
   assert.deepEqual(failures, [], 'every active restored member can sign in')
+  assert.deepEqual(await after(templatePath, cookies.hr), candidateTemplates)
+  assert.deepEqual((await after(candidatePath, cookies.hr)).timeline, candidateTimeline)
+  await after(candidatePath, cookies.employee, undefined, 404)
+  const restoredDelivery = await after('hiring.email.send', cookies.hr, candidateSend)
+  assert.deepEqual([restoredDelivery.id, restoredDelivery.status, restoredDelivery.failure], [candidateDelivery.id, candidateDelivery.status, candidateDelivery.failure])
+  assert.equal(candidateMailCalls, 1, 'Restore preserves the attempt and never submits the old message again')
   for (const [who, expected] of [['employee', 'member'], ['payroll', 'member'], ['hr', 'admin'], ['invited', 'member']]) {
     const session = await (await request(restored, '/auth/session', cookies[who])).json()
     assert.equal(session.operator.role, expected)
@@ -393,6 +426,12 @@ try {
   assert.equal(resumed.model.selected, 'restore-proof-model')
   for (const notice of noticeHistory) assert.deepEqual(resumed.history.find(row => row.id === notice.id), notice, 'old deliveries never replay')
   await destination.close(); destination = null
+  await command(target, ['export', '--output', 'exports/restored.rer'])
+  const restoredArchive = await readFile(join(target, 'exports/restored.rer')), restoredItems = []
+  for await (const record of readArchive(new ReadableStream({ start(c) { c.enqueue(restoredArchive); c.close() } }))) {
+    if (record.kind === 'part') restoredItems.push(...record.items)
+  }
+  assert.deepEqual(hiringRows(restoredItems), hiringRows(items), 'Candidate correspondence round-trips every archived field')
   server = await harness({persistTo:join(source,'.wrangler/state'),port:sourcePort,bindings:modelBindings,provider:provider('source')})
   const unchangedOwner = await server.signIn('owner@example.com')
   assert.equal((await api('policy-escalations',unchangedOwner)).find(row=>row.id===policyFollowup.id).status,'open','Restored HR contact completion leaves the source request unchanged')

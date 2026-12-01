@@ -4,10 +4,11 @@ import { can, employerZone, type Actor } from '../actor'
 import { hiringOpenings, hiringOpening, hiringApplication, hiringResume } from '../hiring'
 import { hiringEmailTemplates, HIRING_EMAIL_KINDS, type EmailKind, type EmailStatus } from '../hiring-email'
 import { members } from '../members'
+import { describeError } from './errors'
 import { h, page, form, field, hidden, select, area, checks, table, when, tag, fileField } from './html'
 const root = '/app/hiring'
 const EMAIL_STATUS: Record<EmailStatus, string> = {
- pending: 'Awaiting delivery outcome',
+ pending: 'No outcome recorded',
  accepted: 'Accepted by mail provider',
  development: 'Suppressed in local mode',
  refused: 'Delivery refused',
@@ -77,8 +78,9 @@ export async function hiringApplicationPage(env: Bindings, actor: Actor, url: UR
  : h`<p>See the application timeline for both email attempts.</p>`}
  ${preview && !attempted.has(preview.kind) ? h`<h3>${HIRING_EMAIL_KINDS[preview.kind]} preview</h3>
  <dl><dt>To</dt><dd>${preview.to}</dd><dt>From</dt><dd>${preview.from || 'Mail sender needs configuration'}</dd><dt>Subject</dt><dd>${preview.subject}</dd></dl>
- <pre>${preview.text}</pre>
- ${form('hiring.email.send', here, [hidden('application', id), hidden('kind', preview.kind), hidden('digest', preview.digest)], `Send ${HIRING_EMAIL_KINDS[preview.kind].toLowerCase()} email`)}` : ''}</section>
+ <pre style="white-space:pre-wrap;overflow-wrap:anywhere">${preview.text}</pre>
+ ${preview.blocked ? h`<p>${describeError(preview.blocked)}</p>`
+ : form('hiring.email.send', here, [hidden('application', id), hidden('kind', preview.kind), hidden('digest', preview.digest)], `Send ${HIRING_EMAIL_KINDS[preview.kind].toLowerCase()} email`)}` : ''}</section>
  <section class="card"><h2>Your interviewer evidence</h2><p>Saving a correction keeps earlier versions. Evidence never advances, ranks or rejects a candidate.</p>${form('hiring.scorecard',here,[hidden('application',id),hidden('version',own?.version??0),area('Observed evidence','evidence',String(own?.evidence??''))], own?'Save correction':'Record evidence')}</section>
  <section class="card"><h2>Interviewer history</h2>${table(['Interviewer','Version','Evidence','Recorded'],candidate.scorecards.map(s=>[s.authorName,s.version,s.evidence,when(s.created_at,zone)]))}</section>
  <section class="card"><h2>Application timeline</h2>${table(['Event','Details','By','Recorded'],candidate.timeline.map(e => e.kind === 'email'

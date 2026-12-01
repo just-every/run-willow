@@ -1,6 +1,8 @@
 // Human-facing recovery guidance. API responses keep their original error codes.
 const ERRORS: Record<string, string> = {
   stale: 'This record changed while you were working. Reload it, review the latest information and try again.',
+  candidate_email_off: 'Outbound mail is turned off. You can send this email after your administrator enables it.',
+  candidate_email_unavailable: 'Outbound mail needs configuration. Ask your administrator before sending.',
   invalid_candidate_email_field: 'Use only {{candidate_name}} and {{opening_name}} as email merge fields.',
   invalid_candidate_email_text: 'Use a shorter, single-line email subject and plain text for the message.',
   invalid_candidate_email_recipient: 'This application needs a valid contact email before you can send a message.',

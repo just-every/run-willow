@@ -62,6 +62,19 @@ export async function hiringEmailJourney(h, staff, edge) {
   assert.match(message.content.find(part => part.type === 'text/html').value, /Avery &amp; Co/)
 
   const rejection = await preview('rejection')
+  await h.setBindings({ MAIL_PROVIDER: 'none' })
+  try {
+    assert.equal((await preview('rejection')).blocked, 'candidate_email_off')
+    const disabled = await h.raw(`${page}?email=rejection`, { cookie: reviewer })
+    const disabledHtml = await disabled.text()
+    assert.match(disabledHtml, /Outbound mail is turned off/)
+    assert.ok(!disabledHtml.includes('/app/do/hiring.email.send'))
+    await h.api('hiring.email.send', reviewer, payload(rejection), 409)
+    assert.equal((await h.api(path, reviewer)).timeline.filter(event => event.kind === 'email').length, 1)
+    assert.equal(messages().length, 1, 'Turning off outbound mail does not use up the rejection attempt')
+  } finally {
+    await h.setBindings({ MAIL_PROVIDER: 'sendgrid' })
+  }
   await h.api('hiring.team', hr, { opening: job.id, revision: job.revision, members: [staff.payroll.member] })
   await h.api('hiring.email.send', reviewer, payload(rejection), 404)
   const refused = await h.submit('hiring.email.send', reviewer, payload(rejection), page)

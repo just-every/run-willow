@@ -1,5 +1,8 @@
 import type { Bindings } from '../auth.server'
 import { mailOff, operatorMail } from '../mail.server.mjs'
+// @ts-expect-error The vendored Base mail validators have no TypeScript declarations.
+import { parseAddress, validateMessage } from '../modules/mail/src/core/validation.mjs'
+import type { MailMessage, MailSender } from '../modules/operator-auth/index.mjs'
 import { requirePermission, type Actor } from './actor'
 import { all, commit, guard, insist, newId, now, one, sha256Hex, stmt, WillowError } from './core'
 import type { Input } from './input'
@@ -11,6 +14,7 @@ type Candidate = { id: string; name: string; contact_email: string }
 type Opening = { id: string; name: string }
 export type EmailStatus = 'pending' | 'accepted' | 'development' | 'refused' | 'failed' | 'unconfirmed'
 type Outcome = { status: EmailStatus; failure: string | null }
+type DeliveryBlock = 'candidate_email_off' | 'candidate_email_unavailable' | 'invalid_candidate_email_recipient' | 'invalid_candidate_email_text'
 
 const MERGE_FIELD = /{{(candidate_name|opening_name)}}/g
 
@@ -58,29 +62,47 @@ export async function saveHiringEmailTemplate(env: Bindings, actor: Actor, input
   return { kind, revision: revision + 1, notice: 'Email template saved.' }
 }
 
-export async function previewCandidateEmail(env: Bindings, candidate: Candidate, opening: Opening, selection: string) {
+function mailbox(value: string): string | null {
+  try { return parseAddress(value).email } catch { return null }
+}
+
+function blockedDelivery(env: Bindings, sender: MailSender | undefined, mail: MailMessage): DeliveryBlock | null {
+  if (mailOff(env)) return 'candidate_email_off'
+  if (!sender || !mailbox(mail.from)) return 'candidate_email_unavailable'
+  if (mailbox(mail.to[0]) !== mail.to[0]) return 'invalid_candidate_email_recipient'
+  const provider = env.RER_DEMO === '1' || env.AUTH_LOCAL === 'true' ? 'development' : env.MAIL_PROVIDER
+  try {
+    validateMessage(mail, provider)
+    return null
+  } catch {
+    return 'invalid_candidate_email_text'
+  }
+}
+
+async function prepareCandidateEmail(env: Bindings, candidate: Candidate, opening: Opening, selection: string) {
   const kind = emailKind(selection)
   const template = (await one<Template>(env, 'SELECT kind,revision,subject,body FROM wl_hiring_email_templates WHERE kind=?', kind))!
   const fields = { candidate_name: candidate.name, opening_name: opening.name }
   const render = (value: string) => value.replace(MERGE_FIELD, (_, field: keyof typeof fields) =>
     fields[field].replace(/[\x00-\x1f\x7f\u2028\u2029]/g, ' '))
-  const to = candidate.contact_email
-  insist(to && !/[<>]/.test(to), 'invalid_candidate_email_recipient')
-  const message = { kind, revision: template.revision, to, from: env.MAIL_FROM ?? '', subject: render(template.subject), text: render(template.body) }
-  insist(message.subject.length <= 998, 'invalid_candidate_email_text')
-  return { ...message, digest: await sha256Hex(JSON.stringify([candidate.id, message])) }
+  const message = { kind, revision: template.revision, to: candidate.contact_email, from: env.MAIL_FROM ?? '', subject: render(template.subject), text: render(template.body) }
+  const html = message.text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('\n', '<br>')
+  const mail: MailMessage = {
+    deliveryId: newId(), from: message.from, to: [message.to], subject: message.subject, text: message.text, html: `<div>${html}</div>`,
+    headers: { 'Auto-Submitted': 'auto-generated' },
+  }
+  const sender = operatorMail(env)
+  const digest = await sha256Hex(JSON.stringify([candidate.id, message]))
+  return { preview: { ...message, digest, blocked: blockedDelivery(env, sender, mail) }, sender, mail }
 }
 
-async function deliver(env: Bindings, id: string, message: Awaited<ReturnType<typeof previewCandidateEmail>>): Promise<Outcome> {
-  if (mailOff(env)) return { status: 'refused', failure: 'mail_off' }
-  const sender = operatorMail(env)
-  if (!sender || !message.from) return { status: 'failed', failure: 'mail_unavailable' }
-  const html = message.text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('\n', '<br>')
+export async function previewCandidateEmail(env: Bindings, candidate: Candidate, opening: Opening, selection: string) {
+  return (await prepareCandidateEmail(env, candidate, opening, selection)).preview
+}
+
+async function deliver(sender: MailSender, mail: MailMessage): Promise<Outcome> {
   try {
-    const result = await sender.send({
-      deliveryId: id, from: message.from, to: [message.to], subject: message.subject, text: message.text, html: `<div>${html}</div>`,
-      headers: { 'Auto-Submitted': 'auto-generated' },
-    })
+    const result = await sender.send(mail)
     if (result.status === 'accepted' || result.status === 'development') return { status: result.status, failure: null }
     if (result.status === 'uncertain') return { status: 'unconfirmed', failure: 'mail_unconfirmed' }
     return { status: 'refused', failure: 'mail_refused' }
@@ -91,12 +113,14 @@ async function deliver(env: Bindings, id: string, message: Awaited<ReturnType<ty
 
 export async function sendCandidateEmail(env: Bindings, actor: Actor, candidate: Candidate, opening: Opening, input: Input) {
   input.only(['application', 'kind', 'digest', 'returnTo'])
-  const message = await previewCandidateEmail(env, candidate, opening, input.text('kind'))
-  insist(message.digest === input.text('digest', { max: 64 }), 'stale', 409)
-  const { kind, revision } = message
-  const id = newId()
-  const source = 'EXISTS(SELECT 1 FROM wl_hiring_applications WHERE id=? AND opening_id=? AND contact_email=? AND name=?)'
-  const sourceParams = [candidate.id, opening.id, message.to, candidate.name]
+  const { preview, sender, mail } = await prepareCandidateEmail(env, candidate, opening, input.text('kind'))
+  insist(preview.digest === input.text('digest', { max: 64 }), 'stale', 409)
+  insist(!preview.blocked && sender, preview.blocked ?? 'candidate_email_unavailable', 409)
+  const { kind, revision } = preview
+  const id = mail.deliveryId
+  const source = `EXISTS(SELECT 1 FROM wl_hiring_applications a JOIN wl_hiring_openings o ON o.id=a.opening_id
+    WHERE a.id=? AND o.id=? AND a.contact_email=? AND a.name=? AND o.name=?)`
+  const sourceParams = [candidate.id, opening.id, preview.to, candidate.name, opening.name]
   const live = authority(actor, opening.id)
   // Reserve before contacting the provider. A replay or an interrupted response cannot send again.
   try {
@@ -120,7 +144,7 @@ export async function sendCandidateEmail(env: Bindings, actor: Actor, candidate:
   const current = authority(actor, opening.id)
   const permitted = await one(env, `SELECT 1 FROM wl_hiring_email_deliveries WHERE id=? AND ${source} AND ${current.sql}`,
     id, ...sourceParams, ...current.params)
-  const outcome: Outcome = permitted ? await deliver(env, id, message) : { status: 'refused', failure: 'access_changed' }
+  const outcome: Outcome = permitted ? await deliver(sender, mail) : { status: 'refused', failure: 'access_changed' }
   try {
     await commit(env, [
       guard(env, 'stale', 'EXISTS(SELECT 1 FROM wl_hiring_email_deliveries WHERE id=?)', id),
