@@ -96,6 +96,8 @@ export async function moveRows(env: Bindings, rowTargets: RowTarget[], ids: Map<
         SELECT ?2, ?3, ?4, ?5, ?6, ?7, ?8, json_object(${columns.map(column => `'${column}', t.${column}`).join(', ')}), ?9 FROM ${target.table} t WHERE ${meta.rowid ? 't.rowid' : `json_array(${meta.pk.map(column => `t.${column}`).join(', ')})`} IN (SELECT value FROM json_each(?1))`,
         JSON.stringify(list), erasureId, target.id, target.table, target.item.class, target.item.rule, target.item.expiry, target.item.hold, at))
     }
+    // A hold keeps the reviewer's original attribution in custody. Peers still own their records.
+    if (['wl_self_changes:requested_by', 'wl_self_decisions:decided_by', 'wl_benefit_files:recorded_by'].includes(target.id)) continue
     // Peer awards and shared signing records stay live with anonymized attribution.
     // Holds preserve the original in restricted custody before that redaction.
     if (target.id !== COMPENSATION_AUTHORSHIP && !(target.id.startsWith('wl_sign_') || ['signature_reviews', 'signature_cohorts'].includes(target.id) || target.table === 'wl_sign_reviews')) deletions.push(stmt(env, `DELETE FROM ${target.table} WHERE ${where}`, JSON.stringify(list)))

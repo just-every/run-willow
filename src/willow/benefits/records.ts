@@ -158,10 +158,11 @@ export async function benefitsFile(env: Bindings, actor: Actor, id: string, kind
   return fileResponse(bytes, file.filename)
 }
 
-export function benefitsAwaitingConfirmation(env: Bindings) {
+export function benefitsAwaitingConfirmation(env: Bindings, person?: string) {
   return all<{ id: string; person_id: string; requested_by: string; decided_at: number }>(env,
     `SELECT c.id,c.person_id,c.requested_by,d.decided_at
     FROM wl_benefit_life_events e JOIN wl_self_changes c ON c.id=e.change_id
     JOIN wl_self_decisions d ON d.change_id=c.id AND d.outcome='approved'
-    WHERE NOT EXISTS(SELECT 1 FROM wl_benefit_files f WHERE f.change_id=c.id AND f.kind='confirmation')`)
+    WHERE NOT EXISTS(SELECT 1 FROM wl_benefit_files f WHERE f.change_id=c.id AND f.kind='confirmation')
+    ${person ? 'AND c.person_id=?' : ''}`, ...(person ? [person] : []))
 }

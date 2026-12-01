@@ -33,8 +33,26 @@ const GOALS = '(SELECT id FROM wl_goals WHERE person_id = ?1)'
 const OP = '(SELECT id FROM oa_operators WHERE lower(email) = ?5)'
 const APPS = "(SELECT id FROM wl_hiring_applications WHERE ?3 <> '' AND lower(contact_email) = ?3)"
 const SELFC = '(SELECT id FROM wl_self_changes WHERE person_id = ?1)'
+const BENEFITS = "(SELECT id FROM wl_self_changes WHERE person_id = ?1 AND kind = 'benefits')"
+// Keep the election, decision, evidence and receipt together through the last recorded action.
+const benefitsDate = { ms: `(SELECT MAX(at) FROM (
+  SELECT recorded_at AS at FROM wl_benefit_files WHERE change_id IN ${BENEFITS}
+  UNION ALL SELECT decided_at AS at FROM wl_self_decisions WHERE change_id IN ${BENEFITS}
+))` }
 const SURVEYA = '(SELECT id FROM wl_survey_answers WHERE member_id = ?2)'
-const MEMBER_ROWS = (table: string, column: string): Store => ({ id: `${table}:${column}`, table, label: `${table.replace(/^wl_/, '').replace(/_/g, ' ')} authored by the person`, kind: 'authored', from: `${table} t WHERE t.${column} = ?2${table === 'wl_comp_records' || table === 'wl_sign_requests' ? ' AND t.person_id <> ?1' : ['wl_sign_events', 'wl_sign_payloads'].includes(table) ? ' AND t.request_id NOT IN (SELECT id FROM wl_sign_requests WHERE person_id=?1)' : ''}` })
+const peerRows: Record<string, string> = {
+  wl_comp_records: 't.person_id <> ?1',
+  wl_sign_requests: 't.person_id <> ?1',
+  wl_sign_events: 't.request_id NOT IN (SELECT id FROM wl_sign_requests WHERE person_id=?1)',
+  wl_sign_payloads: 't.request_id NOT IN (SELECT id FROM wl_sign_requests WHERE person_id=?1)',
+  wl_self_changes: 't.person_id <> ?1',
+  wl_self_decisions: `t.change_id NOT IN ${SELFC}`,
+  wl_benefit_files: `t.change_id NOT IN ${SELFC}`,
+}
+const MEMBER_ROWS = (table: string, column: string): Store => ({
+  id: `${table}:${column}`, table, label: `${table.replace(/^wl_/, '').replace(/_/g, ' ')} authored by the person`,
+  kind: 'authored', from: `${table} t WHERE t.${column} = ?2${peerRows[table] ? ' AND ' + peerRows[table] : ''}`,
+})
 
 const cls = (key: ClassKey): Kind => ({ class: key })
 const s = (id: string, table: string, label: string, kind: Kind, from: string, extra: Partial<Store> = {}): Store => ({ id, table, label, kind, from: `${table} t WHERE ${from}`, ...extra })
@@ -119,10 +137,12 @@ export const STORES: Store[] = [
   s('performance_entry_decisions','wl_self_decisions','Authored performance decisions',cls('personnel'),"t.change_id IN (SELECT id FROM wl_self_changes WHERE person_id=?1 AND kind='performanceEntry')",{ms:'t.decided_at'}),
   s('training_changes', 'wl_self_changes', 'Training proposals', cls('personnel'), "t.person_id = ?1 AND t.kind='training'", { ms: 't.requested_at' }),
   s('training_change_decisions', 'wl_self_decisions', 'Training proposal decisions', cls('personnel'), "t.change_id IN (SELECT id FROM wl_self_changes WHERE person_id=?1 AND kind='training')", { ms: 't.decided_at' }),
-  s('benefit_files', 'wl_benefit_files', 'Life-event evidence and carrier confirmations', 'erase', `t.change_id IN ${SELFC}`, { ms: 't.recorded_at' }),
-  s('benefit_events', 'wl_benefit_life_events', 'Life-event elections', 'erase', `t.change_id IN ${SELFC}`),
-  s('self_changes', 'wl_self_changes', 'Personal-detail change requests', 'erase', "t.person_id = ?1 AND t.kind NOT IN ('training','performanceEntry')", { ms: 't.requested_at' }),
-  s('self_decisions', 'wl_self_decisions', 'Personal-detail change decisions', 'erase', "t.change_id IN (SELECT id FROM wl_self_changes WHERE person_id=?1 AND kind NOT IN ('training','performanceEntry'))", { ms: 't.decided_at' }),
+  s('benefit_files', 'wl_benefit_files', 'Life-event evidence and carrier confirmations', cls('personnel'), `t.change_id IN ${BENEFITS}`, benefitsDate),
+  s('benefit_events', 'wl_benefit_life_events', 'Life-event elections', cls('personnel'), `t.change_id IN ${BENEFITS}`, benefitsDate),
+  s('benefit_requests', 'wl_self_changes', 'Dependent coverage requests', cls('personnel'), "t.person_id = ?1 AND t.kind='benefits'", benefitsDate),
+  s('benefit_decisions', 'wl_self_decisions', 'Dependent coverage decisions', cls('personnel'), `t.change_id IN ${BENEFITS}`, benefitsDate),
+  s('self_changes', 'wl_self_changes', 'Personal-detail change requests', 'erase', "t.person_id = ?1 AND t.kind NOT IN ('training','performanceEntry','benefits')", { ms: 't.requested_at' }),
+  s('self_decisions', 'wl_self_decisions', 'Personal-detail change decisions', 'erase', "t.change_id IN (SELECT id FROM wl_self_changes WHERE person_id=?1 AND kind NOT IN ('training','performanceEntry','benefits'))", { ms: 't.decided_at' }),
   s('self_reconciliation', 'wl_self_reconciliation', 'Personal-detail reconciliation', 'erase', `t.change_id IN ${SELFC}`, { ms: 't.recorded_at' }),
   s('company_prefs', 'wl_company_preferences', 'Company-home celebration preferences', 'erase', 't.person_id = ?1'),
   s('company_acks', 'wl_company_acknowledgements', 'Announcement acknowledgments', 'erase', 't.member_id = ?2', { ms: 't.at' }),

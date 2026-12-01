@@ -8,7 +8,7 @@ import { mkdtemp, mkdir, copyFile, writeFile, readFile, rm } from 'node:fs/promi
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { command } from './cli.mjs'
-import { freePort, harness } from './harness.mjs'
+import { file as upload, freePort, harness } from './harness.mjs'
 import { fixture, day } from './regression-fixture.mjs'
 import { readArchive } from '@runeditrun/rer/modules/portability'
 import { enabledArchive } from './restore-archive-fixture.mjs'
@@ -127,6 +127,16 @@ try {
   await signatureTemplateProof(server,owner,s)
   const signingState=await signingRestoreSource(server,owner,s)
   const signatureDefinitions=await api('signature-templates',owner)
+  const election = { dependentName: 'Alex', dependentBirthDate: day(-6), carrier: 'Example carrier', plan: 'Family plan', effectiveDate: day(7) }
+  const evidence = Buffer.alloc(1_000_000, 0x9b), carrierReceipt = Buffer.from('Carrier confirmation for Alex')
+  const { id: benefitId } = await api('benefits.request', s.employee.cookie, {
+    ...election, eventType: 'birth', eventDate: election.dependentBirthDate, file: upload('birth.bin', evidence),
+  })
+  await api('self.decide', s.hr.cookie, { change: benefitId, decision: 'approve', comment: 'Birth evidence reviewed' })
+  await api('benefits.confirm', s.hr.cookie, { ...election, change: benefitId, reference: 'Family receipt', file: upload('receipt.txt', carrierReceipt) })
+  const benefitPath = `benefits/${benefitId}`
+  const benefitBefore = await api(benefitPath, s.employee.cookie)
+  const decisionBefore = await api(`self-changes/${benefitId}`, s.employee.cookie)
   const policyFollowup=await api('policy.escalate',s.employee.cookie,{})
   // Native level-bound credentials are environment authority, never portable data.
   const credentialReview = await api('level.preview', owner, { kind: 'level', name: 'synthetic-willow-restore-credential', permissions: [], scope: { kind: 'everyone' } })
@@ -282,6 +292,13 @@ try {
   await signingRestoreProof(destination,newOwner,htmlEmployee,signingState)
   assert.deepEqual(await after('signature-templates',newOwner),signatureDefinitions,'Native template versions, exact digests, placements and historical approvals survive the actual CLI restore')
   await after('signature-templates',owner,undefined,401)
+  assert.deepEqual(await after(benefitPath, htmlEmployee), benefitBefore)
+  assert.deepEqual(await after(`self-changes/${benefitId}`, htmlEmployee), decisionBefore)
+  for (const [kind, original] of [['evidence', evidence], ['confirmation', carrierReceipt]]) {
+    const response = await destination.raw(`/app/${benefitPath}?file=${kind}`, { cookie: htmlEmployee })
+    assert.equal(response.status, 200)
+    assert.ok(Buffer.from(await response.arrayBuffer()).equals(original), `Restored ${kind} matches the original bytes`)
+  }
   const restoredTemplateSource=await destination.raw(signatureDefinitions[0].sourceUrl,{cookie:newOwner})
   assert.equal(restoredTemplateSource.status,200,'The pinned shared PDF remains in destination custody')
   assert.equal((await fetch(restored + '/api/willow/people', { headers: { authorization: `Bearer ${credential.token}` } })).status, 401, 'A source bearer credential cannot authenticate after restore')

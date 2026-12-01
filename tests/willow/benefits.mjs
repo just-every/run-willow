@@ -8,7 +8,7 @@ try {
   await h.raw('/auth/bootstrap', { body: { token: h.vars.SETUP_TOKEN, displayName: 'Owner' } })
   const owner = await h.signIn(h.vars.OWNER_EMAIL)
   await h.raw('/setup', { cookie: owner, form: new URLSearchParams({ confirm: 'yes' }) })
-  const { staff, api } = await fixture(h, owner)
+  const { staff, api, templates } = await fixture(h, owner)
   const employee = staff.employee.cookie, hr = staff.hr.cookie
   const manager = staff.managera.cookie, payroll = staff.payroll.cookie
   const as = (cookie, action, body, status) => h.api(action, cookie, body, status)
@@ -147,11 +147,35 @@ try {
   const retention = await as(owner, `erasure/preview?person=${staff.employee.person}`)
   assert.equal(retention.items.find(item => item.id === 'benefit_files').rows, 5)
   assert.equal(retention.items.find(item => item.id === 'benefit_events').rows, 3)
+  assert.ok(!retention.blockers.some(blocker => blocker.kind === 'pending_carrier_confirmation'))
 
   // Removing HR authority immediately closes evidence access in the same browser session.
   await api('member.permissions', { member: staff.hr.member, permissions: ['people.manage'] })
   await read(hr, 404)
   await html(`${path}?file=evidence`, hr, 404)
+  // A hold on a departing HR reviewer keeps their original attribution in custody.
+  // Their departure must leave the employee's decision and carrier receipt usable.
+  const reviewer = staff.hr
+  await api('leaver.start', { period: reviewer.period, template: templates.leaver, endDate: day(-1), reason: 'Resigned' })
+  for (const open of (await api(`people/${reviewer.person}`)).cases.filter(item => item.status === 'open')) {
+    for (const task of (await api(`cases/${open.id}`)).tasks.filter(task => task.status === 'open')) {
+      await api('task.complete', { task: task.id, evidence: 'Reviewed departure' })
+    }
+    await api('case.complete', { case: open.id })
+  }
+  await api('retention.adopt', { version: '2026-10-21' })
+  await api('hold.place', { scope: 'person', ref: reviewer.person, reason: 'Personnel review', reviewDate: day(30) })
+  await api('erasure.request', { person: reviewer.person, source: 'own_request', receivedOn: today })
+  const preview = await api(`erasure/preview?person=${reviewer.person}`)
+  assert.deepEqual(preview.blockers, [])
+  await api('erasure.confirm', { person: reviewer.person, digest: preview.digest })
+  assert.equal((await read()).status, 'carrier_confirmed')
+  assert.equal(await html(`${path}?file=confirmation`, employee), Buffer.from(confirmationFile.base64, 'base64').toString())
+  const decision = (await as(employee, `self-changes/${id}`)).decision
+  assert.equal(decision.comment, 'Evidence reviewed')
+  assert.notEqual(decision.by, reviewer.member)
+  const held = (await api('retained')).records
+  assert.ok(held.some(r => r.table === 'wl_benefit_files' && r.hold && r.values.change_id === id && r.values.recorded_by === reviewer.member))
   console.log('BENEFITS-001 private birth and marriage requests, HR review, dated elections and matching carrier confirmation PASS')
 } finally {
   await h.close()

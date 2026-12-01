@@ -88,6 +88,9 @@ try {
   const leave = await h.api('leave.request', quinnCookie, { account: quinnAccount, startDate: day(3), endDate: day(3), reason: 'synthetic-willow-5' })
   await api('leave.decide', { request: leave.id, decision: 'approve' })
   const signing = await retentionSignatures(h, owner, s, { person: q, cookie: quinnCookie }, directory)
+  const coverage = { dependentName: 'Child', dependentBirthDate: today, carrier: 'Example carrier', plan: 'Family', effectiveDate: day(7) }
+  const benefit = await h.api('benefits.request', quinnCookie, { eventType: 'birth', eventDate: today, ...coverage, file: text('Life-event evidence') })
+  await as('hr', 'self.decide', { change: benefit.id, decision: 'approve', comment: 'Reviewed' })
   const leaver = await api('leaver.start', { period: quinn.period, template: f.templates.leaver, endDate: day(-1), reason: 'Resigned' })
 
   // Before any decision: every blocker is named and nothing can be confirmed.
@@ -117,6 +120,9 @@ try {
 
   // The pending upload is explicitly rejected before erasure; its unpublished bytes remain category custody.
   await as('hr','self.decide',{change:pendingDocument.id,decision:'reject',comment:'Do not publish a document while this erasure is being reviewed'})
+
+  assert.ok(first.blockers.some(b => b.kind === 'pending_carrier_confirmation' && b.ref === benefit.id))
+  await as('hr', 'benefits.confirm', { change: benefit.id, ...coverage, reference: 'Carrier receipt', file: text('Carrier confirmation') })
 
   // The owner clears each blocker through the owner-only doors.
   for (const open of (await api(`people/${q}`)).cases.filter(item => item.status === 'open')) {
@@ -150,6 +156,11 @@ try {
   assert.equal(item[`documents:${offers}`].disposition, 'retained')
   assert.equal(item[`documents:${offers}`].expiry, years(today, 1))
   assert.equal(item.terms.expiry, years(today, 4), 'the confirmed California rule lengthens payroll records, counted from the latest record')
+  for (const store of ['benefit_requests', 'benefit_events', 'benefit_decisions', 'benefit_files']) {
+    assert.equal(item[store].class, 'personnel')
+    assert.equal(item[store].expiry, years(today, 1))
+    assert.equal(item[store].disposition, 'retained')
+  }
   assert.equal(item.cases.expiry, years(today, 1))
   assert.equal(item.eeo.expiry, years(today, 1))
   assert.equal(item.people.disposition, 'held', 'identity stays while anything is held')
@@ -220,6 +231,9 @@ try {
   assert.ok(JSON.stringify(retainedTraining).includes('synthetic-willow-20512 retained certificate'),'Retained training evidence stays in restricted custody')
   assert.ok(JSON.stringify(retainedTraining).includes('synthetic-willow-20514 reviewed completion'),'Approved training proposal bytes retain personnel custody')
   assert.ok(JSON.stringify(retainedTraining).includes('synthetic-willow-20515 retained private note'),'Private meeting notes retain personnel custody')
+  await api(`benefits/${benefit.id}`, undefined, 404)
+  const retainedFiles = retainedTraining.records.filter(r => r.table === 'wl_benefit_files' && r.values.change_id === benefit.id)
+  assert.deepEqual(retainedFiles.map(r => Buffer.from(r.values.content_base64, 'base64').toString()).sort(), ['Carrier confirmation', 'Life-event evidence'])
   const erasedPerformance=await api('performance')
   assert.ok(!erasedPerformance.fieldEntries.some(row=>row.person===q),'Erasure removes private notes from ordinary performance reads')
   for(const choices of Object.values(erasedPerformance.entryPeople))assert.ok(!choices.some(row=>row.id===q),'Erased people cannot be selected for new performance records')
