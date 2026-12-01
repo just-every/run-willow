@@ -76,7 +76,8 @@ import { importErrorPage } from './ui/movein-error'
 import { directoryPage, personPage } from './ui/people'
 import { accessPage, customFieldsPage, employerPage, settingsPage } from './ui/settings'
 import { auditPage, batchPage, payrollPage, proposalPage, proposalsPage, reportsPage } from './ui/work'
-import { PAGE_DOORS, INVITATION_DOORS, PUBLIC_API_DOORS, match } from './doors'
+import { PAGE_DOORS, INVITATION_DOORS, PUBLIC_API_DOORS, CAREERS_DOORS, match } from './doors'
+import { careersPage, careersOpeningPage } from './ui/careers'
 import { route } from './views'
 import { connectionsPage } from './ui/connections'
 import { progressPage } from './ui/progress'
@@ -100,6 +101,11 @@ function failure(error: unknown): { code: string; status: number; detail?: unkno
 export async function willowResponse(request: Request, original: Bindings): Promise<Response | null> {
   const env = runtimeBindings(original)
   const url = new URL(request.url)
+  const career = match(CAREERS_DOORS, url.pathname)
+  if (career) {
+    if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, { status: 405, headers: { allow: 'GET, HEAD' } })
+    return career.name === 'careers' ? careersPage(env) : careersOpeningPage(env, career.id)
+  }
   if(url.pathname==='/api/willow/oauth/token')return oauthTokenResponse(env,request)
   const api = url.pathname.startsWith('/api/willow/')
   if (!request.headers.has('authorization')) {

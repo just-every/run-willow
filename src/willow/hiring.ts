@@ -6,7 +6,20 @@ import { all, auditRead, commit, guard, insist, json, newId, now, one, stmt } fr
 import type { Input } from './input'
 import { store, serve } from './files'
 
-interface Opening { id: string; name: string; stages: string; revision: number; created_at: number }
+type PostingStatus = 'draft' | 'approved' | 'published' | 'closed'
+interface Opening {
+ id: string; name: string; stages: string; revision: number; created_at: number
+ posting_status: PostingStatus
+ posting_description: string | null
+ posting_location: string | null
+ posting_pay_min: number | null
+ posting_pay_max: number | null
+ posting_pay_period: 'hour' | 'year' | null
+}
+type PublicPosting = {
+ id: string; name: string; description: string; location: string
+ payMin: number; payMax: number; payPeriod: 'hour' | 'year'
+}
 interface Application { id: string; opening_id: string; name: string; contact_email: string; source: string; stage: string; revision: number; created_at: number }
 const hr = (actor: Actor) => can(actor, 'people.manage')
 
@@ -21,7 +34,7 @@ async function application(env: Bindings, actor: Actor, id: string) {
  return { row, opening: await opening(env, actor, row.opening_id) }
 }
 // Recheck current access and the team revision inside every business transaction.
-function accessGuard(env: Bindings, actor: Actor, row: Opening, admin = false) {
+function accessGuard(env: Bindings, actor: Actor, row: Pick<Opening, 'id' | 'revision'>, admin = false) {
  return guard(env, 'stale', `EXISTS(SELECT 1 FROM wl_hiring_openings WHERE id=? AND revision=?)
  AND EXISTS(SELECT 1 FROM wl_members WHERE id=? AND status='active')
  AND (?=1 OR EXISTS(SELECT 1 FROM wl_effective_permissions WHERE member_id=? AND permission='people.manage')
@@ -46,9 +59,61 @@ export async function createHiringOpening(env: Bindings, actor: Actor, input: In
  const name = input.text('name'), stages = input.list('stages'), members = input.list('members')
  insist(stages.length >= 2 && stages.length <= 20 && new Set(stages).size === stages.length && stages.every(s => s.length <= 80), 'invalid_stages')
  const id = newId(), at = now(), team = await teamStatements(env, id, members)
- await commit(env, [stmt(env, 'INSERT INTO wl_hiring_openings(id,name,stages,created_at) VALUES (?,?,?,?)', id, name, JSON.stringify(stages), at), accessGuard(env, actor, { id, name, stages: JSON.stringify(stages), revision: 1, created_at: at }, true), ...team],
+ await commit(env, [stmt(env, 'INSERT INTO wl_hiring_openings(id,name,stages,created_at) VALUES (?,?,?,?)', id, name, JSON.stringify(stages), at), accessGuard(env, actor, { id, revision: 1 }, true), ...team],
  { actor: actor.id, action: 'hiring.opening.create', subject: id })
  return { id, revision: 1 }
+}
+
+const postingActions = {
+ approved: { from: 'draft', action: 'approve' },
+ published: { from: 'approved', action: 'publish' },
+ closed: { from: 'published', action: 'close' },
+} as const
+
+export function changePosting(status: keyof typeof postingActions) {
+ return async (env: Bindings, actor: Actor, input: Input) => {
+  requirePermission(actor, 'people.manage')
+  const job = await opening(env, actor, input.text('opening'))
+  const revision = input.integer('revision', { min: 1 })
+  const { from, action } = postingActions[status]
+  insist(job.revision === revision, 'stale', 409)
+  insist(job.posting_status === from, 'invalid_posting_transition', 409)
+  const statements = [guard(env, 'stale', `EXISTS(
+    SELECT 1 FROM wl_hiring_openings WHERE id=? AND revision=? AND posting_status=?
+  ) AND EXISTS(
+    SELECT 1 FROM oa_sessions s JOIN oa_operators o ON o.id=s.operator_id
+    JOIN wl_members m ON m.email=lower(o.email)
+    WHERE s.id=? AND m.id=? AND m.status='active' AND o.status='active'
+      AND s.revoked_at IS NULL AND s.operator_version=o.version AND s.expires_at>?
+      AND (o.role='owner' OR EXISTS(SELECT 1 FROM wl_effective_permissions
+        WHERE member_id=m.id AND permission='people.manage'))
+  )`, job.id, revision, from, actor.sessionId, actor.id, now())]
+  if (status === 'approved') {
+   const description = input.text('description', { max: 8000 }), location = input.text('location')
+   const payMin = input.integer('payMin', { min: 1, max: 10_000_000 })!
+   const payMax = input.integer('payMax', { min: payMin, max: 10_000_000 })!
+   const payPeriod = input.text('payPeriod')
+   insist(payPeriod === 'hour' || payPeriod === 'year', 'invalid_payPeriod')
+   statements.push(stmt(env, `UPDATE wl_hiring_openings
+     SET posting_description=?,posting_location=?,posting_pay_min=?,posting_pay_max=?,posting_pay_period=? WHERE id=?`,
+     description, location, payMin, payMax, payPeriod, job.id))
+  }
+  statements.push(stmt(env, 'UPDATE wl_hiring_openings SET posting_status=?,revision=revision+1 WHERE id=?', status, job.id))
+  await commit(env, statements, { actor: actor.id, action: `hiring.posting.${action}`, subject: job.id })
+  return { id: job.id, revision: job.revision + 1, status }
+ }
+}
+
+const publicPosting = `SELECT id,name,posting_description AS description,posting_location AS location,
+ posting_pay_min AS payMin,posting_pay_max AS payMax,posting_pay_period AS payPeriod
+ FROM wl_hiring_openings WHERE posting_status='published'`
+
+export function careersOpenings(env: Bindings) {
+ return all<PublicPosting>(env, `${publicPosting} ORDER BY name,id`)
+}
+
+export function careersOpening(env: Bindings, id: string) {
+ return one<PublicPosting>(env, `${publicPosting} AND id=?`, id)
 }
 export async function setHiringTeam(env: Bindings, actor: Actor, input: Input) {
  requirePermission(actor, 'people.manage')
