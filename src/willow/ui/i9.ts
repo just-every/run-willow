@@ -67,7 +67,7 @@ function representativeForm(id: string, path: string, version: number, first: nu
 }
 
 type Revision = Awaited<ReturnType<typeof readI9>>['revisions'][number]
-function signedRecord(revision: Revision, path: string) {
+function signedRecord(revision: Revision, path: string, superseded: boolean) {
   const { section, version, sectionOneVersion, fields } = revision
   const values: [string, string][] = section === 1 ? [
     ...I9_EMPLOYEE_FIELDS.map(([key, label]): [string, string] => [label, fields[key]]),
@@ -82,6 +82,7 @@ function signedRecord(revision: Revision, path: string) {
   ]
   return h`<section class="card"><h2>Section ${section}, signed revision ${version}</h2>
     <p>Form edition ${revision.edition} · Signed by ${revision.signedName} on ${revision.signedOn}</p>
+    ${superseded ? h`<p>Superseded revision</p>` : ''}
     ${sectionOneVersion ? h`<p>Based on <a href="${path}?section=1&amp;version=${sectionOneVersion}">Section 1 revision ${sectionOneVersion}</a>.</p>` : ''}
     <p>${revision.attestation}</p><dl class="facts">${[...values, ['Reason for correction', fields.correctionReason]].filter(([, value]) => value).map(([label, value]) => h`<dt>${label}</dt><dd>${value}</dd>`)}</dl>
   </section>`
@@ -95,7 +96,9 @@ export async function i9Page(env: Bindings, actor: Actor, id: string, url: URL) 
   return page('Form I-9', actor, h`
     <p class="back"><a href="${record.historical ? path : `/app/cases/${id}`}">${record.historical ? '← Current I-9 record' : '← Joiner case'}</a></p>
     <h1>Form I-9</h1><p>${record.name} · First day of employment ${record.startDate}</p>
-    ${record.revisions.map(revision => signedRecord(revision, path))}
+    ${record.revisions.map(revision => signedRecord(revision, path, revision.section === 1
+      ? revision.version !== record.first
+      : revision.version !== record.second || revision.sectionOneVersion !== record.first))}
     ${record.historical ? '' : h`
       <p>Form edition ${I9_EDITION}. Consult the <a href="https://www.uscis.gov/i-9">USCIS instructions and lists of acceptable documents</a>.</p>
       ${representative && representative.sectionOneVersion !== record.first ? h`<p>Section 1 was corrected. Section 2 needs a new signature for the current revision.</p>` : ''}

@@ -124,6 +124,35 @@ try {
   const api = apiAt(origin)
   const f = await fixture({ api, signIn: (email,options) => server.signIn(email,options) }, owner)
   const { staff: s } = f
+  await api('employer.configure', owner, { name: 'Recovery example', timezone: 'UTC', country: 'US', currency: 'USD' })
+  const worksite = await api('location.create', owner, { name: 'US worksite', workState: 'CA', timezone: 'America/Los_Angeles' })
+  const i9Hire = await api('joiner.start', owner, {
+    template: f.templates.joiner, legalName: 'Jamie Archive', workEmail: 'i9-archive@example.com',
+    startDate: '2020-11-13', employmentType: 'full_time', jobTitle: 'Staff',
+    locationId: worksite.id, i9Representative: s.hr.member,
+  })
+  assert.equal((await api(`cases/${i9Hire.case}`, owner)).tasks.find(task => task.action === 'i9_section2').dueDate, '2020-11-18')
+  await api('access.give', owner, { person: i9Hire.person })
+  const i9Employee = await server.signIn('i9-archive@example.com', { requested: true })
+  const i9Path = `preboarding/i9/${i9Hire.case}`
+  const i9Section1 = {
+    case: i9Hire.case, version: 0, firstName: 'Jamie', lastName: 'Archive', address: '10 Archive Lane',
+    city: 'Oakland', state: 'CA', zip: '94601', birthDate: '1994-09-25',
+    citizenship: 'citizen', signedName: 'Jamie Archive', attest: 'yes',
+  }
+  await api('i9.section1', i9Employee, i9Section1)
+  await api('i9.section1', i9Employee, { ...i9Section1, version: 1, address: '11 Archive Lane', correctionReason: 'Corrected street number' })
+  await api('i9.section2', s.hr.cookie, {
+    case: i9Hire.case, version: 0, sectionOneVersion: 2, signedName: 'Recovery Representative', attest: 'yes',
+    documentPath: 'a', a1Title: 'US passport', a1Issuer: 'US Department of State', a1Number: 'INVENTED-PASSPORT',
+    a1Expires: day(900), representativeTitle: 'HR', employerName: 'Recovery example', employerAddress: '4 Archive Lane',
+    employerCity: 'Oakland', employerState: 'CA', employerZip: '94601',
+  })
+  await api('i9.everify', s.hr.cookie, { case: i9Hire.case, version: 0, status: 'pending', reference: 'INVENTED-CASE' })
+  const i9Current = await api(i9Path, s.hr.cookie)
+  const i9HistoryPath = i9Path + '?section=1&version=1'
+  const i9History = await api(i9HistoryPath, s.hr.cookie)
+  await api('employer.configure', owner, { name: 'Recovery example', timezone: 'UTC', country: 'AU', currency: 'AUD' })
   await signatureTemplateProof(server,owner,s)
   const signingState=await signingRestoreSource(server,owner,s)
   const signatureDefinitions=await api('signature-templates',owner)
@@ -209,6 +238,13 @@ try {
   for(const table of ['wl_sign_templates','wl_sign_template_approvals']) assert.ok(header.tables.some(t=>t.name===table),'Native signature definitions and approval history enter the owner archive')
   assert.ok(!header.tables.some(t => /^oa_/.test(t.name)), 'auth credentials, sessions and tokens excluded')
   const items = records.filter(r => r.kind === 'part').flatMap(r => r.items)
+  const i9Rows = entries => entries
+    .filter(item => item.row?.case_id === i9Hire.case && (['wl_i9_revisions', 'wl_i9_everify_events'].includes(item.table) ||
+      item.table === 'wl_case_tasks' && item.row.action?.startsWith('i9_')))
+    .sort((a, b) => a.table.localeCompare(b.table) || (a.row.section ?? a.row.position ?? 0) - (b.row.section ?? b.row.position ?? 0) ||
+      (a.row.version ?? 0) - (b.row.version ?? 0))
+  const originalI9Rows = i9Rows(items)
+  assert.equal(originalI9Rows.length, 6, 'The archive includes both assignments, three signatures and the E-Verify event')
   assert.ok(!items.some(item => ['wl_api_credentials', 'wl_api_credential_limits','wl_oauth_tokens','wl_oauth_codes','wl_oauth_refresh','wl_webhooks','wl_webhook_deliveries'].includes(item.table)), 'Credential custody and limits have no archived rows')
   for (const table of ['wl_eeo_answers', 'wl_eeo_recorded', 'wl_contractor_status']) assert.ok(items.some(item => item.table === table), `EEO-001: ${table} is in the owner archive`)
   // ROLE-001: portable authority is the exact union of direct and assigned grants.
@@ -306,6 +342,13 @@ try {
   await assert.rejects(destination.signIn('ended@example.com'), /no sign-in message/)
   console.log('restored ended: denied; source cookie/token: denied; IDs/grants: preserved')
   assert.deepEqual(failures, [], 'every active restored member can sign in')
+  assert.deepEqual(await after(i9Path, cookies.hr), i9Current, 'Restore preserves the named representative, current signatures and E-Verify history')
+  assert.deepEqual(await after(i9HistoryPath, cookies.hr), i9History, 'Restore preserves superseded signed evidence')
+  await after(i9Path, newOwner, undefined, 404)
+  await after(i9HistoryPath, cookies.payroll, undefined, 404)
+  const restoredI9Employee = await destination.signIn('i9-archive@example.com')
+  assert.deepEqual((await after(i9Path, restoredI9Employee)).revisions, i9Current.revisions)
+  assert.equal((await after(i9Path, restoredI9Employee)).eVerify, undefined)
   for (const [who, expected] of [['employee', 'member'], ['payroll', 'member'], ['hr', 'admin'], ['invited', 'member']]) {
     const session = await (await request(restored, '/auth/session', cookies[who])).json()
     assert.equal(session.operator.role, expected)
@@ -393,6 +436,13 @@ try {
   assert.equal(resumed.model.selected, 'restore-proof-model')
   for (const notice of noticeHistory) assert.deepEqual(resumed.history.find(row => row.id === notice.id), notice, 'old deliveries never replay')
   await destination.close(); destination = null
+  await command(target, ['export', '--output', 'exports/roundtrip.rer'])
+  const roundtrip = await readFile(join(target, 'exports/roundtrip.rer'))
+  const restoredI9Rows = []
+  for await (const record of readArchive(new ReadableStream({ start(c) { c.enqueue(roundtrip); c.close() } }))) {
+    if (record.kind === 'part') restoredI9Rows.push(...i9Rows(record.items))
+  }
+  assert.deepEqual(i9Rows(restoredI9Rows), originalI9Rows, 'Import and re-export preserve every I-9 and E-Verify row field')
   server = await harness({persistTo:join(source,'.wrangler/state'),port:sourcePort,bindings:modelBindings,provider:provider('source')})
   const unchangedOwner = await server.signIn('owner@example.com')
   assert.equal((await api('policy-escalations',unchangedOwner)).find(row=>row.id===policyFollowup.id).status,'open','Restored HR contact completion leaves the source request unchanged')

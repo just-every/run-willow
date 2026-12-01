@@ -27,6 +27,7 @@ const ERRORS: Record<string, string> = {
   i9_invalid_representative: 'Choose an active owner or employer-wide HR member other than the employee.',
   i9_representative_required: 'Choose an I-9 representative before setting a Section 2 due date.',
   i9_due_before_start: 'The Section 2 due date must be on or after the employee’s start date.',
+  i9_section1_due_on_start: 'Section 1 is due on the employee’s start date.',
   i9_authorization_identifier_required: 'Enter one work authorization identifier.',
   i9_authorization_expiration_required: 'Enter the authorization expiration date or check that the authorization has no expiration.',
   i9_passport_country_required: 'Enter both the passport number and its country of issuance.',

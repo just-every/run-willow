@@ -69,6 +69,7 @@ export async function workSources(env: Bindings, defaultDays: number): Promise<W
  const restricted = i9Action(t.action)
  const responsible = (a: Actor) => answersFor(a,t,t)
  add(restricted?'i9-task':'task',t,t.title,`/app/cases/${t.case_id}`,t.due_date,a=>responsible(a) || !restricted && sees(a,t.person_id,'lifecycle'),responsible,t.assigned_member_id,t.failure?'External or assigned work failed; evidence still required':blocked.length?`Blocked by ${blocked.length} prerequisite(s)`:t.system?'External evidence required':'Task open')
+ if (restricted && blocked.length) result.at(-1)!.notificationAllowed = false
  }
  const cases = await all(env, `SELECT c.*,t.required_fields FROM wl_cases c JOIN wl_templates t ON t.id=c.template_id WHERE c.status='open'`)
  for (const c of cases) {

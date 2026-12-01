@@ -7,6 +7,7 @@ import { requireDate, today } from './dates'
 import type { Input } from './input'
 import { workMembers, workSources } from './work-sources'
 import { approvalAssignments, workAuthority } from './work-approval'
+import { rescheduleI9Task } from './preboarding/i9'
 
 export async function workPolicy(env: Bindings) {
  const row = await one<Row>(env,'SELECT * FROM wl_work_policy WHERE singleton=1')
@@ -85,7 +86,9 @@ export async function scheduleWork(env: Bindings, actor: Actor, input: Input) {
  insist(state.members.some(a=>a.id===owner && workAuthority(source,a)),'unauthorized_owner',403)
  insist(!substitute || substitute!==owner && state.members.some(a=>a.id===substitute && workAuthority(source,a)),'unauthorized_substitute',403)
  const due = requireDate(input.text('dueDate'),'invalid_dueDate'), next = input.text('nextAction',{max:300})
- await commit(env,[guard(env,'stale','EXISTS(SELECT 1 FROM wl_work_schedule WHERE source=? AND revision=?)',key,revision),stmt(env,'UPDATE wl_work_schedule SET owner=?,substitute=?,due_date=?,next_action=?,revision=?,updated_by=?,updated_at=? WHERE source=?',owner,substitute||null,due,next,newId(),actor.id,now(),key),...(source.kind==='task'?[stmt(env,"UPDATE wl_case_tasks SET due_date=? WHERE id=? AND status='open'",due,source.key.slice(5))]:[]),workHistory(env,key,actor.id,'schedule.changed',{before:{owner:current.owner,substitute:current.substitute,dueDate:current.due_date,nextAction:current.next_action},after:{owner,substitute:substitute||null,dueDate:due,nextAction:next}})],{actor:actor.id,action:'work.schedule',subject:key})
+ const lifecycle = source.kind === 'i9-task' ? await rescheduleI9Task(env,actor,key.slice('i9-task:'.length),due)
+  : source.kind === 'task' ? [stmt(env,"UPDATE wl_case_tasks SET due_date=? WHERE id=? AND status='open'",due,key.slice('task:'.length))] : []
+ await commit(env,[guard(env,'stale','EXISTS(SELECT 1 FROM wl_work_schedule WHERE source=? AND revision=?)',key,revision),...lifecycle,stmt(env,'UPDATE wl_work_schedule SET owner=?,substitute=?,due_date=?,next_action=?,revision=?,updated_by=?,updated_at=? WHERE source=?',owner,substitute||null,due,next,newId(),actor.id,now(),key),workHistory(env,key,actor.id,'schedule.changed',{before:{owner:current.owner,substitute:current.substitute,dueDate:current.due_date,nextAction:current.next_action},after:{owner,substitute:substitute||null,dueDate:due,nextAction:next}})],{actor:actor.id,action:'work.schedule',subject:key})
  return {id:key}
 }
 

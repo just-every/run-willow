@@ -30,7 +30,9 @@ interface SignedRevision {
 
 const representativeRight = `(o.role='owner' OR EXISTS(SELECT 1 FROM wl_effective_permissions p
   WHERE p.member_id=m.id AND p.permission='people.manage'))`
-const eligibleRepresentatives = `FROM wl_members m JOIN oa_operators o ON lower(o.email)=m.email
+const memberOperator = `LEFT JOIN wl_agent_people b ON b.member_id=m.id
+  JOIN oa_operators o ON o.id=b.operator_id OR (b.operator_id IS NULL AND lower(o.email)=m.email)`
+const eligibleRepresentatives = `FROM wl_members m ${memberOperator}
   WHERE m.status='active' AND o.status='active' AND ${representativeRight}`
 
 export const i9Action = (action: unknown) => I9_ACTIONS.some(value => value === action)
@@ -41,8 +43,8 @@ export async function i9Representatives(env: Bindings, person = '') {
 }
 
 function sessionGuard(env: Bindings, actor: Actor, condition: string, ...params: unknown[]) {
-  return guard(env, 'stale', `EXISTS(SELECT 1 FROM oa_sessions s JOIN oa_operators o ON o.id=s.operator_id
-    JOIN wl_members m ON m.email=lower(o.email) WHERE s.id=? AND m.id=? AND m.status='active' AND o.status='active'
+  return guard(env, 'stale', `EXISTS(SELECT 1 FROM wl_members m ${memberOperator}
+    JOIN oa_sessions s ON s.operator_id=o.id WHERE s.id=? AND m.id=? AND m.status='active' AND o.status='active'
     AND s.revoked_at IS NULL AND s.operator_version=o.version AND s.expires_at>? AND (${condition}))`,
   actor.sessionId, actor.id, now(), ...params)
 }
@@ -170,6 +172,7 @@ async function sign(env: Bindings, actor: Actor, input: Input, section: Section)
   if (section === 1 && version > 0) statements.push(
     stmt(env, "UPDATE wl_case_tasks SET status='open',completed_by=NULL,completed_at=NULL WHERE id=?", record.section_two_task),
     stmt(env, "UPDATE wl_cases SET status='open',completed_by=NULL,completed_at=NULL,revision=? WHERE id=?", newId(), record.id),
+    stmt(env, 'UPDATE wl_work_schedule SET revision=?,updated_at=? WHERE source=?', newId(), at, `i9-task:${record.section_two_task}`),
   )
   else statements.push(stmt(env, 'UPDATE wl_cases SET revision=? WHERE id=?', newId(), record.id))
   await commit(env, statements, { actor: actor.id, action: 'i9.sign', subject: record.id, detail: { section, version: version + 1, sectionOneVersion } })
@@ -178,6 +181,21 @@ async function sign(env: Bindings, actor: Actor, input: Input, section: Section)
 
 export const signI9Section1 = (env: Bindings, actor: Actor, input: Input) => sign(env, actor, input, 1)
 export const signI9Section2 = (env: Bindings, actor: Actor, input: Input) => sign(env, actor, input, 2)
+
+export async function rescheduleI9Task(env: Bindings, actor: Actor, taskId: string, due: string) {
+  const task = await one<{ case_id: string; action: string; due_date: string }>(env,
+    "SELECT case_id,action,due_date FROM wl_case_tasks WHERE id=? AND status='open' AND superseded_at IS NULL", taskId)
+  insist(task && i9Action(task.action), 'stale', 409)
+  const record = await i9Case(env, task.case_id)
+  if (task.action === 'i9_section1') {
+    insist(due === record.anchor_date, 'i9_section1_due_on_start')
+  } else insist(due >= record.anchor_date, 'i9_due_before_start')
+  return [
+    task.action === 'i9_section1' ? sessionGuard(env, actor, 'm.person_id=?', record.person_id) : representativeGuard(env, actor, record),
+    guard(env, 'stale', "EXISTS(SELECT 1 FROM wl_case_tasks WHERE id=? AND status='open' AND superseded_at IS NULL AND due_date=?)", taskId, task.due_date),
+    stmt(env, 'UPDATE wl_case_tasks SET due_date=? WHERE id=?', due, taskId),
+  ]
+}
 
 export async function recordEVerify(env: Bindings, actor: Actor, input: Input) {
   insist(!isCredentialActor(actor), 'not_found', 404)
