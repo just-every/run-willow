@@ -166,9 +166,17 @@ record; signed-off openings explicitly explain that the permanent ledger
 prevents undo. Existing pre-door imports remain in history with owner undo; no
 separate importer can create or apply them.
 
+## HiBob General report CSV
+
+The [HiBob General report CSV path](docs/move-in.md#move-in-from-hibob) is
+available through the signed-in owner's form and operator API. Use
+`X-Import-Source: hibob` with the employee bundle and custom-field options.
+The plan reports discarded values and unmapped columns. Original report bytes
+remain in private import custody under the same screening and erasure rules.
+
 ## Not yet
 
-Personio (company export ZIPs) and HiBob (People API JSON) kits, and an
-authenticated BambooHR Datasets adapter, are later. The fixtures in
+Personio company export ZIPs, HiBob People API JSON, and an authenticated
+BambooHR Datasets adapter are later. The fixtures in
 `tests/willow/fixtures.mjs` follow the documented field names with invented
 people; a real BambooHR export is the owner trial that confirms them.

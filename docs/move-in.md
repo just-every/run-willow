@@ -35,3 +35,23 @@ The preview distinguishes **native records to write** from **source records proc
 Blockers name the person and account or record and link to it. A signed-off opening balance is a permanent leave ledger entry and cannot be deleted to undo an import. Interrupted Apply and Undo operations keep their reviewed plan; use **Resume** from the import history. **Reconcile** compares the applied records with the reviewed source.
 
 Keep BambooHR read-only until Willow has produced one reconciled [payroll handoff](/docs/payroll).
+
+## Move in from HiBob
+
+In Bob, open **Analytics → Reports**, create a **General report**, and add
+**Employee ID**, **First name**, **Surname**, **Start date**, and **Job title**.
+Include former workers and their **Termination date** and **Lifecycle status**.
+Add **Email**, **Employee Number**, **Department**, **Site**, **Employment
+type**, and **Manager’s ID** for work details and reporting lines. **Reports
+to** also works when the name matches exactly one accepted worker. Generate
+the report and download the English-language CSV directly from Bob. [HiBob report formats](https://apidocs.hibob.com/docs/explore-reports)
+
+In Willow, open **Move in**, choose **HiBob** as the source, and select the CSV.
+Choose the date order shown in the report. You can map extra columns to
+existing Willow custom fields before selecting **Preview import**. Review the
+rejected rows, conflicting values and unmapped columns before choosing **Apply
+import**. This brings across people and one dated employment period per worker.
+Willow uses start and termination dates to determine employment status. Earlier
+terms, pay, leave, documents and other history require separate setup. To review
+a later version of the same report, select **Compare with the previous import
+(catch-up)**.

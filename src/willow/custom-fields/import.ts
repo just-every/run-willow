@@ -34,7 +34,7 @@ export async function customImportSource(env:Bindings,input:Input,date:string) {
     if (input.has(option)) carry[option] = name
     return [definition.key, name]
   }))
-  return {carry,columns,forPerson(personId:string,cells:Record<string,string>,sourceHash:string) {
+  return {carry,columns,definitions,forPerson(personId:string,cells:Record<string,string>,sourceHash:string) {
     const history=inventory.values.filter(v=>v.person_id===personId), next=[...history]
     for(const definition of definitions) {
       const column=columns.get(definition.key)!, found=Object.keys(cells).find(h=>h.toLowerCase()===column.toLowerCase())

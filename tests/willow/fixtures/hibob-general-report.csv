@@ -1,0 +1,23 @@
+Juniper Works employee roster
+Report execution date: 02/12/2026
+
+Employee ID,Employee Number,First name,Surname,Preferred first name,Email,Start date,Termination date,Lifecycle status,Job title,Department,Site,Employment type,Manager's ID,Reports to,Personal email,Personal mobile,Date of birth,Cost center,Office zone,Work email,Employment contract
+4891000000000000001,000041,Anaïs,López,Ana,ANA.LOPEZ@juniper.example,16/09/2024,,Employed,"Lead, ""People & Culture""","People, Culture & Belonging",Montréal,Full time,4891000000000000002,Mina Okafor,ana.l@example.net,+1 514 555 0101,29/02/1992,140.50,QC-05,old-address@juniper.example,Contractor
+4891000000000000002,000042,Mina,Okafor,,mina.okafor@juniper.example,01/05/2019,,Employed,Chief People Officer,"People, Culture & Belonging",Montréal,Full time,,,,,,140,QC-01
+4891000000000000003,000043,Priya,Iyer,,priya.iyer@juniper.example,15/05/2022,30/09/2024,Terminated,People Partner,"People, Culture & Belonging",Montréal,Part time,,Mina Okafor,,,,140,QC-01
+4891000000000000004,000044,Ren,Tanaka,,ren.tanaka@juniper.example,18/01/2099,,Hired,Software Engineer,Engineering,Remote,Full time,,,,,,320,US-02
+
+4891000000000000005,000045,Chloé,Nguyễn,,,2020-02-29,,Employed,Support Specialist,Support,,Part time,4891999999999999999,,,,,410,US-03
+4891000000000000006,000046,Zoë,D’Angelo,,zoe.dangelo@juniper.example,11/02/2021,,Employed,Designer,engineering,Remote,Fixed term,,,,,,320,US-02
+4891000000000000007,000047,Sean,O’Connor,,sean.oconnor@juniper.example,04/03/2021,,Employed,Account Manager,Support,Remote,Casual,,Mina Okafor,,,,410,US-03
+4891000000000000008,000048,Nadia,Haddad,,nadia.haddad@juniper.example,20/11/2023,,Employed,Data Analyst,Engineering,Remote,Full time,,Unknown Manager,,,31/02/1996,320,US-02
+4891000000000000009,000049,Inez,Silva,,inez.silva@juniper.example,08/07/2024,,Employed,Analyst,Engineering,Remote,,4891000000000000009,,,,,320,US-02
+4891000000000000010,000050,Jonas,Berg,,jonas.berg@juniper.example,12/04/2021,,Employed,Support Engineer,Support,Remote,Full time,4891000000000000005,,,,,410,US-03
+4891000000000000001,000041,Anaïs,López,,ana.lopez@juniper.example,16/09/2024,,Employed,Old title,"People, Culture & Belonging",Montréal,Full time,,,,,,140,QC-05
+4891000000000000011,000051,Morgan,Reed,,morgan.reed@juniper.example,31/02/2024,,Employed,Engineer,Unmapped team,Unmapped site,Full time,,,,,,320,US-02
+4891000000000000012,000052,Ria,Desai,,ria.desai@juniper.example,12/08/2020,,Offboarded,Assistant,Support,Remote,Full time,,,,,,410,US-03
+,000053,Ali,Saleh,,ali.saleh@juniper.example,11/04/2022,,Employed,Engineer,Engineering,Remote,Full time,,,,,,320,US-02
+4891000000000000013,000054,Elin,Persson,,elin.persson@juniper.example,11/04/2022,,Employed,Engineer,Engineering,Remote,Full time,,,,,,-1,US-02
+4891000000000000014,000055,Andre,Roy,,andre.roy@juniper.example,11/04/2022,,Employed,Engineer,Engineering,Remote,Full time,,,,,,,US-02
+4891000000000000015,000056,Bina,Wu,,MINA.OKAFOR@juniper.example,11/04/2022,,Employed,Engineer,Engineering,Remote,Full time,,,,,,320,US-02
+4891000000000000016,000057,Lina,Fischer,,lina@,11/04/2022,,Employed,Engineer,Engineering,Remote,Full time,,,,,,320,US-02

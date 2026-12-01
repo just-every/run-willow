@@ -3,6 +3,7 @@ import { sha256 } from '../../modules/import-kit/src/provenance/identity'
 export const IMPORT_SOURCES = {
   bamboohr: { label: 'BambooHR', version: 'bamboohr-people-1' },
   rippling: { label: 'Rippling', version: 'rippling-people-1' },
+  hibob: { label: 'HiBob', version: 'hibob-people-1' },
 } as const
 export type ImportSource = keyof typeof IMPORT_SOURCES
 

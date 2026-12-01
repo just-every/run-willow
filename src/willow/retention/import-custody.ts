@@ -6,6 +6,7 @@ import { requireOwner } from '../actor'
 import { all, insist, one } from '../core'
 import { ownerPredicate } from '../movein/authority'
 import { columnKey, importedPersonId, RIPPLING_COLUMNS } from '../movein/sources'
+import { HIBOB_COLUMNS, hibobPersonId } from '../movein/hibob-columns'
 import { willowTargets } from '../movein/target'
 import { erasureTargets } from './import-target'
 import { canonicalJson, retireD1ImportCustody, sha256, type D1ImportContext, type D1ImportPerson, type D1Sql, type SourceRecord } from '../../modules/import-kit/src/d1/index'
@@ -67,7 +68,7 @@ function cellsOf(record: Pick<SourceRecord, 'payload'>): Record<string, string> 
   if (!cells || typeof cells !== 'object' || Array.isArray(cells)) return {}
   return Object.fromEntries(Object.entries(cells).filter((entry): entry is [string, string] => typeof entry[1] === 'string').map(([key, value]) => [columnKey(key), value.trim()]))
 }
-const field = (cells: Record<string, string>, names: string[]) => names.map(name => cells[name]).find(Boolean) ?? ''
+const field = (cells: Record<string, string>, names: readonly string[]) => names.map(name => cells[name]).find(Boolean) ?? ''
 const emailValues = (cells: Record<string, string>, names: string[]) =>
   names.map(name => cells[name]?.toLowerCase()).filter((value): value is string => !!value)
 
@@ -77,19 +78,51 @@ export function bamboohrErasureKey(record: Pick<SourceRecord, 'payload'>): strin
   return id ? `id:${id}` : number ? `number:${number}` : null
 }
 
+function isHibob(record: Pick<SourceRecord, 'payload'>) {
+  // The Base door assigns its own per-plan namespace to retained records.
+  const payload = record.payload
+  return !!payload && typeof payload === 'object' && !Array.isArray(payload) && payload.provider === 'hibob'
+}
+
 function isRippling(record: Pick<SourceRecord, 'payload'>): boolean {
   const payload = record.payload
   return !!payload && typeof payload === 'object' && !Array.isArray(payload) && payload.provider === 'rippling'
 }
 
-function erasureKey(record: Pick<SourceRecord, 'payload'>): string | null {
-  if (!isRippling(record)) return bamboohrErasureKey(record)
-  const id = field(cellsOf(record), RIPPLING_COLUMNS.id)
-  return id ? `rippling:id:${id}` : null
+function importIdentity(record: Pick<SourceRecord, 'payload'>) {
+  const cells = cellsOf(record)
+  if (isHibob(record)) {
+    const id = field(cells, HIBOB_COLUMNS.id), manager = field(cells, HIBOB_COLUMNS.managerId)
+    const last = field(cells, HIBOB_COLUMNS.last), preferred = field(cells, HIBOB_COLUMNS.preferred)
+    return {
+      key: id ? `hibob:id:${id}` : null,
+      number: field(cells, HIBOB_COLUMNS.number), email: field(cells, HIBOB_COLUMNS.email),
+      supervisor: manager ? `hibob:id:${manager}` : '',
+      managerName: field(cells, HIBOB_COLUMNS.managerName),
+      names: [field(cells, HIBOB_COLUMNS.first), preferred].filter(first => first && last).map(first => `${first} ${last}`),
+    }
+  }
+  if (isRippling(record)) {
+    const id = field(cells, RIPPLING_COLUMNS.id)
+    return {
+      key: id ? `rippling:id:${id}` : null,
+      number: field(cells, RIPPLING_COLUMNS.employeeNumber),
+      email: field(cells, RIPPLING_COLUMNS.workEmail),
+      supervisor: '', managerName: '', names: [],
+    }
+  }
+  return {
+    key: bamboohrErasureKey(record),
+    number: field(cells, aliases.number), email: field(cells, aliases.email),
+    supervisor: `id:${field(cells, aliases.supervisor)}`,
+    managerName: field(cells, aliases.managerName), names: [],
+  }
 }
 
 function matchesImportedPerson(key: string, personId: string) {
-  return (key.startsWith('rippling:') ? importedPersonId('rippling', key.slice('rippling:'.length)) : importedPersonId('bamboohr', key)) === personId
+  if (key.startsWith('hibob:id:')) return hibobPersonId(key.slice('hibob:id:'.length)) === personId
+  if (key.startsWith('rippling:')) return importedPersonId('rippling', key.slice('rippling:'.length)) === personId
+  return importedPersonId('bamboohr', key) === personId
 }
 
 export function importErasureContext(env: Bindings, actor: Actor): D1ImportContext {
@@ -106,6 +139,7 @@ export async function selectImportErasure(env: Bindings, subject: ImportErasureS
   const employeeNumber = subject.employeeNumber ?? ''
   const emails = new Set([subject.workEmail, subject.memberEmail].filter((value): value is string => !!value).map(value => value.toLowerCase()))
   const ripplingManagerEmails = new Set(emails)
+  const hibobNames = new Set(subject.legalName ? [subject.legalName.toLowerCase()] : [])
   const keys = new Set<string>(), loaded: { id: string; sources: SourceRecord[]; entries: { source: SourceRecord; effects: { targetKind: string; value: any }[] }[] }[] = []
   if (employeeNumber) keys.add(`number:${employeeNumber}`)
   // Source ids survive in plan payloads even after a source employee number or
@@ -117,26 +151,27 @@ export async function selectImportErasure(env: Bindings, subject: ImportErasureS
     loaded.push({ id: job.id, entries: plans.get(job.id)!.entries.filter(entry => !entry.erased), sources: plans.get(job.id)!.entries.filter(entry => !entry.erased).map(entry => entry.source) })
     for (const entry of plans.get(job.id)!.entries) {
       if (entry.erased) continue
-      const cells = cellsOf(entry.source), key = erasureKey(entry.source), rippling = isRippling(entry.source)
-      const email = field(cells, aliases.email).toLowerCase()
+      const { key, number, email, names } = importIdentity(entry.source)
       const own = entry.effects.some(effect => effect.targetKind === 'person' && effect.targetId === subject.personId)
         || !!key && matchesImportedPerson(key, subject.personId)
-        || !!employeeNumber && field(cells, rippling ? RIPPLING_COLUMNS.employeeNumber : aliases.number) === employeeNumber
-        || emails.has(email)
+        || !!employeeNumber && number === employeeNumber
+        || emails.has(email.toLowerCase())
       if (own && key) keys.add(key)
-      if (own && rippling && email) {
-        ripplingManagerEmails.add(email)
-        keys.add(`rippling:email:${email}`)
+      if (own) for (const name of names) hibobNames.add(name.toLowerCase())
+      if (own && isRippling(entry.source) && email) {
+        ripplingManagerEmails.add(email.toLowerCase())
+        keys.add(`rippling:email:${email.toLowerCase()}`)
       }
     }
   }
   const source = (record: SourceRecord) => {
-    const cells = cellsOf(record), key = erasureKey(record), rippling = isRippling(record)
+    const { key, number, email, supervisor, managerName } = importIdentity(record)
     return !!key && (keys.has(key) || matchesImportedPerson(key, subject.personId))
-      || !!employeeNumber && field(cells, rippling ? RIPPLING_COLUMNS.employeeNumber : aliases.number) === employeeNumber
-      || emails.has(field(cells, aliases.email).toLowerCase())
-      || (rippling ? emailValues(cells, RIPPLING_COLUMNS.managerEmail).some(email => ripplingManagerEmails.has(email))
-        : keys.has(`id:${field(cells, aliases.supervisor)}`) || !!subject.legalName && field(cells, aliases.managerName) === subject.legalName)
+      || !!employeeNumber && number === employeeNumber
+      || emails.has(email.toLowerCase())
+      || keys.has(supervisor)
+      || isRippling(record) && emailValues(cellsOf(record), RIPPLING_COLUMNS.managerEmail).some(email => ripplingManagerEmails.has(email))
+      || (isHibob(record) ? hibobNames.has(managerName.toLowerCase()) : !!subject.legalName && managerName === subject.legalName)
   }
   const person: D1ImportPerson = {
     target: { kind: 'person', id: subject.personId },
@@ -172,7 +207,8 @@ export async function selectImportErasure(env: Bindings, subject: ImportErasureS
 const encode = (bytes: Uint8Array) => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
 async function keyedDigest(secret: string, key: string) {
   const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
-  const parts = key.startsWith('rippling:') ? ['rippling', key.slice('rippling:'.length)] : ['bamboohr', key]
+  const source = ['hibob', 'rippling'].find(name => key.startsWith(name + ':'))
+  const parts = source ? [source, key.slice(source.length + 1)] : ['bamboohr', key]
   return encode(new Uint8Array(await crypto.subtle.sign('HMAC', material, new TextEncoder().encode(canonicalJson(parts)))))
 }
 
@@ -201,8 +237,9 @@ export async function quarantinedImportSources(env: Bindings, records: Pick<Sour
   const erased = new Map(rows.map(row => [row.digest, row.receipt_id]))
   const matches: { index: number; receiptId: string }[] = []
   for (const [index, record] of records.entries()) {
-    const key = erasureKey(record)
+    const { key, supervisor } = importIdentity(record)
     const keys = key ? [key] : []
+    if (isHibob(record) && supervisor) keys.push(supervisor)
     if (isRippling(record)) {
       const emails = emailValues(cellsOf(record), [...RIPPLING_COLUMNS.workEmail, ...RIPPLING_COLUMNS.managerEmail])
       keys.push(...emails.map(email => `rippling:email:${email}`))

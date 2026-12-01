@@ -2,6 +2,11 @@ import type { Actor } from '../actor'
 import { h, page } from './html'
 
 const explanations: Record<string,string> = {
+  hibob_csv_required: 'Download your HiBob General report as a CSV and select it here.',
+  hibob_headers: 'Add Employee ID, First name, Surname, Start date and Job title in the HiBob report’s column picker, then download it again.',
+  hibob_no_workers: 'The HiBob report has column headings but no workers. Check the report filters and download it again.',
+  hibob_duplicate_headers: 'The HiBob report has repeated column headings. Give each selected column a distinct heading before downloading it again.',
+  hibob_employee_report_only: 'Choose only the employee report for HiBob. The other file fields are for BambooHR.',
   owner_required: 'Move in is available to the installation owner. Ask the owner to review and apply the import.',
   loopback_required: 'The local import request could not verify this computer’s address. Reopen Willow at the address printed by rer dev.',
   origin_required: 'The import request did not come from this Willow address. Reopen Move in and submit the form again.',

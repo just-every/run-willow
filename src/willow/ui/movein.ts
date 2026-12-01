@@ -1,3 +1,4 @@
+import { prepareSource } from '../movein/prepare'
 import { describeImportBlocker } from './errors'
 import { effectiveFieldDefinitions } from '../custom-fields/store'
 import { insist } from '../core'
@@ -11,7 +12,7 @@ import { formatDate, formatInstant } from '../dates'
 import { employer, settings } from '../employer'
 import type { Input } from '../input'
 import { policies } from '../leave'
-import { importJobs, prepareMoveIn } from '../movein/bamboohr'
+import { importJobs, type Preview } from '../movein/bamboohr'
 import { IMPORT_SOURCES, isImportSource } from '../movein/sources'
 import { fileField, field, form, h, hidden, page, select, table, tag, type Html } from './html'
 
@@ -22,11 +23,12 @@ const DATE_FORMATS = [{ value: 'YMD', label: 'Year-month-day (2025-12-31)' }, { 
 export async function importPage(env: Bindings, actor: Actor, url: URL) {
   requireOwner(actor)
   const [jobs, data, company, business, custom] = await Promise.all([importJobs(env, actor), settings(env), employer(env), doorSettings(env, actor),effectiveFieldDefinitions(env,actor.today)])
-  const body = h`<h1>Move in</h1><p>Bring your people and employment records across from BambooHR or Rippling. Uploads stay private and you review the proposed changes before applying them.</p>
+  const body = h`<h1>Move in</h1><p>Bring your people and employment records across from BambooHR, Rippling or HiBob. Uploads stay private and you review the proposed changes before applying them.</p>
 <section class="card"><h2>1. Preview</h2><form method="post" action="/app/import/preview" enctype="multipart/form-data">
 ${select('Source', 'source', Object.entries(IMPORT_SOURCES).map(([value, source]) => ({ value, label: source.label })), 'bamboohr')}
-${fileField('Employee report (BambooHR CSV or XLSX, Rippling CSV)', 'employees', { required: true, accept: '.csv,.xlsx' })}
+${fileField('Employee report (BambooHR CSV or XLSX, Rippling or HiBob CSV)', 'employees', { required: true, accept: '.csv,.xlsx' })}
 <p>For Rippling, add Employee, Start Date and Title to an employee grid report, then download it as CSV with Employee ID included and ISO dates. Add End Date for former employees and Manager – Work Email for reporting lines. <a href="https://developer.rippling.com/documentation/rippling-platform/reports/sharing#download-a-report">Rippling download options</a></p>
+<p>For HiBob, download a General report CSV with Employee ID, First name, Surname, Start date and Job title. Include Termination date for former workers and Manager’s ID for reporting lines. <a href="https://apidocs.hibob.com/docs/explore-reports">HiBob report formats</a></p>
 <fieldset><legend>Optional BambooHR files</legend>
 ${fileField('Time-off balances (.csv: id, timeOffType, balance, units, asOf)', 'balances', { accept: '.csv' })}
 ${fileField('Documents (.zip with manifest.csv: file, id, category, title)', 'documents', { accept: '.zip' })}
@@ -34,7 +36,7 @@ ${fileField('Record tables (.zip with tables/<table>.csv, or one <table>.csv)', 
 </fieldset>
 ${select('Dates in these files', 'dateFormat', DATE_FORMATS, 'YMD')}
 ${select('Working schedule for imported employment', 'schedule', data.schedules.map(row => ({ value: row.id, label: row.name })), '', { required: false, blank: 'None (set later)' })}
-${custom.length?h`<details><summary>Custom field columns</summary><p>Column names default to custom:&lt;key&gt;. Values use the shared field definition on the effective date; required or invalid values reject that person.</p>${field('Custom values effective date','customEffectiveFrom',{value:actor.today,type:'date',required:true})}${custom.filter(d=>!d.retired).map(d=>field(`${d.label} (${d.type}${d.required?', required':''})`,`customColumn_${d.key}`,{value:`custom:${d.key}`}))}</details>`:''}
+${custom.length?h`<details><summary>Custom field columns</summary><p>Column names default to custom:&lt;key&gt;. Values use the field definition on the effective date. To import into a retired field, choose a date when it was active. Missing required values and invalid values reject that person.</p>${field('Custom values effective date','customEffectiveFrom',{value:actor.today,type:'date',required:true})}${custom.map(d=>field(`${d.label} (${d.type}${d.retired?', retired':d.required?', required':''})`,`customColumn_${d.key}`,{value:`custom:${d.key}`}))}</details>`:''}
 <label><input type="checkbox" name="catchup" value="yes"> Compare with the previous import (catch-up)</label><button type="submit">Preview import</button></form></section>
 <section class="card"><h2>Imports</h2><p class="muted">Source records count people, employment, departments, locations, balances, documents and table rows separately, including records that need no native write.</p>${jobs.length ? table(['Applied', 'Source', 'State', 'Source records processed', '', 'Approval'], jobs.map(job => [formatInstant(job.appliedAt, company?.timezone ?? 'UTC'), isImportSource(job.source) ? IMPORT_SOURCES[job.source].label : job.source, tag(job.state), job.effects,
     job.state === 'completed' ? (job.blockers.length ? h`<p>Undo is blocked by later work:</p><ul>${job.blockers.map(blocker => h`<li>${blocker.href ? h`<a href="${blocker.href}">${blocker.label}</a>` : blocker.label ?? IMPORT_RECORDS[blocker.kind] ?? 'Imported record'}: ${describeImportBlocker(blocker.reason)}</li>`)}</ul>` : h`${job.planId ? importForm([hidden('action','reconcile'),hidden('planId',job.planId),hidden('source',job.source)],'Reconcile',{secondary:true}) : ''}${importForm([hidden('job', job.id), hidden('action', job.planId ? 'undo' : 'legacy-undo'), hidden('planId', job.planId ?? ''),hidden('source',job.source)], 'Undo this import', { secondary: true })}`)
@@ -54,9 +56,9 @@ export async function previewPage(env: Bindings, actor: Actor, input: Input, url
     insist(!prior.job,'preview_already_applied',409)
     await doorCall(env,request,source,'undo',{planId})
   }
-  const prepared = await prepareMoveIn(env, input, source)
+  const prepared = await prepareSource(env, input, source)
   const plan = await uploadAndPlan(env,request,source,{...prepared.preview.carry,...(input.flag('catchup')?{catchup:'yes'}:{})})
-  const preview = { ...prepared.preview, ...plan } as typeof prepared.preview
+  const preview: Preview = { ...plan, rejected: plan.rowRejections, carry: prepared.preview.carry }
 
   const policyList = await policies(env)
   const carried = (except: string[] = []): Html[] => Object.entries(preview.carry).filter(([name]) => !except.some(prefix => name.startsWith(prefix))).map(([name, value]) => hidden(name, value))
