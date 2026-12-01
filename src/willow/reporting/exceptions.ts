@@ -13,7 +13,7 @@ export async function datedExceptions(env:Bindings,actor:Actor,asOf:string,zone:
   if(!sees(actor,r.person_id,'lifecycle')||!before(r.opened_at)||(r.created_at&&!before(r.created_at))||before(r.superseded_at)||before(r.completed_at)||before(r.case_completed_at))continue
   const e=entry(r.person_id);e.tasks.push({id:r.id,caseId:r.case_id,dueDate:r.due_date});if(r.due_date<asOf)e.overdue++
  }
- for(const r of await all(env,`SELECT c.*,d.outcome,d.decided_at,x.recorded_at AS resolved_at FROM wl_self_changes c LEFT JOIN wl_self_decisions d ON d.change_id=c.id LEFT JOIN wl_self_reconciliation x ON x.change_id=c.id`)) {
+ for(const r of await all(env,`SELECT c.*,d.outcome,d.decided_at,x.recorded_at AS resolved_at FROM wl_self_changes c LEFT JOIN wl_self_decisions d ON d.change_id=c.id LEFT JOIN wl_self_reconciliation x ON x.change_id=c.id WHERE c.kind!='benefits'`)) {
   if(r.kind==='goal'||r.kind==='training'||r.kind==='performanceEntry') {
    if(readsSelfChange(actor,r)&&before(r.requested_at)&&!before(r.decided_at)){const e=entry(r.person_id);e.exceptions++;e.sources.push({kind:r.kind==='performanceEntry'?'Performance decision':r.kind==='training'?'Training decision':'Goal decision',path:`/app/self-changes/${r.id}`,dueDate:r.due_date});if(r.due_date<asOf)e.overdue++}
    continue

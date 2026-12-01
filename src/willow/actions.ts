@@ -45,6 +45,7 @@ import { openRequest, withdrawRequest } from './retention/erasure'
 import { confirmErasure } from './retention/erase'
 import { recordProviderOutcome } from './retention/providers'
 import { confirmPurge } from './retention/review'
+import { confirmBenefitsChange, requestBenefitsChange } from './benefits/records'
 import { proposeSelfChange, decideSelfChange, reconcileSelfChange } from './self-service/requests'
 import { defineField, writeFieldValues, proposeCustomField } from './custom-fields/actions'
 import { configureDoor } from './movein/authority'
@@ -117,6 +118,7 @@ export const actions: Record<string, Handler> = {
   'retention.adopt': adoptTable, 'retention.state': recordState, 'retention.map': recordMapping, 'contractor.set': recordContractor,
   'hold.place': placeHold, 'hold.release': releaseHold, 'hold.review': reviewHold,
   'erasure.request': openRequest, 'erasure.withdraw': withdrawRequest, 'erasure.confirm': confirmErasure, 'erasure.provider': recordProviderOutcome, 'retention.purge': confirmPurge,
+  'benefits.request': requestBenefitsChange, 'benefits.confirm': confirmBenefitsChange,
   'self.request': proposeSelfChange,
   'oauth.authorize':authorizeOAuth,'apiKey.approve':approveCredential,'apiKey.issue':issueCredential,'apiKey.rotate':rotateCredential,'apiKey.revoke':revokeCredential,
   'self.decide': decideSelfChange,

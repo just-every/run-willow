@@ -48,6 +48,7 @@ import { retentionPage, erasurePage, receiptPage, retainedPage, retentionReviewP
 import { reviewList } from './retention/review'
 import { erasureReceipt, retainedRecords } from './retention/view'
 import { eeoAggregatePage, eeoMappingsPage, eeoRunPage, eeoRunPeoplePage, eeoRunsPage } from './ui/eeo-report'
+import { benefitsPage, benefitsChangePage } from './ui/benefits'
 import { selfChangesPage, selfChangePage } from './ui/self-service'
 import { importForm } from './movein/forms'
 // Willow's public doors: /app pages, /app/do/ACTION form posts, /api/willow
@@ -278,6 +279,8 @@ const pages: Record<string, Page> = {
   erasureReceipt: async (env,actor,_request,url,id) => receiptPage(actor,await erasureReceipt(env,actor,id),url),
   retained: async (env,actor,_request,url) => retainedPage(actor,await retainedRecords(env,actor),url),
   retentionReview: async (env,actor,_request,url) => retentionReviewPage(actor,await reviewList(env,actor),url),
+  benefits: (env,actor,_request,url) => benefitsPage(env,actor,url),
+  benefitsChange: (env,actor,_request,url,id) => benefitsChangePage(env,actor,id,url),
   selfChanges: (env,actor,_request,url) => selfChangesPage(env,actor,url),
   selfChange: (env,actor,_request,url,id) => selfChangePage(env,actor,id,url),
   customFields: (env, actor, _request, url) => customFieldsPage(env, actor, url),

@@ -40,6 +40,8 @@ const ACTIONS: Record<string, string> = {
   'change.approve': 'Approved an employment change', 'change.decline': 'Declined an employment change',
   'change.return': 'Returned an employment change for revision', 'change.edit': 'Revised an employment change request',
   'change.execute': 'Applied an approved employment change', 'change.chain': 'Changed the approval chain',
+  'benefits.request': 'Submitted a life-event coverage request', 'benefits.confirm': 'Recorded carrier confirmation',
+  'benefits.read': 'Opened private benefits records', 'benefits.file.read': 'Downloaded a private benefits file',
   'selfChange.request': 'Submitted a profile change for approval', 'selfChange.approve': 'Approved a profile change',
   'selfChange.reject': 'Rejected a profile change', 'selfChange.reconcile': 'Recorded downstream follow-up',
   'company.announce': 'Published an announcement', 'company.acknowledge': 'Acknowledged an announcement',

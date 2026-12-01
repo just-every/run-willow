@@ -119,6 +119,8 @@ export const STORES: Store[] = [
   s('performance_entry_decisions','wl_self_decisions','Authored performance decisions',cls('personnel'),"t.change_id IN (SELECT id FROM wl_self_changes WHERE person_id=?1 AND kind='performanceEntry')",{ms:'t.decided_at'}),
   s('training_changes', 'wl_self_changes', 'Training proposals', cls('personnel'), "t.person_id = ?1 AND t.kind='training'", { ms: 't.requested_at' }),
   s('training_change_decisions', 'wl_self_decisions', 'Training proposal decisions', cls('personnel'), "t.change_id IN (SELECT id FROM wl_self_changes WHERE person_id=?1 AND kind='training')", { ms: 't.decided_at' }),
+  s('benefit_files', 'wl_benefit_files', 'Life-event evidence and carrier confirmations', 'erase', `t.change_id IN ${SELFC}`, { ms: 't.recorded_at' }),
+  s('benefit_events', 'wl_benefit_life_events', 'Life-event elections', 'erase', `t.change_id IN ${SELFC}`),
   s('self_changes', 'wl_self_changes', 'Personal-detail change requests', 'erase', "t.person_id = ?1 AND t.kind NOT IN ('training','performanceEntry')", { ms: 't.requested_at' }),
   s('self_decisions', 'wl_self_decisions', 'Personal-detail change decisions', 'erase', "t.change_id IN (SELECT id FROM wl_self_changes WHERE person_id=?1 AND kind NOT IN ('training','performanceEntry'))", { ms: 't.decided_at' }),
   s('self_reconciliation', 'wl_self_reconciliation', 'Personal-detail reconciliation', 'erase', `t.change_id IN ${SELFC}`, { ms: 't.recorded_at' }),
@@ -200,7 +202,7 @@ export const AUTHORED: [string, string][] = [
   ['wl_protected_cases', 'created_by'], ['wl_protected_certifications', 'uploaded_by'], ['wl_protected_absences', 'recorded_by'], ['wl_leave_overrides', 'requested_by'], ['wl_leave_override_decisions', 'decided_by'],
   ['wl_company_preferences', 'updated_by'], ['wl_comp_cycles', 'approved_by'], ['wl_comp_cycles', 'published_by'], ['wl_comp_proposals', 'requested_by'], ['wl_review_inputs', 'author'], ['wl_review_notes', 'author'],
   ['wl_review_summaries', 'created_by'], ['wl_review_withholdings', 'author'], ['wl_level_permissions', 'granted_by'], ['wl_webhooks','approved_by'], ['wl_self_changes', 'requested_by'], ['wl_self_decisions', 'decided_by'],
-  ['wl_self_reconciliation', 'recorded_by'], ['wl_period_entities', 'set_by'], ['wl_permissions', 'granted_by'], ['wl_work_history', 'actor'], ['wl_audit', 'actor'], ['wl_work_schedule', 'owner'], ['wl_work_schedule', 'substitute'], ['wl_survey_plans', 'owner_member'], ['wl_provider_requests', 'recorded_by'], ['wl_provider_requests', 'assignee'],
+  ['wl_benefit_files', 'recorded_by'], ['wl_self_reconciliation', 'recorded_by'], ['wl_period_entities', 'set_by'], ['wl_permissions', 'granted_by'], ['wl_work_history', 'actor'], ['wl_audit', 'actor'], ['wl_work_schedule', 'owner'], ['wl_work_schedule', 'substitute'], ['wl_survey_plans', 'owner_member'], ['wl_provider_requests', 'recorded_by'], ['wl_provider_requests', 'assignee'],
 ]
 export const AUTHORED_STORES: Store[] = AUTHORED.map(([table, column]) => MEMBER_ROWS(table, column))
 

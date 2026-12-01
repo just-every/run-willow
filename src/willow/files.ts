@@ -41,11 +41,14 @@ export async function serve(env: Bindings, file: Stored, { download = false } = 
   insist(object, 'file_missing', 503)
   const bytes = new Uint8Array(await object.arrayBuffer())
   insist(bytes.length === file.size && await sha256Hex(bytes) === file.sha256, 'file_integrity', 503)
-  const inline = !download && INLINE.has(file.mediaType)
-  return new Response(bytes, {
+  return fileResponse(bytes, file.filename, !download && INLINE.has(file.mediaType) ? file.mediaType : undefined)
+}
+
+export function fileResponse(bytes: Uint8Array, filename: string, inlineType?: string) {
+  return new Response(bytes as BodyInit, {
     headers: {
-      'content-type': inline ? (file.mediaType === 'text/plain' ? 'text/plain; charset=utf-8' : file.mediaType) : 'application/octet-stream',
-      'content-disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.filename)}`,
+      'content-type': (inlineType === 'text/plain' ? 'text/plain; charset=utf-8' : inlineType) ?? 'application/octet-stream',
+      'content-disposition': `${inlineType ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(filename)}`,
       'content-security-policy': "sandbox; default-src 'none'; img-src 'self'; media-src 'self'",
       'x-content-type-options': 'nosniff',
       'cache-control': 'private, no-store',

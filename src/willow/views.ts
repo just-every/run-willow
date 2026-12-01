@@ -34,6 +34,7 @@ import { scheduleStatus } from './reporting/schedule'
 import { eeoSelf, diversityReport, eeoPerson, eeoPeople, mappingsView, runs, eeoRunReport, runPeople, runAggregate } from './eeo'
 import { retention, erasurePreview, erasureReceipt, retainedRecords } from './retention/view'
 import { reviewList } from './retention/review'
+import { benefitsList, benefitsChange } from './benefits/records'
 import { selfChanges, selfChange, selfExceptions } from './self-service/view'
 import { listFieldDefinitions } from './custom-fields/store'
 import { listRecordTables } from './record-tables/schema'
@@ -73,6 +74,7 @@ import { workList } from './work'
 import { progress } from './progress'
 
 export const views: Record<string, View> = {
+  benefits: benefitsList, benefitsChange: (env,actor,_request,id) => benefitsChange(env,actor,id),
   webhooks:webhookList,
   signatureRequests,signatureRequest:(env,actor,_request,id,url)=>signatureRequest(env,actor,id,url.searchParams.get('asOf')??undefined),
   signatureTemplates,

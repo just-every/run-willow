@@ -3,6 +3,7 @@
 // entry, so a new door cannot be added without being crawled.
 // Patterns are relative to /api/willow/ (API) or absolute (pages).
 export const API_DOORS: [string, string][] = [
+  ['^benefits$', 'benefits'], ['^benefits/([\\w-]+)$', 'benefitsChange'],
   ['^webhooks$','webhooks'],
   ['^training$', 'training'],
   ['^signature-requests$','signatureRequests'],['^signature-requests/([\\w-]+)$','signatureRequest'],
@@ -38,6 +39,7 @@ export const API_DOORS: [string, string][] = [
 ]
 
 export const PAGE_DOORS: [string, string][] = [
+  ['^/app/benefits$', 'benefits'], ['^/app/benefits/([\\w-]+)$', 'benefitsChange'],
   ['^/app/proposals/instructions$', 'proposalInstructions'],
   ['^/app/training$', 'training'], ['^/app/settings/training$', 'training'],
   ['^/app/settings/signatures$','signatureTemplateSettings'],

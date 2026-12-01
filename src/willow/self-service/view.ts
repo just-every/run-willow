@@ -1,3 +1,4 @@
+import { readsBenefits, reviewsBenefits } from '../benefits/access'
 import { readsEntryProposal } from '../performance/entries'
 import { readsTrainingProposal } from '../training'
 import { readsTable, writesTable, type RecordTable } from '../record-tables/schema'
@@ -28,6 +29,7 @@ function customPolicy(actor: Actor, row: Row) {
  return current ? {classification:row.custom_classification,employeeRead:!!current.employeeRead,managerRead:!!current.managerRead,retired:!!current.retired} : null
 }
 export function readsProposalField(actor: Actor,row: Row) {
+ if(row.kind==='benefits') return readsBenefits(actor,row.person_id)
  if(row.kind==='recordRow') {const table=recordPolicy(row);return !!table&&readsTable(actor,row.person_id,table)}
  if(row.kind==='document') return readsDocumentChange(actor,row)
  if(row.kind==='review') return readsReviewProposal(actor,row)
@@ -41,6 +43,7 @@ export function readsProposalField(actor: Actor,row: Row) {
 }
 export function reviewsChange(actor:Actor,row:Row):boolean {
  if(actor.id===row.requested_by || actor.personId===row.person_id) return false
+ if(row.kind==='benefits') return reviewsBenefits(actor,row.person_id)
  if(row.kind==='recordRow') {const table=recordPolicy(row);return !!table&&readsTable(actor,row.person_id,table)&&writesTable(actor,row.person_id,table)}
  if(row.kind==='document') return reviewsDocumentChange(actor,row)
  if(row.kind==='review'||row.kind==='training'||row.kind==='performanceEntry') return can(actor,'people.manage')
@@ -50,6 +53,7 @@ export function reviewsChange(actor:Actor,row:Row):boolean {
  return native || hasApproval(actor,selfApprovalKey(row),row.person_id)
 }
 export function readsSelfChange(actor:Actor,row:Row):boolean {
+ if(row.kind==='benefits') return readsBenefits(actor,row.person_id)
  if(row.kind==='document') return readsDocumentChange(actor,row)
  if(row.kind==='review') return readsReviewProposal(actor,row)
  if(!readsProposalField(actor,row)) return false
@@ -83,7 +87,7 @@ export async function currentSelfApprovalDeciders(env:Bindings,row:Row):Promise<
 }
 const project=(actor:Actor,r:Row)=>({id:r.id,personId:r.person_id,kind:r.kind,before:JSON.parse(r.before_json),after:JSON.parse(r.after_json),requestedBy:r.requested_by,requestedAt:r.requested_at,dueDate:r.due_date,owner:'Approver',status:r.outcome??'pending',
  decision:r.outcome?{by:r.decided_by,at:r.decided_at,comment:r.comment}:null,
- reconciliation:!['goal','review','training','performanceEntry'].includes(r.kind)&&r.outcome==='approved'&&(actor.personId===r.person_id||actor.id===r.requested_by||(r.kind==='document'?nativeReviewsDocumentChange(actor,r):handlesSelfExceptions(actor,r.person_id)))?{status:r.reference?'resolved':'open',reference:r.reference,by:r.recorded_by,at:r.reconciled_at}:null})
+ reconciliation:!['goal','review','training','performanceEntry','benefits'].includes(r.kind)&&r.outcome==='approved'&&(actor.personId===r.person_id||actor.id===r.requested_by||(r.kind==='document'?nativeReviewsDocumentChange(actor,r):handlesSelfExceptions(actor,r.person_id)))?{status:r.reference?'resolved':'open',reference:r.reference,by:r.recorded_by,at:r.reconciled_at}:null})
 export async function selfChanges(env:Bindings,actor:Actor) {
  const rows=(await all(env,`${SELF_CHANGE_SELECT} ORDER BY c.requested_at DESC,c.id`)).filter(row=>readsSelfChange(actor,row))
  if(rows.some(row=>row.person_id!==actor.personId))await auditRead(env,actor.id,'selfChange.private.read','list')
@@ -98,5 +102,5 @@ export async function selfChange(env:Bindings,actor:Actor,id:string) {
 }
 export async function selfExceptions(env:Bindings,actor:Actor) {
  insist(can(actor,'payroll.handoff')&&can(actor,'pay.read')||hasScopedGrant(actor,'people.manage')||can(actor,'people.manage')||reviewsSelfChanges(actor,''),'forbidden',403)
- return (await all(env,`${SELF_CHANGE_SELECT} WHERE d.outcome='approved' ORDER BY c.requested_at,c.id`)).filter(r=>!['goal','review','training','performanceEntry'].includes(r.kind)&&(r.kind==='document'?nativeReviewsDocumentChange(actor,r):handlesSelfExceptions(actor,r.person_id))).map(r=>({id:r.id,personId:r.person_id,kind:r.kind,dueDate:r.due_date,status:r.reference?'resolved':'open',reference:r.reference,owner:'Payroll / HR',next:'Review the approved revision in the authorized system; record a handoff reference. No provider confirmation is implied.'}))
+ return (await all(env,`${SELF_CHANGE_SELECT} WHERE d.outcome='approved' ORDER BY c.requested_at,c.id`)).filter(r=>!['goal','review','training','performanceEntry','benefits'].includes(r.kind)&&(r.kind==='document'?nativeReviewsDocumentChange(actor,r):handlesSelfExceptions(actor,r.person_id))).map(r=>({id:r.id,personId:r.person_id,kind:r.kind,dueDate:r.due_date,status:r.reference?'resolved':'open',reference:r.reference,owner:'Payroll / HR',next:'Review the approved revision in the authorized system; record a handoff reference. No provider confirmation is implied.'}))
 }
