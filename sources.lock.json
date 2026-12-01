@@ -7023,7 +7023,7 @@
       "executable": false
     },
     "tests/willow/restore-access.mjs": {
-      "sha256": "f32b1ecb0dedf791f9fab06a58bfe25cc71e7b8ef749efc35dfe34b9bda49904",
+      "sha256": "c325855ddf6f0f0424ffa96f99228b1fd51acbe384bd56d07a3662687c9e394f",
       "executable": false
     },
     "tests/willow/restore-archive-fixture.mjs": {

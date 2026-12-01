@@ -1,4 +1,5 @@
 import { signingRestoreSource,signingRestoreProof } from './sign-restore.mjs'
+import { signatureTemplateProof } from './sign-templates.mjs'
 // Actual CLI export/import and ordinary email links; no SQL or dev identities.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
