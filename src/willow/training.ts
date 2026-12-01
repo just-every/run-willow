@@ -1,6 +1,6 @@
 import type { Bindings } from '../auth.server'
 import { actorFor, can, type Actor } from './actor'
-import { all, auditRead, commit, guard, insist, newId, now, one, sha256Hex, stmt } from './core'
+import { all, auditRead, commit, guard, insist, newId, now, one, sha256Hex, stmt, WillowError } from './core'
 import { selfChanges } from './self-service/view'
 import { addDays, requireDate } from './dates'
 import { CURRENT_TERMS } from './employment'
@@ -56,6 +56,7 @@ const GROUP_PEOPLE = `WITH current_terms AS (${CURRENT_TERMS})
  FROM current_terms t JOIN wl_periods e ON e.id=t.period_id JOIN wl_people p ON p.id=t.person_id
  WHERE e.start_date<=?1 AND p.id IS NOT ?2 AND t.location_id IS NOT NULL
  AND NOT EXISTS(SELECT 1 FROM wl_erasure_requests r WHERE r.person_id=p.id AND r.receipt_id IS NOT NULL)`
+const GROUP_MATCHES = `${GROUP_PEOPLE} AND t.job_title=?3 AND t.location_id=?4`
 
 type GroupPerson = { id: string; name: string }
 type GroupFilters = { jobTitle: string; location: string }
@@ -74,7 +75,7 @@ export async function trainingGroupOptions(env:Bindings,actor:Actor) {
 }
 
 const groupPeople = (env:Bindings,actor:Actor,filters:GroupFilters) =>
- all<GroupPerson>(env,`${GROUP_PEOPLE} AND t.job_title=?3 AND t.location_id=?4 ORDER BY p.id`,actor.today,actor.personId,filters.jobTitle,filters.location)
+ all<GroupPerson>(env,`${GROUP_MATCHES} ORDER BY p.id`,actor.today,actor.personId,filters.jobTitle,filters.location)
 
 // Store a fingerprint of the reviewed roster so the review retains no employee names or IDs.
 const groupRosterHash = (id:string,people:GroupPerson[]) => sha256Hex(JSON.stringify([id,...people.map(person=>person.id)]))
@@ -105,7 +106,8 @@ export async function previewTrainingGroup(env:Bindings,actor:Actor,input:Input)
  insist(can(actor,'people.manage'),'forbidden',403)
  input.only(['returnTo','course','dueDate','jobTitle','location'])
  const id=newId(),course=input.text('course'),dueDate=requireDate(input.text('dueDate'),'invalid_dueDate')
- const jobTitle=input.text('jobTitle',{max:120}),location=input.text('location')
+ // Move-in can preserve titles longer than the native editor's limit.
+ const jobTitle=input.text('jobTitle',{max:Infinity}),location=input.text('location')
  const [courseRow,locationRow,people]=await Promise.all([
   one<{title:string}>(env,'SELECT title FROM wl_training_courses WHERE id=?',course),
   one<{name:string}>(env,'SELECT name FROM wl_locations WHERE id=?',location),
@@ -132,16 +134,31 @@ export async function assignTrainingGroup(env:Bindings,actor:Actor,input:Input) 
  const people=await groupPeople(env,actor,review)
  insist(review.asOf===actor.today&&review.rosterHash===await groupRosterHash(id,people),'training_group_changed',409)
  insist(people.length,'training_group_empty',409)
- const at=now(),assignments=people.map(person=>[newId(),person.id])
- await commit(env,[
-  guard(env,'training_group_applied','EXISTS(SELECT 1 FROM wl_training_group_reviews WHERE id=? AND applied_at IS NULL)',id),
-  ...live.guards,
-  stmt(env,`INSERT INTO wl_training_assignments (id,person_id,course_id,due_date,created_by,created_at)
-   SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]'),?,?,?,? FROM json_each(?)`,
-   review.course,review.dueDate,actor.id,at,JSON.stringify(assignments)),
-  stmt(env,'UPDATE wl_training_group_reviews SET applied_at=? WHERE id=?',at,id),
- ],{actor:actor.id,action:'training.group.assign',subject:id,detail:{course:review.course,count:assignments.length}})
- return {id,status:'applied',count:assignments.length,notice:`Training assigned to ${assignments.length} ${assignments.length===1?'employee':'employees'}.`}
+ const at=now(),assignments=JSON.stringify(people.map(person=>[newId(),person.id]))
+ // Move-in can change the roster outside Willow's audit sequence. Check the
+ // exact set again in the batch that consumes the review and assigns the course.
+ const rosterFence=stmt(env,`WITH matching AS (${GROUP_MATCHES}),
+  reviewed AS (SELECT json_extract(value,'$[1]') AS id FROM json_each(?5))
+  INSERT INTO wl_guard (code,ok)
+  SELECT 'stale', EXISTS(SELECT 1 FROM wl_training_group_reviews WHERE id=?6 AND created_by=?7 AND applied_at IS NULL)
+   AND (SELECT COUNT(*) FROM matching)=(SELECT COUNT(*) FROM reviewed)
+   AND NOT EXISTS(SELECT id FROM matching EXCEPT SELECT id FROM reviewed)`,
+  actor.today,actor.personId,review.jobTitle,review.location,assignments,id,actor.id)
+ try {
+  await commit(env,[
+   rosterFence,
+   ...live.guards,
+   stmt(env,`INSERT INTO wl_training_assignments (id,person_id,course_id,due_date,created_by,created_at)
+    SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]'),?,?,?,? FROM json_each(?)`,
+    review.course,review.dueDate,actor.id,at,assignments),
+   stmt(env,'UPDATE wl_training_group_reviews SET applied_at=? WHERE id=?',at,id),
+  ],{actor:actor.id,action:'training.group.assign',subject:id,detail:{course:review.course,count:people.length}})
+ } catch (error) {
+  if (!(error instanceof WillowError) || error.code!=='stale') throw error
+  insist((await loadGroupReview(env,actor,id)).appliedAt===null,'training_group_applied',409)
+  throw new WillowError('training_group_changed',409)
+ }
+ return {id,status:'applied',count:people.length,notice:`Training assigned to ${people.length} ${people.length===1?'employee':'employees'}.`}
 }
 
 async function prepare(env:Bindings, actor:Actor, input:Input, operation:Operation, target=newId(), requireSession=true) {

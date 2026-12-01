@@ -41,7 +41,10 @@ const location: Kind = {
   matches(value, id, revision) { const free = noDependents(LOCATION_DEPENDENTS, id); return sql(`EXISTS(SELECT 1 FROM wl_locations WHERE id = ? AND origin = 'import' AND name IS ? AND timezone IS ? AND revision IS ?) AND ${free.text}`, id, value.name, value.timezone, revision, ...free.params) },
   absent: id => sql('NOT EXISTS(SELECT 1 FROM wl_locations WHERE id = ?)', id),
   write: (value, id, revision) => [sql("INSERT INTO wl_locations (id, name, timezone, origin, revision, created_at) VALUES (?, ?, ?, 'import', ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, timezone = excluded.timezone, revision = excluded.revision WHERE wl_locations.origin = 'import'", id, value.name, value.timezone, revision, Date.now())],
-  remove: id => [sql("DELETE FROM wl_locations WHERE id = ? AND origin = 'import'", id)],
+  remove: id => [
+    sql("DELETE FROM wl_training_group_reviews WHERE location_id = ? AND applied_at IS NULL AND EXISTS(SELECT 1 FROM wl_locations WHERE id = ? AND origin = 'import')", id, id),
+    sql("DELETE FROM wl_locations WHERE id = ? AND origin = 'import'", id),
+  ],
   table: 'wl_locations',
 }
 

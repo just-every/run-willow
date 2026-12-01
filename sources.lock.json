@@ -711,7 +711,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "edb3afc1adf4e9f3c36467e6783bf16dbfaea18ab2acc1c09d4427ed16c4a386",
+      "sha256": "46c276f1af885165549dfa12dfbd4fd57d8b0e1b21a1bc6abb0b2c99402f840b",
       "executable": false
     },
     "agent-surface.json": {
@@ -747,7 +747,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "f9d1da43e4682147859e4427c5b4ce56973f6af6312fbde6e72d7fd3ed6f5f49",
+      "sha256": "e93dbad34792f337600f03ea08bcb197cf52e548e4ceb0696fd1f386de60509e",
       "executable": false
     },
     "DEMO.md": {
@@ -5595,11 +5595,11 @@
       "executable": false
     },
     "src/willow/movein/target-list.ts": {
-      "sha256": "f28bac8c3c7744b8368f4e42867449e5cb753f2f54ebb93af257f82324d349ce",
+      "sha256": "4490c7c5e6839a029f7361a8f2b482f9343ee5fccc9f4e8f63ffdd3c76bde49d",
       "executable": false
     },
     "src/willow/movein/target.ts": {
-      "sha256": "1b6af4e33538c1fbaa269c21e578003aeb707a9696130d8d4c37b8f18127cdb7",
+      "sha256": "2e2e49cf2c88f8d4e5f355333256ae6c488079f8307a8bf9deb0280eb59386ec",
       "executable": false
     },
     "src/willow/notices.ts": {
@@ -5999,7 +5999,7 @@
       "executable": false
     },
     "src/willow/training.ts": {
-      "sha256": "0f71ff6872ea40f5368e3a7d5569b9cf7252639855a7db898b68f3eaaaac1771",
+      "sha256": "8dfdd54a9444e1967a286fb43cc12da69914ecc7a73863fb342582ada9dd84d3",
       "executable": false
     },
     "src/willow/ui/accrual-calculations.ts": {
@@ -6855,7 +6855,7 @@
       "executable": false
     },
     "tests/willow/training-groups.mjs": {
-      "sha256": "548f259f7cf634af4d1a1f65547d1c98128ac7f02d5b30cdd3b16b42d940eed9",
+      "sha256": "0e164f3747ff46e1a3c1eed8146cf362481915a8c8fe34d36750e0694b40b8bc",
       "executable": false
     },
     "tests/willow/webhooks.mjs": {

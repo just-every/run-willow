@@ -1,6 +1,7 @@
 // LEARN-001: review a group and assign native training through the page and JSON doors.
 import assert from 'node:assert/strict'
-import { harness } from './harness.mjs'
+import { file, harness } from './harness.mjs'
+import { imports } from './import-transport.mjs'
 import { day, fixture, today } from './regression-fixture.mjs'
 
 const h = await harness({ scheduled: true })
@@ -8,7 +9,7 @@ try {
   assert.equal((await h.raw('/auth/bootstrap', { body: { token: h.vars.SETUP_TOKEN, displayName: 'Willow Owner' } })).status, 303)
   const owner = await h.signIn(h.vars.OWNER_EMAIL)
   await h.raw('/setup', { cookie: owner, form: new URLSearchParams({ confirm: 'yes' }) })
-  const { api, join, staff, templates } = await fixture(h, owner)
+  const { api, join, schedule, staff, templates } = await fixture(h, owner)
   const hr = (path, body, status) => h.api(path, staff.hr.cookie, body, status)
   const location = (await api('location.create', { name: 'Training North', timezone: 'UTC' })).id
   const otherLocation = (await api('location.create', { name: 'Training South', timezone: 'UTC' })).id
@@ -93,6 +94,37 @@ try {
   assert.equal((await hr(`training/${stale.id}`)).status, 'stale')
   assert.equal((await hr('training.group.assign', { review: stale.id }, 409)).error, 'training_group_changed')
   assert.equal((await hr('training')).assignments.length, 2)
+
+  // Native editing caps new job titles, but move-in preserves the source title.
+  const importedTitle = 'Senior repair specialist for community-operated heating, ventilation, air conditioning, refrigeration and electrical equipment'
+  const transfer = imports(h, owner)
+  const importInput = { schedule, employees: file('employees.csv', [
+    'id,firstName,lastName,hireDate,jobTitle,location',
+    `101,Imported,Learner,${day(-30)},"${importedTitle}",Imported training site`,
+  ].join('\n')) }
+  const imported = await transfer.plan(importInput)
+  await transfer.apply(imported)
+  const importedPerson = (await api('people')).find(person => person.name === 'Imported Learner')
+  assert.ok(importedPerson)
+  assert.ok((await view(staff.hr.cookie)).includes(importedTitle))
+  const importedFields = { ...fields, jobTitle: importedTitle, location: importedPerson.location.id }
+  const importedDestination = await h.submit('training.group.preview', staff.hr.cookie, importedFields, '/app/training/{id}')
+  assert.equal(importedDestination.searchParams.get('error'), null)
+  const importedReview = await hr(importedDestination.pathname.slice('/app/'.length))
+  assert.equal(importedReview.jobTitle, importedTitle)
+  assert.deepEqual(importedReview.people.map(person => person.id), [importedPerson.id])
+  await transfer.undo(imported)
+  await api(`people/${importedPerson.id}`, undefined, 404)
+  await hr(`training/${importedReview.id}`, undefined, 404)
+
+  const repeatedImport = await transfer.plan(importInput)
+  await transfer.apply(repeatedImport)
+  const repeatedReview = await hr('training.group.preview', importedFields)
+  await hr('training.group.assign', { review: repeatedReview.id })
+  const refusedUndo = await transfer.request('undo', { planId: repeatedImport.planId }, 409)
+  assert.equal(refusedUndo.error, 'undo_blocked')
+  assert.ok(refusedUndo.details.blockers.some(blocker => blocker.kind === 'person' && blocker.target === importedPerson.id))
+  assert.ok((await hr('training')).assignments.some(row => row.person === importedPerson.id && row.course === course))
   console.log('LEARN-001 group training: PASS')
 } finally {
   await h.close()

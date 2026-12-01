@@ -6,10 +6,12 @@ import type { D1Database, D1Sql, Json, TargetRow } from '../../modules/import-ki
 export const PRIVATE = ['personal_email', 'phone', 'address', 'date_of_birth', 'emergency_contact'] as const
 export const DEPENDENTS = {
   department: "(SELECT COUNT(*) FROM wl_terms WHERE department_id = ?1 AND origin = 'native')",
-  location: "(SELECT COUNT(*) FROM wl_terms WHERE location_id = ?1 AND origin = 'native')",
+  location: `((SELECT COUNT(*) FROM wl_terms WHERE location_id = ?1 AND origin = 'native')
+    + (SELECT COUNT(*) FROM wl_training_group_reviews WHERE location_id = ?1 AND applied_at IS NOT NULL))`,
   person: `((SELECT COUNT(*) FROM wl_periods WHERE person_id = ?1 AND origin = 'native') + (SELECT COUNT(*) FROM wl_documents WHERE person_id = ?1 AND origin = 'native')
     + (SELECT COUNT(*) FROM wl_members WHERE person_id = ?1) + (SELECT COUNT(*) FROM wl_terms WHERE manager_person_id = ?1 AND origin = 'native')
-    + (SELECT COUNT(*) FROM wl_cases WHERE person_id = ?1) + (SELECT COUNT(*) FROM wl_leave_requests WHERE person_id = ?1) + (SELECT COUNT(*) FROM wl_acknowledgements WHERE person_id = ?1) + (SELECT COUNT(*) FROM wl_custom_field_values WHERE person_id = ?1 AND origin = 'native') + (SELECT COUNT(*) FROM wl_record_rows WHERE person_id = ?1 AND origin = 'native'))`,
+    + (SELECT COUNT(*) FROM wl_cases WHERE person_id = ?1) + (SELECT COUNT(*) FROM wl_leave_requests WHERE person_id = ?1) + (SELECT COUNT(*) FROM wl_acknowledgements WHERE person_id = ?1) + (SELECT COUNT(*) FROM wl_custom_field_values WHERE person_id = ?1 AND origin = 'native') + (SELECT COUNT(*) FROM wl_record_rows WHERE person_id = ?1 AND origin = 'native')
+    + (SELECT COUNT(*) FROM wl_training_assignments WHERE person_id = ?1))`,
   period: `((SELECT COUNT(*) FROM wl_terms WHERE period_id = ?1 AND origin = 'native') + (SELECT COUNT(*) FROM wl_leave_accounts WHERE period_id = ?1 AND origin = 'native')
     + (SELECT COUNT(*) FROM wl_cases WHERE period_id = ?1) + (SELECT COUNT(*) FROM wl_payroll_items WHERE source_id = ?1 AND source_kind IN ('start', 'end')))`,
   account: '((SELECT COUNT(*) FROM wl_ledger WHERE account_id = ?1) + (SELECT COUNT(*) FROM wl_leave_requests WHERE account_id = ?1))',
