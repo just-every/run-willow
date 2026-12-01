@@ -11,6 +11,7 @@ import { holds, type Hold } from './holds'
 import { CATEGORY_SIGNATURE_STORES, signingCategories, signingCategoryStores } from './signatures'
 import { unclaimedFiles } from './blob-custody'
 import { selectImportErasure } from './import-custody'
+import { candidateMailCopies } from './providers'
 import { AUTHORED_STORES, DYNAMIC, OUT_OF_SCOPE, STORES, type Store } from './inventory'
 import { CLASSES, TABLE_VERSION, classExpiry, type ClassKey, type Contractor } from './rules'
 import { adoption, contractorStatus, mappings, stateRules, stateRuleYears } from './settings'
@@ -254,6 +255,8 @@ async function declaredCopies(env: Bindings, subject: Subject, createdAt: number
   const model = (await one<{n:number}>(env,'SELECT COUNT(*) AS n FROM wl_ai_calls WHERE person_id=?',subject.personId))!.n
   const okta = (await one<{n:number}>(env,'SELECT COUNT(*) AS n FROM wl_okta_accounts WHERE person_id=?',subject.personId))!.n
   const webhooks=await all<{endpoint:string;copies:number}>(env,'SELECT w.endpoint,COUNT(*) AS copies FROM wl_webhook_deliveries d JOIN wl_webhooks w ON w.id=d.webhook_id WHERE d.person_id=? AND d.attempts>0 GROUP BY w.endpoint',subject.personId)
+  const applications = subject.workEmail ? await all<{ id: string }>(env, 'SELECT id FROM wl_hiring_applications WHERE lower(contact_email)=?', subject.workEmail) : []
+  const candidateMail = await candidateMailCopies(env, applications.map(row => row.id))
   return { exports: { count: exports.n, since: exports.first ? new Date(exports.first).toISOString().slice(0, 10) : null, statement: 'Exports and archives made while this person\'s records existed may include them; Willow does not record which people each contained.' },
-    providers: [{provider:'Okta (reviewed account attributes)',copies:okta},{provider:'OpenAI (minimized leave inputs)',copies:model},...webhooks.map(row=>({provider:'Webhook destination '+new URL(row.endpoint).origin,copies:row.copies})),{ provider: 'Email notice provider', copies: notices }, { provider: 'Payroll provider (exported handoff files)', copies: payroll }, { provider: 'Single sign-on provider (identity link)', copies: sso }].filter(provider => provider.copies > 0) }
+    providers: [{provider:'Okta (reviewed account attributes)',copies:okta},{provider:'OpenAI (minimized leave inputs)',copies:model},...webhooks.map(row=>({provider:'Webhook destination '+new URL(row.endpoint).origin,copies:row.copies})),{ provider: 'Email notice provider', copies: notices }, ...candidateMail, { provider: 'Payroll provider (exported handoff files)', copies: payroll }, { provider: 'Single sign-on provider (identity link)', copies: sso }].filter(provider => provider.copies > 0) }
 }

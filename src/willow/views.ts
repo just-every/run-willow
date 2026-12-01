@@ -15,6 +15,7 @@ import { insist } from './core'
 import { contactReview, packets, packetRecord, packetTypes } from './preboarding'
 import { applicantRecord, applicantRecordsList } from './eeo-applicants'
 import { hiringOpenings, hiringOpening, hiringApplication } from './hiring'
+import { hiringEmailTemplates } from './hiring-email'
 import { selfWriteModes } from './levels/personal'
 import { levels } from './levels/store'
 import { levelReview } from './levels/actions'
@@ -90,7 +91,8 @@ export const views: Record<string, View> = {
   preboarding: packets, eeoPreboarding: (env,actor,_request,id)=>packetRecord(env,actor,id),
   preboardingTypes: packetTypes, preboardingReview: (env, actor, _request, id) => contactReview(env, actor, id),
   eeoApplicants: applicantRecordsList, eeoApplicant: (env,actor,_request,id)=>applicantRecord(env,actor,id),
-  hiring: hiringOpenings, hiringOpening: (env,actor,_request,id)=>hiringOpening(env,actor,id), hiringApplication: (env,actor,_request,id)=>hiringApplication(env,actor,id),
+  hiring: hiringOpenings, hiringOpening: (env,actor,_request,id)=>hiringOpening(env,actor,id),
+  hiringApplication: (env,actor,_request,id,url)=>hiringApplication(env,actor,id,url.searchParams.get('email')), hiringEmailTemplates,
   training: trainingHome,
   performance: performanceHome, performanceCycle: (env,actor,_request,id)=>performanceDetail(env,actor,id), goals: goalHome,
   surveyPlan: (env,actor,_request,id)=>ownSurveyPlan(env,actor,id),

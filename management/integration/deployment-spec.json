@@ -718,6 +718,18 @@
       "name": "core-0117_w4_receipt_erasure.sql",
       "sha256": "29269cdc7cb0bb9442636dc7c7902b35fe4d45724bc9c9cb977839b47b60f549",
       "sql": "-- Keep receipt fields immutable while allowing the erasure journal to anonymize\n-- a former payroll member's attribution on another employee's receipt.\nDROP TRIGGER wl_w4_receipt_immutable;\nCREATE TRIGGER wl_w4_receipt_immutable BEFORE UPDATE ON wl_w4_receipts\nWHEN NOT EXISTS (SELECT 1 FROM wl_erasure_window)\n  OR NEW.version_id IS NOT OLD.version_id\n  OR NEW.recorded_at IS NOT OLD.recorded_at\n  OR NEW.effective_on IS NOT OLD.effective_on\nBEGIN SELECT RAISE(ABORT, 'willow_immutable'); END;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "core-0118_hiring_email.sql",
+      "sha256": "cfdb9ed647b03c99fe2140a68158123964d1f10456a2d2e366994ce45620bb38",
+      "sql": "CREATE TABLE wl_hiring_email_templates (\n kind TEXT PRIMARY KEY CHECK (kind IN ('acknowledgment','rejection')),\n revision INTEGER NOT NULL DEFAULT 1,\n subject TEXT NOT NULL,\n body TEXT NOT NULL\n);\n\nINSERT INTO wl_hiring_email_templates(kind,subject,body) VALUES\n ('acknowledgment','We received your application for {{opening_name}}','Hi {{candidate_name}},\n\nThank you for applying for {{opening_name}}. We received your application and appreciate your interest.'),\n ('rejection','Your application for {{opening_name}}','Hi {{candidate_name}},\n\nThank you for applying for {{opening_name}}. We have decided not to move forward with your application. We appreciate the time you put into applying.');\n\nCREATE TABLE wl_hiring_email_deliveries (\n id TEXT PRIMARY KEY,\n application_id TEXT NOT NULL REFERENCES wl_hiring_applications(id),\n kind TEXT NOT NULL REFERENCES wl_hiring_email_templates(kind),\n template_revision INTEGER NOT NULL,\n attempted_at INTEGER NOT NULL,\n status TEXT NOT NULL CHECK (status IN ('pending','accepted','development','refused','failed','unconfirmed')),\n failure TEXT,\n UNIQUE(application_id,kind)\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "core-0119_hiring_email_provider.sql",
+      "sha256": "e0618b6c5cf58f57f1ec384d913ca6cdede7311bcb233127bfd8c0c3e514fb76",
+      "sql": "ALTER TABLE wl_hiring_email_deliveries ADD COLUMN provider TEXT\n CHECK (provider IN ('development','sendgrid','resend','cloudflare','rer'));\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

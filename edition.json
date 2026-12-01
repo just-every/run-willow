@@ -126,7 +126,9 @@
           "migrations/core/0114_careers.sql",
           "migrations/core/0115_careers_applications.sql",
           "migrations/core/0116_federal_w4.sql",
-          "migrations/core/0117_w4_receipt_erasure.sql"
+          "migrations/core/0117_w4_receipt_erasure.sql",
+          "migrations/core/0118_hiring_email.sql",
+          "migrations/core/0119_hiring_email_provider.sql"
         ]
       }
     },

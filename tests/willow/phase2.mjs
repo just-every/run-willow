@@ -4,6 +4,7 @@ import { enterpriseOidcJourney } from './enterprise-oidc.mjs'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { hiringBrowser } from './hiring-browser.mjs'
+import { hiringEmailJourney } from './hiring-email.mjs'
 import { workflowScreens } from './ai-workflows-browser.mjs'
 import { publishTemplate } from './publish-template.mjs'
 import { evidenceDirectory } from './evidence.mjs'
@@ -35,7 +36,7 @@ try {
   const owner=await h.signIn(h.vars.OWNER_EMAIL)
   await h.raw('/setup',{cookie:owner,form:new URLSearchParams({confirm:'yes'})})
   const {api,join,staff:s,templates}=await fixture(h,owner,{names:process.env.WILLOW_AI_ONLY==='1'?{employee:'Elena Patel',managera:'Jules Chen',managerb:'Ari Morgan',hr:'Nora Brooks',payroll:'Mina Costa',ended:'Sam Reed',invited:'Theo Park'}:{}})
-  await check('HIRING-003 scoped manual stages, interviewer scorecards and human decisions', async () => {
+  await check('HIRING-003 scoped hiring pipeline and candidate correspondence', async () => {
     const as = (cookie,path,body,status) => h.api(path,cookie,body,status)
     const hr = (path,body,status) => as(s.hr.cookie,path,body,status)
     const jobInput = {name:'Platform hiring',stages:['New','Screen','Interview','Offer','Hired','Rejected'],members:[s.managera.member,s.payroll.member]}
@@ -170,6 +171,7 @@ try {
       assert.ok((await response.text()).includes('HIRING-PRIVATE-Alice'))
     }
     await hiringBrowser(h,s)
+    await hiringEmailJourney(h, s, edge)
     // Generic employee projections and bundles do not gain hiring records.
     for(const path of [`people/${s.managera.person}`,`context/${s.managera.person}`]) assert.ok(!JSON.stringify(await api(path)).includes('HIRING-PRIVATE'))
   })

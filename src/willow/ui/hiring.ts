@@ -2,21 +2,42 @@
 import type { Bindings } from '../../auth.server'
 import { can, employerZone, type Actor } from '../actor'
 import { hiringOpenings, hiringOpening, hiringApplication, hiringResume } from '../hiring'
+import { hiringEmailTemplates, HIRING_EMAIL_KINDS, type EmailKind, type EmailStatus } from '../hiring-email'
 import { members } from '../members'
+import { describeError } from './errors'
 import { h, page, form, field, hidden, select, area, checks, table, when, tag, fileField } from './html'
 import { postingPay } from './careers'
 const root = '/app/hiring'
+const EMAIL_STATUS: Record<EmailStatus, string> = {
+ pending: 'No outcome recorded',
+ accepted: 'Accepted by mail provider',
+ development: 'Suppressed in local mode',
+ refused: 'Delivery refused',
+ failed: 'Mail failed',
+ unconfirmed: 'Delivery unconfirmed',
+}
+const EMAIL_FAILURE: Record<string, string> = {
+ mail_off: 'Outbound mail is turned off.',
+ mail_unavailable: 'Outbound mail needs configuration.',
+ access_changed: 'Application access changed before dispatch.',
+}
 const teamOptions = async (env: Bindings, actor: Actor, request: Request) =>
  (await members(env, actor, request)).filter(m => m.status === 'active' && m.signIn === 'active').map(m => ({ value: m.id, label: m.name }))
 
 export async function hiringPage(env: Bindings, actor: Actor, request: Request, url: URL) {
  const openings = await hiringOpenings(env, actor)
  const options = can(actor, 'people.manage') ? await teamOptions(env, actor, request) : null
+ const templates = options ? await hiringEmailTemplates(env, actor) : null
  return page('Hiring', actor, h`<h1>Hiring</h1><p><a href="/careers">Public careers page</a></p>
  ${openings.length ? table(['Opening', 'Posting', 'Stages'], openings.map(o => [h`<a href="${root}/openings/${o.id}">${o.name}</a>`, tag(o.posting_status), o.stages.join(' → ')])) : h`<p>No hiring reviews are available to you.</p>`}
  ${options ? h`<section class="card"><h2>Create an internal review</h2>${form('hiring.opening', root, [field('Opening name', 'name'),
  h`<fieldset><legend>Stages in order</legend>${Array.from({length:6}, (_, i) => field(`Stage ${i + 1}`, 'stages', {value:['New','Screen','Interview','Offer','Hired','Rejected'][i],required:i<2}))}</fieldset>`,
- checks('Hiring team', 'members', options)], 'Create review')}</section>` : ''}`, {current:root, url})
+ checks('Hiring team', 'members', options)], 'Create review')}</section>` : ''}
+ ${templates ? h`<section class="card"><h2>Candidate email templates</h2>
+ <p>Use <code>{{candidate_name}}</code> and <code>{{opening_name}}</code> in the subject or message. The hiring team reviews the filled-in email before sending.</p>
+ ${templates.map(template => h`<details><summary>${HIRING_EMAIL_KINDS[template.kind]} template</summary>
+ ${form('hiring.email.template.save', root, [hidden('kind', template.kind), hidden('revision', template.revision),
+ field('Subject', 'subject', {value: template.subject}), area('Message', 'body', template.body)], 'Save template')}</details>`)}</section>` : ''}`, {current:root, url})
 }
 
 export async function hiringOpeningPage(env: Bindings, actor: Actor, request: Request, url: URL, id: string) {
@@ -47,11 +68,14 @@ export async function hiringOpeningPage(env: Bindings, actor: Actor, request: Re
 
 export async function hiringApplicationPage(env: Bindings, actor: Actor, url: URL, id: string) {
  if (url.searchParams.has('resume')) return hiringResume(env, actor, id, url.searchParams.get('resume')!)
- const candidate = await hiringApplication(env, actor, id)
+ const candidate = await hiringApplication(env, actor, id, url.searchParams.get('email'))
  const zone = await employerZone(env)
  const opening = await hiringOpening(env, actor, candidate.opening_id)
  const here = `${root}/applications/${id}`
  const closed = candidate.closure
+ const preview = candidate.emailPreview
+ const attempted = new Set(candidate.timeline.flatMap(event => event.kind === 'email' ? [event.email_kind] : []))
+ const available = (Object.keys(HIRING_EMAIL_KINDS) as EmailKind[]).filter(kind => !attempted.has(kind))
  const own = candidate.scorecards.filter(s => s.author === actor.id).sort((a,b) => Number(b.version)-Number(a.version))[0]
  return page(candidate.name, actor, h`<p class="back"><a href="${root}/openings/${opening.id}">← ${opening.name}</a></p><h1>${candidate.name}</h1>
  <dl><dt>Contact email</dt><dd>${candidate.contact_email}</dd><dt>Source</dt><dd>${candidate.source}</dd><dt>Stage</dt><dd>${tag(candidate.stage)}</dd></dl>
@@ -62,7 +86,18 @@ export async function hiringApplicationPage(env: Bindings, actor: Actor, url: UR
  ${can(actor,'people.manage') ? h`<section class="card"><h2>Private self-identification invitation</h2><p>A separate private link is sent to this application's contact email. No answers or completion status appear in the hiring review. Post-offer invitations require the Offer stage or a closed hired application.</p>
  ${!closed || closed.outcome==='hired' ? form('hiring.selfId.invite',here,[hidden('application',id),select('Invitation phase','phase',closed ? [{value:'post-offer',label:'Post-offer'}] : [{value:'pre-offer',label:'Pre-offer'},...(candidate.stage.trim().toLowerCase()==='offer' ? [{value:'post-offer',label:'Post-offer'}] : [])])],'Send private invitation') : ''}</section>
  ${!closed ? h`<section class="card"><h2>Close application</h2><p>This records the human decision and ends further stage changes.</p>${form('hiring.close',here,[hidden('application',id),hidden('revision',candidate.revision),hidden('openingRevision',opening.revision),select('Outcome','outcome',[{value:'hired',label:'Hired'},{value:'rejected',label:'Rejected'},{value:'withdrawn',label:'Withdrawn'}])],'Close application')}</section>` : ''}` : ''}
+ <section class="card" id="candidate-email"><h2>Candidate email</h2>
+ ${available.length ? h`<p>Each email type can be sent once per application. Stage and closure are managed separately.</p>
+ <ul>${available.map(kind => h`<li><a href="${here}?email=${kind}#candidate-email">Preview ${HIRING_EMAIL_KINDS[kind].toLowerCase()} email</a></li>`)}</ul>`
+ : h`<p>See the application timeline for both email attempts.</p>`}
+ ${preview && !attempted.has(preview.kind) ? h`<h3>${HIRING_EMAIL_KINDS[preview.kind]} preview</h3>
+ <dl><dt>To</dt><dd>${preview.to}</dd><dt>From</dt><dd>${preview.from || 'Mail sender needs configuration'}</dd><dt>Subject</dt><dd>${preview.subject}</dd></dl>
+ <pre style="white-space:pre-wrap;overflow-wrap:anywhere">${preview.text}</pre>
+ ${preview.blocked ? h`<p>${describeError(preview.blocked)}</p>`
+ : form('hiring.email.send', here, [hidden('application', id), hidden('kind', preview.kind), hidden('digest', preview.digest)], `Send ${HIRING_EMAIL_KINDS[preview.kind].toLowerCase()} email`)}` : ''}</section>
  <section class="card"><h2>Your interviewer evidence</h2><p>Saving a correction keeps earlier versions. Evidence never advances, ranks or rejects a candidate.</p>${form('hiring.scorecard',here,[hidden('application',id),hidden('version',own?.version??0),area('Observed evidence','evidence',String(own?.evidence??''))], own?'Save correction':'Record evidence')}</section>
  <section class="card"><h2>Interviewer history</h2>${table(['Interviewer','Version','Evidence','Recorded'],candidate.scorecards.map(s=>[s.authorName,s.version,s.evidence,when(s.created_at,zone)]))}</section>
- <section class="card"><h2>Stage timeline</h2>${table(['From','To','By','Recorded'],candidate.timeline.map(e=>[e.from_stage??'New application',e.to_stage,e.actorName,when(e.at,zone)]))}</section>`,{current:root,url})
+ <section class="card"><h2>Application timeline</h2>${table(['Event','Details','By','Recorded'],candidate.timeline.map(e => e.kind === 'email'
+ ? [`${HIRING_EMAIL_KINDS[e.email_kind]} email`, h`${tag(EMAIL_STATUS[e.delivery_status])} ${EMAIL_FAILURE[e.delivery_failure ?? ''] ?? ''}`, '—', when(e.at,zone)]
+ : [e.kind === 'created' ? 'New application' : 'Stage change', e.from_stage ? `${e.from_stage} → ${e.to_stage}` : e.to_stage, e.actorName, when(e.at,zone)]))}</section>`,{current:root,url})
 }
