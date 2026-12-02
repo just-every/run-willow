@@ -248,6 +248,7 @@ export const DYNAMIC = [...AGENT_CUSTODY,'wl_documents', 'wl_document_versions',
 /** Tables that hold no person's data, each with its reason. The preview refuses when a table is in neither list. */
 const NONE = (reason: string, ...tables: string[]): [string, string][] => tables.map(table => [table, reason])
 export const OUT_OF_SCOPE = new Map<string, string>([
+  ...NONE('Value-free Business roster erasure digests prevent a later policy revision from creating the same member again', 'bs_retired'),
   ...NONE('role and work-state packet definitions contain requirements only', 'wl_preboard_packet_types'),
   ...NONE('Private erasure HMAC key and value-free source tombstones; installation archives preserve the fence', 'wl_retention_import_secret', 'wl_erased_import_keys', 'wl_import_erasure_fences'),
   ...NONE('employer configuration', 'wl_okta_settings', 'wl_ai_handbooks', 'wl_ai_handbook_versions', 'wl_ai_handbook_approvals', 'wl_ai_handbook_inclusions', 'wl_ai_settings', 'wl_employer', 'wl_connections', 'wl_import_door', 'wl_payroll_layout', 'wl_work_policy', 'wl_locations', 'wl_departments', 'wl_divisions', 'wl_legal_entities', 'wl_schedules', 'wl_doc_categories', 'wl_hiring_email_templates'),

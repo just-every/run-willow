@@ -97,6 +97,34 @@
       "originFiles": [
         "modules/agent-door/schema/agent-door.sql"
       ]
+    },
+    {
+      "path": "migrations/core/0122_agent_door_relay_privacy.sql",
+      "originPath": "default-seed/migrations/core/0043_agent_door_relay_privacy.sql",
+      "revision": "8140643f96a441dd937194f8c1fcc96754dd8d29",
+      "files": {
+        "migrations/core/0122_agent_door_relay_privacy.sql": "fb9e276013234f2f3afbd10dc654e93edc361b2165fd4cb2c0273ce44ab70a7a"
+      },
+      "modes": {
+        "migrations/core/0122_agent_door_relay_privacy.sql": "100644"
+      },
+      "originFiles": [
+        "default-seed/migrations/core/0043_agent_door_relay_privacy.sql"
+      ]
+    },
+    {
+      "path": "migrations/core/0123_business_retired.sql",
+      "originPath": "default-seed/migrations/core/0044_business_retired.sql",
+      "revision": "8140643f96a441dd937194f8c1fcc96754dd8d29",
+      "files": {
+        "migrations/core/0123_business_retired.sql": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c"
+      },
+      "modes": {
+        "migrations/core/0123_business_retired.sql": "100644"
+      },
+      "originFiles": [
+        "default-seed/migrations/core/0044_business_retired.sql"
+      ]
     }
   ]
 }

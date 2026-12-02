@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.3 (2 Dec 2026)
+
+- rer 0.2.175: setup finishes inside an agent sandbox that refuses ps
+
 ## 0.1.2 — 2026-11-30
 
 - Release carries the site bundle.
