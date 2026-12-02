@@ -1732,11 +1732,16 @@
         "modules/agent-door/wire.ts"
       ],
       "adapted": {
-        "src/modules/agent-door/conformance/network-modules.mjs": "0ada1e64389f21687bb9d2d327dd3e5653627076"
+        "src/modules/agent-door/conformance/network-modules.mjs": "0ada1e64389f21687bb9d2d327dd3e5653627076",
+        "src/modules/agent-door/credentials.ts": "0ada1e64389f21687bb9d2d327dd3e5653627076"
       },
       "acknowledged": {
         "src/modules/agent-door/conformance/network-modules.mjs": {
           "sha256": "f6a0be2134e8f385d162aafea34c2f2b96ba1885d372beb53097e9f80cb7deca",
+          "mode": "100644"
+        },
+        "src/modules/agent-door/credentials.ts": {
+          "sha256": "f0041bd7fd15a53c255836d2d70db5d4c87b84824a1405e2f97f1e72806a151a",
           "mode": "100644"
         }
       }
