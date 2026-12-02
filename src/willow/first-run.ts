@@ -1,12 +1,12 @@
 import type { FirstRunContent } from '@runeditrun/rer/modules/first-run'
 import type { Bindings } from '../auth.server'
-import manifest from '../first-run.json'
 import { newId, now, one, stmt } from './core'
 import { today } from './dates'
 import { employerInput } from './employer'
 import { Input } from './input'
 
-export const companyFirstRun = (manifest as { content?: FirstRunContent }).content
+declare const __WILLOW_FIRST_RUN__: FirstRunContent | null
+export const companyFirstRun = __WILLOW_FIRST_RUN__ ?? undefined
 
 const installer = 'system:installer'
 const fresh = `NOT EXISTS (SELECT 1 FROM wl_employer)
@@ -32,6 +32,7 @@ export async function applyFirstRun(env: Bindings, content: FirstRunContent) {
   await env.DB.batch([
     stmt(env, `INSERT INTO wl_employer (singleton, name, timezone, country, currency, updated_at)
       SELECT 1, ?, ?, ?, ?, ? WHERE ${fresh}`, employer.name, employer.timezone, employer.country, employer.currency, at),
+    stmt(env, 'INSERT INTO wl_company_setup_pending (singleton) SELECT 1 WHERE changes() = 1'),
     stmt(env, `INSERT INTO wl_audit (at, actor, action, subject, detail)
       SELECT ?, ?, 'first_run.employer', 'employer', ? WHERE changes() = 1`,
       at, installer, JSON.stringify(employer)),

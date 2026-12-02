@@ -748,6 +748,12 @@
       "name": "core-0122_company_first_run.sql",
       "sha256": "bffeb8317f2a243bc9a0b71e1d667419eea2ff399466c6b06f30ee97daca52bd",
       "sql": "-- Company answers already configure the employer. Finish setup when the\n-- bootstrap transaction creates its designated owner, for local and hosted\n-- claims alike. Restored and manually configured installations confirm as usual.\nCREATE TRIGGER wl_finish_company_setup AFTER INSERT ON oa_operators\nWHEN NEW.role = 'owner' AND NEW.status = 'active'\n  AND EXISTS (SELECT 1 FROM oa_bootstrap WHERE claim_id = NEW.id)\n  AND EXISTS (SELECT 1 FROM wl_audit WHERE action = 'first_run.employer' AND actor = 'system:installer')\n  AND NOT EXISTS (SELECT 1 FROM rer_portability_state WHERE import_job IS NOT NULL OR applying = 1)\nBEGIN\n  INSERT INTO oa_first_run (singleton, completed_by, completed_at)\n  VALUES (1, NEW.id, NEW.created_at) ON CONFLICT (singleton) DO NOTHING;\nEND;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "core-0123_company_setup_confirmation.sql",
+      "sha256": "11767947d19eab511ae27d3995774ea8a614a2e946d2f5955e4aab561145c2f6",
+      "sql": "-- Keep owner confirmation local. Archived installer audits remain historical evidence.\nDROP TRIGGER wl_finish_company_setup;\n\nCREATE TABLE wl_company_setup_pending (singleton INTEGER PRIMARY KEY CHECK (singleton = 1));\n\nCREATE TRIGGER wl_finish_company_setup AFTER INSERT ON oa_operators\nWHEN NEW.role = 'owner' AND NEW.status = 'active'\n  AND EXISTS (SELECT 1 FROM oa_bootstrap WHERE claim_id = NEW.id)\n  AND EXISTS (SELECT 1 FROM wl_company_setup_pending WHERE singleton = 1)\n  AND NOT EXISTS (SELECT 1 FROM rer_portability_state WHERE import_job IS NOT NULL OR applying = 1)\nBEGIN\n  INSERT INTO oa_first_run (singleton, completed_by, completed_at)\n  VALUES (1, NEW.id, NEW.created_at) ON CONFLICT (singleton) DO NOTHING;\n  DELETE FROM wl_company_setup_pending WHERE singleton = 1;\nEND;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

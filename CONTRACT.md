@@ -77,7 +77,7 @@ The RunEditRun sibling for payroll is
 
 Willow needs one employer (name, IANA time zone, country, currency) before people operations. On a new installation, owner-authorized company answers can create that employer and an optional staff announcement, with installer attribution. Owner claim then opens the company home. With manual setup, the owner confirms their account and enters the employer. The owner can edit employer settings, and HR can revise or withdraw the announcement through Company home. Repeating setup preserves these records and their revisions. Locations, departments, immutable working schedules and private document categories are configured separately. Members are people given sign-in access through their work email; every permission is explicit and set only by the owner (managing someone grants none). Ending access ends every session; giving it again needs a fresh sign-in and restores no permission. Owner-set direct grants are this clause's current guarantee; ROLE-001–003 add named access levels, group scoping, default self-service and delegated access administration, and must keep these guarantees (explicit grants, no rank inference, ended access restoring nothing).
 
-**Acceptance evidence:** On a fresh clone with company answers, check the branded signed-out sign-in and the signed-in home with employer and staff announcement. Repeat setup and compare records and installer audits. From manual setup, configure an employer, invite a member, grant access, end it and sign in again; former sessions fail and a new sign-in restores no removed grant.
+**Acceptance evidence:** On a fresh clone with company answers, check the branded signed-out sign-in and the signed-in home with employer and staff announcement. Repeat setup and compare records and installer audits. Restore the company into a fresh installation and confirm its owner there before opening the home. From manual setup, configure an employer, invite a member, grant access, end it and sign in again; former sessions fail and a new sign-in restores no removed grant.
 
 ### WIL-02 — Visibility preview without privilege escalation.
 
@@ -1419,7 +1419,7 @@ released contract; push-further clauses are the agent section. Earlier judgments
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
-| `WIL-01` | Employer setup and explicit membership | published | done | `src/willow/employer.ts`, `src/willow/members.ts`; `tests/willow/flows.mjs` (WIL-01), `tests/willow/regressions.mjs` | |
+| `WIL-01` | Employer setup and explicit membership | published | done | `src/willow/first-run.ts`, `src/willow/employer.ts`, `src/willow/members.ts`; `tests/willow/restore-access.mjs`, `tests/willow/flows.mjs` (WIL-01), `tests/willow/regressions.mjs` | |
 | `WIL-02` | Visibility preview without privilege escalation | published | done | `src/willow/profile.ts`; `tests/willow/flows.mjs` (WIL-02), `tests/willow/regressions.mjs` | |
 | `WIL-03` | Private records through every public door | published | done | `src/willow/access.ts`, `src/willow/profile.ts`, `src/willow/doors.ts`; `tests/willow/flows.mjs` (WIL-03) | |
 | `WIL-04` | People and separate employment periods | published | done | `src/willow/people.ts`, `src/willow/lifecycle.ts`; `tests/willow/flows.mjs` (WIL-04) | |

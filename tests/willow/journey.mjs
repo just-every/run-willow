@@ -211,6 +211,11 @@ try {
   await chmod(answers, 0o600)
   await command(root, ['setup', '--answers', 'exports/answers.json', '--non-interactive', '--port', String(port)])
   server = await serving(root, 'dev', port)
+  for (const path of ['/src/first-run.json', '/src/first-run.json?raw', '/src/first-run.json?import']) {
+    const response = await fetch(origin + path)
+    await response.body?.cancel()
+    assert.ok(!response.ok, `Vite must keep the staff manifest private at ${path}`)
+  }
   const ownerOpen = server.open()
   assert.ok(ownerOpen && server.output().includes('RER_SIGNED_IN owner@example.com'))
   const personaOpen = async as => {

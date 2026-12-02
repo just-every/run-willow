@@ -17,6 +17,7 @@ import { pathToFileURL } from 'node:url'
 import { download, federalW4 } from './federal-w4.mjs'
 const work = await mkdtemp(join(tmpdir(), 'willow-restore-access-'))
 const source = join(work, 'source'), target = join(work, 'target')
+const company = { name: 'Alder & Fern Studio', timeZone: 'UTC', locale: 'en-NZ', currency: 'NZD', about: 'A landscape design studio.' }
 let origin, restored
 let server, destination, browser
 const modelBindings = { OKTA_ORG_URL:'https://synthetic-willow-16803.okta.com',OKTA_API_TOKEN:'synthetic-willow-16804', MODELS_ENDPOINT: 'https://api.openai.com/v1/chat/completions', MODELS_KEY: 'synthetic-willow-16800' }
@@ -82,9 +83,9 @@ async function clone(path) {
   }
   await command(path, ['install'])
 }
-async function setup(path) {
+async function setup(path, companyAnswers) {
   await mkdir(join(path, 'exports'), { recursive: true })
-  await writeFile(join(path, 'exports/answers.json'), JSON.stringify({ OWNER_EMAIL: 'owner@example.com' }), { mode: 0o600 })
+  await writeFile(join(path, 'exports/answers.json'), JSON.stringify({ OWNER_EMAIL: 'owner@example.com', company: companyAnswers }), { mode: 0o600 })
   // A future fixed port can already be occupied by an earlier HTTP client's
   // ephemeral connection, including TIME_WAIT with no listening process.
   // Ask the OS immediately before setup, rather than claiming both ports early.
@@ -147,12 +148,16 @@ async function archiveCustomFields(api, owner, person) {
 }
 
 try {
-  await clone(source); const sourcePort = await setup(source)
+  await clone(source); const sourcePort = await setup(source, company)
   server = await harness({persistTo:join(source,'.wrangler/state'),port:sourcePort,bindings:modelBindings,provider:provider('source')})
   origin=server.origin
   const owner = await server.signIn('owner@example.com')
-  await confirm(origin, owner)
   const api = apiAt(origin)
+  assert.equal((await server.raw('/app', { cookie: owner })).status, 200, 'WIL-01: company setup opens the home for the designated owner')
+  assert.deepEqual((await api('settings', owner)).employer, { name: company.name, timezone: company.timeZone, country: 'NZ', currency: company.currency })
+  await api('company', undefined, undefined, 401)
+  const initialAnnouncement = (await api('company', owner)).announcements.find(row => row.body === company.about)
+  assert.ok(initialAnnouncement, 'WIL-01: company setup publishes the supplied announcement')
   const f = await fixture({ api, signIn: (email,options) => server.signIn(email,options) }, owner)
   const { staff: s } = f
   const packetType = await api('preboarding.packetType', s.hr.cookie, { role: 'Warehouse lead', workState: 'WA', requiredFields: ['phone'] })
@@ -420,8 +425,12 @@ try {
   await destination.raw('/auth/magic-link',{form:new URLSearchParams({email:'employee@example.com',returnTo:'/app'})})
   const htmlEmployee = await destination.signIn('employee@example.com',{requested:true})
   const newOwner = await destination.signIn('owner@example.com')
+  const restoredHome = await destination.raw('/app', { cookie: newOwner })
+  assert.equal(restoredHome.status, 303, 'WIL-17: a source installer audit cannot complete owner setup on the destination')
+  assert.equal(restoredHome.headers.get('location'), '/setup')
   await confirm(restored, newOwner)
   const after = apiAt(restored)
+  assert.deepEqual((await after('company', htmlEmployee)).announcements.find(row => row.id === initialAnnouncement.id), initialAnnouncement, 'WIL-17: the company announcement and its revision survive restore')
   const leaveQuery = new URLSearchParams(leaveDates)
   await after(`leave-calendar?${leaveQuery}`, s.employee.cookie, undefined, 401)
   assert.deepEqual((await after(`leave-calendar?${leaveQuery}`, htmlEmployee)).holidays, [holiday])
