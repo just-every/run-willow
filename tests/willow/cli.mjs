@@ -23,6 +23,8 @@ export async function command(root, args, { refuse = false, expectedExit = 0 } =
   return output
 }
 
+export const openUrlFromOutput = output => output.match(/^RER_OPEN (https?:\/\/\S+)$/m)?.[1]
+
 /** Starts a managed dev or preview server and waits for RER_READY. */
 export async function serving(root, verb, port, extra = []) {
   const child = spawn(process.execPath, [rer, verb, '--foreground', '--port', String(port), ...extra], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: env() })
@@ -30,10 +32,10 @@ export async function serving(root, verb, port, extra = []) {
   for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { output += chunk })
   for (let attempt = 0; attempt < 1200; attempt++) {
     if (child.exitCode !== null) throw new Error(`${verb} stopped before readiness (exit ${child.exitCode}):\n${redact(output)}`)
-    if (output.includes('RER_READY')) {
+    if (/^RER_READY https?:\/\/\S+$/m.test(output) && (verb !== 'dev' || openUrlFromOutput(output))) {
       return {
         output: () => output,
-        open: () => output.match(/RER_OPEN (\S+)/)?.[1],
+        open: () => openUrlFromOutput(output),
         async stop() {
           await command(root, [verb, '--stop'])
           await new Promise(resolve => child.exitCode !== null ? resolve() : child.once('exit', resolve))
