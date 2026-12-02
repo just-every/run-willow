@@ -1,0 +1,34 @@
+[
+  {
+    "id": "6103",
+    "employeeId": "3007",
+    "startDate": "2025-02-10",
+    "rate": "€103,456.78",
+    "type": "Salary",
+    "paidPer": "Year"
+  },
+  {
+    "id": "6101",
+    "employeeId": "3007",
+    "startDate": "2021-07-12",
+    "rate": "$42.35",
+    "type": "Hourly",
+    "paidPer": "Hour"
+  },
+  {
+    "id": "6102",
+    "employeeId": "3007",
+    "startDate": "2023-01-09",
+    "rate": "USD 98,123.45",
+    "type": "Salary",
+    "paidPer": "Year"
+  },
+  {
+    "id": "6104",
+    "employeeId": "3007",
+    "startDate": "2020-12-01",
+    "rate": "USD 72,000",
+    "type": "Salary",
+    "paidPer": "Year"
+  }
+]

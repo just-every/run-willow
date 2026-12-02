@@ -1,0 +1,5 @@
+# Northstar Works
+
+These invented exports use BambooHR's [saved custom report JSON](https://documentation.bamboohr.com/reference/get-report-by-id) and [employee table JSON](https://documentation.bamboohr.com/reference/get-employee-table-data) for `/employees/all/tables/jobInfo` and `/employees/all/tables/compensation`. Column names follow [BambooHR's field reference](https://documentation.bamboohr.com/docs/list-of-field-names) and the [employee dataset's field names](https://documentation.bamboohr.com/reference/get-data-from-dataset-v2). The renamed report column labels are examples of employer settings.
+
+The report includes former workers, future hires, repeated identifiers, an unresolved manager, nullable fields and employer-defined notes, a timestamp with a UTC offset during the fall-back hour and a private attachment link. Deleted profiles no longer returned by BambooHR are outside the report's count. The job table deliberately includes a repeated effective-date entry and a row belonging to an employee missing from the report. This is a single response covering all filtered rows.

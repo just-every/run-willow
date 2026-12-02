@@ -1,6 +1,7 @@
 import { insist, WillowError } from '../core'
 import { canonicalJson, sha256, type Json } from '../../modules/import-kit/src/d1/index'
 import { readCsv } from './tables'
+import { readBamboohrHistory } from './bamboohr-json'
 
 export const HISTORY_FILES = { jobHistory: 'Job', compensationHistory: 'Compensation' } as const
 export type HistoryKind = keyof typeof HISTORY_FILES
@@ -44,8 +45,10 @@ export function readHistory(
   date: (value: string) => string | null,
 ) {
   const { filename, bytes } = file
-  insist(/\.csv$/i.test(filename), 'history_csv_required')
-  const [header = [], ...data] = readCsv(bytes, filename).rows
+  const json = /\.json$/i.test(filename)
+  insist(json || /\.csv$/i.test(filename), 'history_csv_required')
+  const [header = [], ...data] = (json ? readBamboohrHistory(bytes, filename) : readCsv(bytes, filename)).rows
+  if (json && !header.length) return { rows: [], unmapped: [] }
   const fields = { ...identity, ...(kind === 'jobHistory' ? jobFields : payFields) }
   const normal = (name: string) => name.trim().toLowerCase().replace(/[^a-z0-9]/g, '')
   const headings = header.map(normal)

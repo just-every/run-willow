@@ -57,9 +57,9 @@ export interface ImportErasureSubject {
 const aliases = {
   id: ['id', 'eeid', 'employeeid'],
   number: ['employeenumber', 'employee', 'employeeno'],
-  email: ['workemail'],
+  email: ['workemail', 'email'],
   supervisor: ['supervisoreid', 'supervisorid'],
-  managerName: ['reportsto', 'reportingto', 'supervisor'],
+  managerName: ['reportsto', 'reportingto', 'supervisor', 'jobinformationreportsto'],
 }
 function payloadOf(record: Pick<SourceRecord, 'payload'>): Record<string, unknown> {
   const payload = record.payload as Record<string, unknown> | null
@@ -119,10 +119,11 @@ function importIdentity(record: BamboohrRecord) {
       supervisor: '', managerName: '', names: [],
     }
   }
+  const reportManager = cells.jobinformationreportsto ?? ''
   return {
     key: bamboohrErasureKey(record),
     number: field(cells, aliases.number), email: field(cells, aliases.email),
-    supervisor: `id:${field(cells, aliases.supervisor)}`,
+    supervisor: `id:${field(cells, aliases.supervisor) || (/^\d+$/.test(reportManager) ? reportManager : '')}`,
     managerName: field(cells, aliases.managerName), names: [],
   }
 }

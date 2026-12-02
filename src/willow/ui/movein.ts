@@ -27,12 +27,12 @@ export async function importPage(env: Bindings, actor: Actor, url: URL) {
   const body = h`<h1>Move in</h1><p>Bring your people and employment records across from BambooHR, Rippling or HiBob. Uploads stay private and you review the proposed changes before applying them.</p>
 <section class="card"><h2>1. Preview</h2><form method="post" action="/app/import/preview" enctype="multipart/form-data">
 ${select('Source', 'source', Object.entries(IMPORT_SOURCES).map(([value, source]) => ({ value, label: source.label })), 'bamboohr')}
-${fileField('Employee report (BambooHR CSV or XLSX, Rippling or HiBob CSV)', 'employees', { required: true, accept: '.csv,.xlsx' })}
+${fileField('Employee report (BambooHR CSV, XLSX or saved-report JSON, Rippling or HiBob CSV)', 'employees', { required: true, accept: '.csv,.xlsx,.json' })}
 <p>For Rippling, add Employee, Start Date and Title to an employee grid report, then download it as CSV with Employee ID included and ISO dates. Add End Date for former employees and Manager – Work Email for reporting lines. <a href="https://developer.rippling.com/documentation/rippling-platform/reports/sharing#download-a-report">Rippling download options</a></p>
 <p>For HiBob, download a General report CSV with Employee ID, First name, Surname, Start date and Job title. Include Termination date for former workers and Manager’s ID for reporting lines. <a href="https://apidocs.hibob.com/docs/explore-reports">HiBob report formats</a></p>
 <fieldset><legend>Optional BambooHR files</legend>
-${fileField('Job history (.csv with employeeId or employeeNumber, date, jobTitle, department, location and reportsTo) — optional', 'jobHistory', { accept: '.csv' })}
-${fileField('Compensation history (.csv with employeeId or employeeNumber, startDate, rate, type, paidPer and currency) — optional', 'compensationHistory', { accept: '.csv' })}
+${fileField('Job history (BambooHR JSON or .csv with employeeId or employeeNumber, date, jobTitle, department, location and reportsTo) — optional', 'jobHistory', { accept: '.csv,.json' })}
+${fileField('Compensation history (BambooHR JSON or .csv with employeeId or employeeNumber, startDate, rate, type, paidPer and currency) — optional', 'compensationHistory', { accept: '.csv,.json' })}
 ${fileField('Time-off balances (.csv: id, timeOffType, balance, units, asOf)', 'balances', { accept: '.csv' })}
 ${fileField('Documents (.zip with manifest.csv: file, id, category, title)', 'documents', { accept: '.zip' })}
 ${fileField('Record tables (.zip with tables/<table>.csv, or one <table>.csv)', 'tables', { accept: '.zip,.csv' })}

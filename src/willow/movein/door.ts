@@ -117,8 +117,10 @@ export async function importDoorResponse(request: Request, env: Bindings): Promi
         claim: {issuer:env.RER_OWNER_CLAIM_ISSUER ?? '',installationId:env.RER_OWNER_CLAIM_INSTALLATION_ID ?? '',
           appOrigin:env.AUTH_ORIGIN,expectedEmail:env.OWNER_EMAIL,publicKeys:JSON.parse(env.RER_OWNER_CLAIM_PUBLIC_KEYS)} })(request)
       const draft = prepared as Awaited<ReturnType<typeof uploadedSource>> | null
-      if (response?.ok && path.endsWith('/plan') && draft?.namespace === 'rippling') {
-        return Response.json({ ...(await response.json() as object), gaps: draft.preview.gaps }, { headers: response.headers })
+      if (response?.ok && path.endsWith('/plan') && draft) {
+        const { gaps, attention } = draft.preview
+        const diagnostics = attention.filter(item => item.sourceId).map(({ location, sourceId, reason }) => ({ location, sourceId, reason }))
+        return Response.json({ ...(await response.json() as object), gaps, ...(diagnostics.length ? { sourceAttention: diagnostics } : {}) }, { headers: response.headers })
       }
       return response
     }

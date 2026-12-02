@@ -6,6 +6,7 @@ import { auditTrailProof } from './audit-trail.mjs'
 import { sectionDoorProof } from './levels-section-doors.mjs'
 import { jobDoorProof } from './levels-job-doors.mjs'
 import { exerciseImportDoor } from './import-door.mjs'
+import { runBamboohrExportProof } from './bamboohr-export.mjs'
 import { proveBamboohrHistory } from './import-history.mjs'
 import { leaveCalendarProof } from './leave-calendar.mjs'
 import { imports } from './import-transport.mjs'
@@ -800,4 +801,7 @@ try {
   await h.close()
 }
 
-await check('MIGRATE-002', proveBamboohrHistory)
+await check('MIGRATE-002', async () => {
+  await proveBamboohrHistory()
+  await runBamboohrExportProof()
+})

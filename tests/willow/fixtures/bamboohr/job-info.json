@@ -1,0 +1,46 @@
+[
+  {
+    "id": "5003",
+    "employeeId": "3007",
+    "date": "2025-02-10",
+    "jobTitle": "Principal Engineer",
+    "department": "Engineering",
+    "location": "Montréal",
+    "reportsTo": "Zoë Łuczak"
+  },
+  {
+    "id": "5001",
+    "employeeId": "3007",
+    "date": "2021-07-12",
+    "jobTitle": "Engineer I",
+    "department": "Engineering",
+    "location": "Brooklyn",
+    "reportsTo": "Łuczak, Zoë"
+  },
+  {
+    "id": "5002",
+    "employeeId": "3007",
+    "date": "2023-01-09",
+    "jobTitle": "Engineer II",
+    "department": "Field Engineering",
+    "location": "Tokyo",
+    "reportsTo": "Zo Łuczak"
+  },
+  {
+    "id": "5004",
+    "employeeId": "3007",
+    "date": "2023-01-09",
+    "jobTitle": "Engineer II",
+    "department": "Field Engineering",
+    "location": "Tokyo",
+    "reportsTo": "Zo Łuczak"
+  },
+  {
+    "id": "5005",
+    "employeeId": "3997",
+    "date": "2021-01-19",
+    "jobTitle": "Operations Specialist",
+    "department": "Support",
+    "location": "Montréal"
+  }
+]

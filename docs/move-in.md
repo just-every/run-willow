@@ -1,4 +1,4 @@
-The **installation owner** opens **Move in**, selects BambooHR or Rippling, reviews the preview and applies the import. HR can prepare the files for the owner. Willow keeps uploads and plans private. People and employment records change when the owner applies the reviewed plan. An untouched import can be undone.
+The **installation owner** opens **Move in**, selects BambooHR, Rippling or HiBob, reviews the preview and applies the import. HR can prepare the files for the owner. Willow keeps uploads and plans private. People and employment records change when the owner applies the reviewed plan. An untouched import can be undone.
 
 ## Rippling
 
@@ -10,7 +10,9 @@ The CSV covers the people register and one dated employment period per worker. W
 
 ## BambooHR files
 
-- **Employee report** (required, `.csv` or `.xlsx`): a BambooHR report with fields such as `id`, `employeeNumber`, `firstName`, `lastName`, `workEmail`, `hireDate`, `terminationDate`, `jobTitle`, `department`, `location`, `supervisorEId`, `payRate`, `payType` and `paidPer`. Columns are matched by BambooHR's field names or their report labels.
+- **Employee report** (required, `.csv`, `.xlsx` or saved-report `.json`): a BambooHR report with fields such as `id`, `employeeNumber`, `firstName`, `lastName`, `workEmail`, `hireDate`, `terminationDate`, `jobTitle`, `department`, `location`, `supervisorEId`, `payRate`, `payType` and `paidPer`. Columns are matched by BambooHR's field names or their report labels.
+- **Saved report JSON** comes from BambooHR's Get Report by ID endpoint. Save the full response, including pagination. Include former employees in the report and choose a page size that covers the whole result. Use CSV or XLSX if the report exceeds 1,000 rows. Unmapped fields appear by row in the preview. [BambooHR saved reports](https://documentation.bamboohr.com/reference/get-report-by-id)
+- **Job and compensation history** (optional): upload the BambooHR employee table JSON for `jobInfo` and `compensation`, or equivalent CSVs with employee IDs and effective dates. [BambooHR employee tables](https://documentation.bamboohr.com/reference/get-employee-table-data)
 - **Time-off balances** (optional `.csv`): `id`, `timeOffType`, `balance`, `units` (hours) and `asOf`, the cutover date. Each type maps to a Willow leave policy with an approved version.
 - **Documents** (optional `.zip`): a `manifest.csv` with `file`, `id`, `category` and `title`, and the files it names. Each category must already exist in Willow.
 

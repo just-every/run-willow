@@ -723,7 +723,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "305a2fdeadf0b68e2b52135d0fb5c39a0e8c95ca1bb86d3e0730742953bf03f5",
+      "sha256": "462bc6da41a27b0282784202abd1fae09aec4f34e720b092c6d0adf5ee94da31",
       "executable": false
     },
     "agent-surface.json": {
@@ -759,7 +759,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "4e884092b1751aafa16ed7e3729bac7e7fa2857e7864d633b350e222ba1b5465",
+      "sha256": "95b848c810137c159d1a27b6b0cfb0f342fb0e00bfc2542e488f1e06a0d6b256",
       "executable": false
     },
     "DEMO.md": {
@@ -811,7 +811,7 @@
       "executable": false
     },
     "docs/move-in.md": {
-      "sha256": "9feefac9ecef5bf17a41d04dcb1491c8f4010d093fc4d07b09f912a5fa28f771",
+      "sha256": "cf9cebb89b44dfe926bd42ef24542e4df7b2abc2d94c6e73ec0d0f92521abedc",
       "executable": false
     },
     "docs/payroll.md": {
@@ -859,7 +859,7 @@
       "executable": false
     },
     "IMPORTING.md": {
-      "sha256": "4e59a6c30b60a1ed2f2feacca6624703f54b89291413d84670654c4d233cb170",
+      "sha256": "e0ec80d39bd66ca245248fcd376768ec2a4db8ef36e76c70e332a33a91434bcf",
       "executable": false
     },
     "LICENSE": {
@@ -5682,8 +5682,12 @@
       "sha256": "f65e2daf8fa554be7b38398f2a26455d688840baac3fa4c93f718627f39864f5",
       "executable": false
     },
+    "src/willow/movein/bamboohr-json.ts": {
+      "sha256": "93906f3d76737f36483744702ab41eaac6d4989ce21dbaf1860253a761f9724d",
+      "executable": false
+    },
     "src/willow/movein/bamboohr.ts": {
-      "sha256": "5ecb6712e2effefa90cf6748da9a5563ad042a069af78af99c392c9ee03909eb",
+      "sha256": "97720eb549a8659764ecea09449f767b2e9226235617aaa0ceb2adbabc927fd1",
       "executable": false
     },
     "src/willow/movein/blocker-labels.ts": {
@@ -5691,7 +5695,7 @@
       "executable": false
     },
     "src/willow/movein/door.ts": {
-      "sha256": "fa7f5e137eee35f6e3d61b03a1eaec8cc44ac5b779f37eaa15f97b2b68471f73",
+      "sha256": "1c135c42faf5ad458e6c66ad6d350d9c444fe9fd5d947f5532703bf08de0cdf1",
       "executable": false
     },
     "src/willow/movein/forms.ts": {
@@ -5707,7 +5711,7 @@
       "executable": false
     },
     "src/willow/movein/history.ts": {
-      "sha256": "3a5887fd7ade4bbae2ec74d49539589e32e59bf8d3f05f572a17a2313bfe986e",
+      "sha256": "9ea2445c23a6d9bfea6edde4f891d8b5942d87d9a48174e18c41a9223ea225eb",
       "executable": false
     },
     "src/willow/movein/prepare.ts": {
@@ -5983,7 +5987,7 @@
       "executable": false
     },
     "src/willow/retention/import-custody.ts": {
-      "sha256": "2afbf8cded8d2fa29bad47c1a5d5af0d25d8f0502bccf4b317eb0e1b04d57850",
+      "sha256": "001ee4565fe6973ec8db16b5fc1a9bea4a7b38562a3a326d589e81c5ee517ffa",
       "executable": false
     },
     "src/willow/retention/import-target.ts": {
@@ -6355,11 +6359,11 @@
       "executable": false
     },
     "src/willow/ui/movein-error.ts": {
-      "sha256": "4c4323d8b0e8c09087341e32c7d79ed751b685520b55d7f30d1fbfeb25c2049c",
+      "sha256": "d09471bc273f305c4b485b0d5b37b4c3d873cf3dad41f9869b14afaa75b41c36",
       "executable": false
     },
     "src/willow/ui/movein.ts": {
-      "sha256": "4d97db278c879f934e290ba6f053f49e0d3c5a156fa57591b3ccc430547bdecb",
+      "sha256": "10404e168b14086570392bb02b3c94f9c827ee81e2bc1740c2b0887676d18cdc",
       "executable": false
     },
     "src/willow/ui/notice-labels.ts": {
@@ -6551,7 +6555,7 @@
       "executable": false
     },
     "test-budget.json": {
-      "sha256": "d1e2ffcb3bbe25d9114705432e45ef1dff90f5bec6551c13c0df745d73325167",
+      "sha256": "2e892d862ff79db9d8694f06884e21f8ca7f29c746b360a123db4de245a7dd3d",
       "executable": false
     },
     "tests/email-link.mjs": {
@@ -6608,6 +6612,10 @@
     },
     "tests/willow/audit-trail.mjs": {
       "sha256": "d7c50715b725c327e1d6cd5655adaca075d20918ac2db72c86b8708e1e45d0c4",
+      "executable": false
+    },
+    "tests/willow/bamboohr-export.mjs": {
+      "sha256": "c0821ac04f3021dba73ca2141145c21ef795072fb7ef0f5f6582be84a5d7dda4",
       "executable": false
     },
     "tests/willow/benefits.mjs": {
@@ -6738,6 +6746,22 @@
       "sha256": "75f2b517e0c3af7482f3583ce7a688a1674efbb841df94c8186d9077f77970f7",
       "executable": false
     },
+    "tests/willow/fixtures/bamboohr/compensation.json": {
+      "sha256": "cfcce8d09b406c051aeefe4214cbc555eba0b50a448744b8fa8a58e6bb0041a2",
+      "executable": false
+    },
+    "tests/willow/fixtures/bamboohr/employees.json": {
+      "sha256": "5410a0ac21ed4979a062fbf15a8cb00b29553955f9c55e05a1447e03b8a15c32",
+      "executable": false
+    },
+    "tests/willow/fixtures/bamboohr/job-info.json": {
+      "sha256": "1c572d1843c1747e378766f5431c6daffc5508fcca261f0c0fd7b5646519769e",
+      "executable": false
+    },
+    "tests/willow/fixtures/bamboohr/README.md": {
+      "sha256": "f08cfaab197c069f00560cd546ce4cd4de0a23b6486fcc4291d41e7357826117",
+      "executable": false
+    },
     "tests/willow/fixtures/hibob-general-report.csv": {
       "sha256": "d2d77baad03263e102ec5abb43e096dc3f6ea9a9ce4066460597fc678d56de6c",
       "executable": false
@@ -6747,7 +6771,7 @@
       "executable": false
     },
     "tests/willow/flows.mjs": {
-      "sha256": "49780be3979df4f960ddab068e05441e5a814c9fe0b48fab8f4fb561daee41b6",
+      "sha256": "5324a5adb64fa76ede1526308f29ffdf996154480312c08fcf9d42bcd19366e5",
       "executable": false
     },
     "tests/willow/harness.mjs": {

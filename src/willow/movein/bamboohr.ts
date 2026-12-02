@@ -18,6 +18,7 @@ import { isDate } from '../dates'
 import { sniff } from '../files'
 import type { Input } from '../input'
 import { readCsv, readXlsx, unzip, type Table } from './tables'
+import { readBamboohrReport } from './bamboohr-json'
 import { sourceIdentity } from '../../modules/import-kit/src/provenance/identity'
 import { KINDS, willowTargets } from './target'
 import { recordTables, validateRowValues, CONTACTS } from '../record-tables/schema'
@@ -41,6 +42,18 @@ const ALIASES: Record<string, string[]> = {
   supervisorEId: ['supervisoreid', 'supervisorid'], reportsTo: ['reportsto', 'reportingto', 'supervisor'], payRate: ['payrate'], payType: ['paytype'], paidPer: ['paidper', 'payper'],
   timeOffType: ['timeofftype', 'type', 'timeoffcategory'], balance: ['balance', 'available'], units: ['units', 'unit'], asOf: ['asof', 'date', 'balancedate'],
   file: ['file', 'filename'], category: ['category'], title: ['title', 'name', 'documentname'],
+}
+
+// The current saved-report API uses dataset keys for some standard fields.
+const REPORT_ALIASES = {
+  ...ALIASES,
+  workEmail: ['workemail', 'email'],
+  status: ['status', 'employeestatus'],
+  employmentStatus: ['employmentstatus', 'employmentstatusstatus', 'employmentstatusemploymentstatus'],
+  jobTitle: ['jobtitle', 'jobinformationjobtitle'],
+  department: ['department', 'jobinformationdepartment'],
+  location: ['location', 'jobinformationlocation'],
+  reportsTo: ['reportsto', 'reportingto', 'supervisor', 'jobinformationreportsto'],
 }
 
 function reader(header: string[], aliases = ALIASES) {
@@ -99,7 +112,7 @@ export interface Preview {
   create: { departments: string[]; locations: string[] }
   rejected: { location: string; reason: string }[]
   unknowns: { person: string; missing: string[] }[]
-  attention: { location: string; reason: string }[]
+  attention: { location: string; sourceId?: string; reason: string }[]
   balances: { person: string; type: string; hours: string; asOf: string; policy: string }[]
   documents: { person: string; title: string; category: string }[]
   tables: { person: string; table: string; rows: number }[]
@@ -144,10 +157,12 @@ export async function prepareMoveIn(env: Bindings, input: Input, namespace: Impo
 
   // Employees: departments and locations first, then people, then employment (managers exist before references).
   const employeesHash = await addArtifact(employees, 'employees')
-  const sheet = rippling ? readCsv(employees.bytes, employees.filename) : await table(employees)
+  const savedReport = !rippling && /\.json$/i.test(employees.filename)
+  const report = savedReport ? readBamboohrReport(employees.bytes, employees.filename) : null
+  const sheet = report?.sheet ?? (rippling ? readCsv(employees.bytes, employees.filename) : await table(employees))
   insist(sheet.rows.length >= 1, 'employees_empty')
   const header = sheet.rows[0]
-  const read = reader(header, rippling ? RIPPLING_COLUMNS : ALIASES)
+  const read = reader(header, rippling ? RIPPLING_COLUMNS : savedReport ? REPORT_ALIASES : ALIASES)
   const hasSplitName = read.has('firstName') && read.has('lastName')
   if (rippling) {
     const columns = header.map(name => name.trim().toLowerCase())
@@ -160,9 +175,25 @@ export async function prepareMoveIn(env: Bindings, input: Input, namespace: Impo
   } else if ((!read.has('id') && !read.has('employeeNumber')) || !hasSplitName || !read.has('hireDate')) {
     throw new WillowError('employees_headers', 400, { found: header, needs: ['id or employeeNumber', 'firstName', 'lastName', 'hireDate'] })
   }
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: employer.timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(Date.now())
+  const custom=await customImportSource(env,input,today)
+  const headerKeys = header.map(name => name.toLowerCase())
+  const mappedCustom = [...custom.columns].filter(([, name]) => headerKeys.includes(name.toLowerCase()))
+  const nameColumns = new Set<number>()
+  const mappedCustomKeys = new Set(mappedCustom.map(([key]) => key))
+  const customMapping: Record<string, Json> = savedReport && mappedCustom.length ? {
+    customMapping: mappedCustom,
+    customEffectiveFrom: custom.carry.customEffectiveFrom,
+    customDefinitionVersions: custom.definitions.filter(definition => mappedCustomKeys.has(definition.key)).map(definition => definition.definitionVersionId),
+  } : {}
+  const reportUnmapped = savedReport ? header.flatMap((name, index) =>
+    Object.values(read.index).includes(index) || mappedCustom.some(([, column]) => column.toLowerCase() === headerKeys[index])
+      ? [] : [{name, index}]) : []
+
   const rows = sheet.rows.slice(1).map((cells, index) => ({
     cells, row: index + 2, field: (name: string) => read.get(cells, name),
-    payload: Object.fromEntries(header.map((name, column) => [name || `column ${column + 1}`, cells[column] ?? ''])),
+    payload: Object.fromEntries(header.flatMap((name, column) => report && !Object.hasOwn(report.data[index], name)
+      ? [] : [[name || `column ${column + 1}`, cells[column] ?? '']])),
   }))
   const keyOf = (row: (typeof rows)[number]) => row.field('id') ? `id:${row.field('id')}` : !rippling && row.field('employeeNumber') ? `number:${row.field('employeeNumber')}` : ''
   const nameFields = ['legalName', 'firstName', 'lastName', 'displayName']
@@ -263,13 +294,14 @@ export async function prepareMoveIn(env: Bindings, input: Input, namespace: Impo
     }
   }
   if (!rippling) {
-    for (const row of rows) recordEmployee('person', row)
+    for (const row of rows) recordEmployee('person', row, customMapping)
     for (const row of rows) {
       const history = historyByEmployee.get(keyOf(row))
       const managers = history?.filter(row => row.kind === 'jobHistory').map(row => historyManager(row.values)).filter((id): id is string => id !== null)
       recordEmployee('employment', row, {
         ...(history?.length ? { historyRows: historyFingerprint(history) } : {}),
         ...(managers?.length ? { historyManagerIds: [...new Set(managers)].sort() } : {}),
+        ...(savedReport && scheduleId ? { scheduleId } : {}),
       })
     }
   }
@@ -358,12 +390,6 @@ export async function prepareMoveIn(env: Bindings, input: Input, namespace: Impo
   /** An earlier import's target from a different source row is never overwritten. */
   const conflict = (kind: string, id: string, source: SourceRecord) => { const owner = claimed.get(`${kind}:${id}`); return owner !== undefined && owner !== sourceIdentity(destination, namespace, source.kind, source.sourceId) }
   const effect = (targetKind: string, targetId: string, value: Record<string, Json>): TargetEffect => ({ targetKind, targetId, value })
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: employer.timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(Date.now())
-
-  const custom=await customImportSource(env,input,today)
-  const headerKeys = header.map(name => name.toLowerCase())
-  const mappedCustom = [...custom.columns].filter(([, name]) => headerKeys.includes(name.toLowerCase()))
-  const nameColumns = new Set<number>()
 
   const managerKey = (row: (typeof rows)[number]) => {
     if (rippling) {
@@ -374,7 +400,12 @@ export async function prepareMoveIn(env: Bindings, input: Input, namespace: Impo
     const name = row.field('reportsTo')
     if (!name) return null
     const wanted = name.includes(',') ? name.split(',').map(part => part.trim()).reverse().join(' ').toLowerCase() : name.toLowerCase()
-    return [...accepted].find(([key, candidate]) => personOf.has(key) && (nameOf(candidate).toLowerCase() === wanted || (candidate.field('preferredName') + ' ' + candidate.field('lastName')).toLowerCase() === wanted))?.[0] ?? null
+    const exact = [...(managerNames.get(wanted) ?? [])].filter(key => personOf.has(key))
+    if (savedReport) {
+      const key = employeeKey(name) ?? employeeKey(undefined, name)
+      if (key && personOf.has(key)) return key
+    }
+    return exact.length === 1 ? exact[0] : null
   }
   const historyJob = (row: HistoryRow): ImportedJob | null => {
     const { jobTitle, department, location, supervisor, reportsTo } = row.values
@@ -428,7 +459,7 @@ export async function prepareMoveIn(env: Bindings, input: Input, namespace: Impo
             if (error) return reject(source, error)
           } else if (!row.field('firstName') || !row.field('lastName')) return reject(source, 'missing firstName or lastName')
           const number = row.field('employeeNumber')
-          if (rippling && number && numbers.has(number)) return reject(source, `employee number also used by row ${numbers.get(number)}`)
+          if ((rippling || savedReport) && number && numbers.has(number)) return reject(source, `employee number also used by row ${numbers.get(number)}`)
           if (workEmail && emails.has(workEmail)) return reject(source, `work email also used by row ${emails.get(workEmail)}`)
           const existing = existingPeople.find(person => person.id !== personId && ((workEmail && person.work_email === workEmail) || (row.field('employeeNumber') && person.employee_number === row.field('employeeNumber'))))
           if (existing) return reject(source, `already in Willow as ${existing.legal_name} (same ${existing.work_email === workEmail ? 'work email' : 'employee number'}): resolve before importing this row`)
@@ -442,6 +473,9 @@ export async function prepareMoveIn(env: Bindings, input: Input, namespace: Impo
               && !mappedCustom.some(([, name]) => name.toLowerCase() === headerKeys[read.index[field]]))
             if (alternate.length) attention.push({ location: at(source), reason: `Alternate name columns kept in the original only: ${alternate.map(field => header[read.index[field]]).join(', ')}` })
           }
+          const omitted = reportUnmapped.filter(({ index }) => row.cells[index] !== '')
+          if (omitted.length) attention.push({ location: at(source), sourceId: source.sourceId,
+            reason: `No Willow field mapping; retained in the original only: ${omitted.map(({ name }) => name).join(', ')}` })
           if (workEmail) emails.set(workEmail, row.row)
           if (number) numbers.set(number, row.row)
           personOf.set(key, personId)
@@ -500,7 +534,12 @@ export async function prepareMoveIn(env: Bindings, input: Input, namespace: Impo
         const payType = row.field('payType').toLowerCase(), per = row.field('paidPer').toLowerCase()
         let pay: ImportedPay = { basis: 'unknown', amountCents: null, currency: hasPayHistory ? employer.currency : currency }
         if (!hasPayHistory) {
-          if (amount && /^\d+(\.\d+)?$/.test(amount) && payType === 'salary' && (!per || per === 'year')) pay = { basis: 'salary', amountCents: Math.round(Number(amount) * 100), currency }
+          if (savedReport) {
+            const imported = historyPay({ rate, type: payType, paidPer: per }, employer.currency)
+            if (imported) pay = imported
+            else if (rate || payType) attention.push({ location: at(source), sourceId: source.sourceId, reason: 'Pay requires a nonnegative annual salary or hourly rate with an unambiguous currency.' })
+            else unknown(label, 'pay')
+          } else if (amount && /^\d+(\.\d+)?$/.test(amount) && payType === 'salary' && (!per || per === 'year')) pay = { basis: 'salary', amountCents: Math.round(Number(amount) * 100), currency }
           else if (amount && /^\d+(\.\d+)?$/.test(amount) && payType === 'hourly' && (!per || per === 'hour')) pay = { basis: 'hourly', amountCents: Math.round(Number(amount) * 100), currency }
           else unknown(label, rate || payType ? `pay ("${[rate, payType, per].filter(Boolean).join(' ')}" is not a yearly salary or hourly rate)` : 'pay')
         }
@@ -638,10 +677,12 @@ export async function prepareMoveIn(env: Bindings, input: Input, namespace: Impo
         ? [] : [`Unmapped column: ${name || `(unnamed column ${index + 1})`}`]),
     ] : [
       'BambooHR reports leave out fields the exporting user cannot see; check that every column you need is present.',
+      ...(savedReport ? ['Report totals reflect its filters. Include former employees and verify the roster in BambooHR.', 'Employment status does not establish sign-in access. This report does not carry accounts, permissions or invitations.'] : []),
       ...(people.former === 0 ? ['No former employees are in this export. BambooHR reports default to active employees: include inactive employees to keep their history.'] : []),
       ...(balances ? [] : ['No time-off balance file: open leave accounts and enter signed-off opening balances in Willow.']),
       'Opening balances are proposals until a leave manager signs each one off at its cutover date.',
       'Working schedules and payroll identifiers are not part of these BambooHR fields; set them in Willow.',
+      ...(savedReport && create.locations.length ? ['New locations use the employer time zone. Review each location before using it for local schedules.'] : []),
       ...(tableFile ? [] : ['No record-table file: emergency contacts, education, certifications, assets and custom tables can be added in Willow or imported as tables/<key>.csv.']),
       'Keep BambooHR read-only until Willow has produced one reconciled payroll handoff.',
     ],

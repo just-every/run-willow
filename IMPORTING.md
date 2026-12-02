@@ -36,7 +36,9 @@ and permanent key revocations through `import.settings` / `import-settings`.
 The owner can always reconcile and undo Business jobs even while Business is
 off. History labels who approved locally or via Business. Revoked keys never
 return when the setting is enabled again. Imported records confer no access
-or external activation. Installation restore disables Business imports and
+or external activation. The employee report describes employment and supplies
+no verified sign-in state. Any separately authorized Willow access is managed
+outside the import. Installation restore disables Business imports and
 connections, while keeping custody, approvals and permanent revocations.
 DATA-002 must cover door uploads, snapshots, lineage and grant metadata when
 native retention/erasure is added; this adoption does not claim erasure exists.
@@ -52,7 +54,21 @@ reconciliation and undo use the same door.
 
 ## BambooHR files
 
-**Employee report** (required, `.csv` or `.xlsx`, first sheet). Columns are
+**Employee report** (required, `.csv`, `.xlsx` or saved-report `.json`). For a
+workbook Willow reads the first sheet. For JSON use the unmodified response
+from [Get Report by ID](https://documentation.bamboohr.com/reference/get-report-by-id)
+(`GET /api/v1/custom-reports/{id}`). Request a page size large enough to include
+every row, up to the API's 1,000-row limit. Use a CSV or XLSX report for larger
+rosters. Willow checks the reported total, pagination and actual row count, and
+refuses incomplete or aggregated reports. The total covers the report's
+filters, so include former employees. Willow reads JSON field keys
+(`eeid`, `email`, `jobInformationJobTitle` and related keys), regardless of
+renamed display labels. Use the exact field key when mapping a typed custom
+field. Preview lists nonempty unmapped values by source row and field name.
+URLs remain in the retained file unless mapped as a custom value. Import never
+downloads linked files.
+
+CSV and workbook columns are
 matched by BambooHR's documented field names (documentation.bamboohr.com,
 "List of field names", read 2026-10-11) or their report labels (case and
 punctuation ignored, so `Employee #` matches `employeeNumber`):
@@ -68,7 +84,7 @@ punctuation ignored, so `Employee #` matches `employeeNumber`):
 | `jobTitle` (required when there is no usable job history), `department`, `location`, `supervisorEId` (or `reportsTo`) | job details for employees without job history; missing departments and locations are created |
 | `payRate`, `payType`, `paidPer` | pay when it is a yearly salary or an hourly rate; otherwise pay is imported as unknown |
 
-**Job history** (optional `.csv`, `jobHistory`): `employeeId` or
+**Job history** (optional `.csv` or `.json`, `jobHistory`): `employeeId` or
 `employeeNumber`, `date` (or `Effective Date`), and `jobTitle`.
 Each row is a job snapshot. Optional `department`, `location` and
 `supervisorEId` or `reportsTo` columns supply the team's details.
@@ -80,7 +96,7 @@ When both employee identifiers are available in both files, they must agree.
 An employee report with just employee numbers can match a history row by
 its unique number even when the history also includes an employee ID.
 
-**Compensation history** (optional `.csv`, `compensationHistory`):
+**Compensation history** (optional `.csv` or `.json`, `compensationHistory`):
 `employeeId` or `employeeNumber`, `startDate` (or `Effective Date`), `rate`
 (or `Pay Rate`), `type` (or `Pay Type`), optional `paidPer` and `currency`.
 Willow accepts yearly salary and hourly rates in a nonnegative decimal
@@ -88,6 +104,13 @@ amount with up to two decimal places. Supply a three-letter currency in its
 own column or with the rate. Willow recognizes `€` as EUR and `£` as GBP.
 For unlabeled amounts and bare `$` rates, Willow uses the company's currency
 when compatible. Rows with conflicting currency information are rejected.
+
+For history JSON, save the raw array from
+[Get Employee Table Data](https://documentation.bamboohr.com/reference/get-employee-table-data).
+Use `/employees/all/tables/jobInfo` for `jobHistory` and
+`/employees/all/tables/compensation` for `compensationHistory`. Each row
+carries the employee ID and its own source row ID. Reconcile identifies rows
+that contributed to dated employment, collapsed repeats and rejected rows.
 
 The owner's preview lists mapped employees, dates, proposed pay rates, unmapped columns and rejected
 rows. History dates must fall within the employment period in the employee
@@ -212,6 +235,6 @@ remain in private import custody under the same screening and erasure rules.
 ## Not yet
 
 Personio company export ZIPs, HiBob People API JSON, and an authenticated
-BambooHR Datasets adapter are later. The fixtures in
-`tests/willow/fixtures.mjs` follow the documented field names with invented
-people; a real BambooHR export is the owner trial that confirms them.
+BambooHR Datasets adapter are later. The
+[Northstar Works fixture](tests/willow/fixtures/bamboohr/README.md) uses
+BambooHR's published JSON shapes and invented people.
