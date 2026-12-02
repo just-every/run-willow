@@ -22,7 +22,7 @@ import { readBamboohrReport } from './bamboohr-json'
 import { sourceIdentity } from '../../modules/import-kit/src/provenance/identity'
 import { KINDS, willowTargets } from './target'
 import { recordTables, validateRowValues, CONTACTS } from '../record-tables/schema'
-import { HISTORY_FILES, HISTORY_REASON, historyEvents, historyFingerprint, historyKinds, historyPay, historyTimeline, readHistory,
+import { HISTORY_FILES, HISTORY_REASON, INCLUDED_HISTORY, historyEvents, historyFingerprint, historyKinds, historyPay, historyTimeline, readHistory,
   type HistoryKind, type HistoryRow, type ImportedJob, type ImportedPay } from './history'
 
 import { columnKey as normal, IMPORT_SOURCES, importedPersonId, RIPPLING_COLUMNS, type ImportSource } from './sources'
@@ -34,20 +34,25 @@ const ripplingEmploymentTypes = new Map([
   ['fixed term', 'fixed_term'], ['temporary', 'fixed_term'],
 ])
 
-const ALIASES: Record<string, string[]> = {
+const EMPLOYEE_COLUMNS: Record<string, string[]> = {
   id: ['id', 'eeid', 'employeeid'], employeeNumber: ['employeenumber', 'employee', 'employeeno'], firstName: ['firstname'], lastName: ['lastname'], preferredName: ['preferredname'],
   workEmail: ['workemail'], homeEmail: ['homeemail', 'personalemail'], mobilePhone: ['mobilephone', 'mobile'], address1: ['address1', 'addressline1'], address2: ['address2', 'addressline2'],
   city: ['city'], state: ['state', 'stateprovince'], zipcode: ['zipcode', 'zip', 'postcode', 'postalcode'], country: ['country'], dateOfBirth: ['dateofbirth', 'birthdate'],
   hireDate: ['hiredate'], terminationDate: ['terminationdate'], status: ['status'], employmentStatus: ['employmentstatus'], jobTitle: ['jobtitle'], department: ['department'], location: ['location'],
   supervisorEId: ['supervisoreid', 'supervisorid'], reportsTo: ['reportsto', 'reportingto', 'supervisor'], payRate: ['payrate'], payType: ['paytype'], paidPer: ['paidper', 'payper'],
+  currency: ['currency', 'currencycode'],
+}
+const ALIASES = {
+  ...EMPLOYEE_COLUMNS,
   timeOffType: ['timeofftype', 'type', 'timeoffcategory'], balance: ['balance', 'available'], units: ['units', 'unit'], asOf: ['asof', 'date', 'balancedate'],
   file: ['file', 'filename'], category: ['category'], title: ['title', 'name', 'documentname'],
 }
 
 // The current saved-report API uses dataset keys for some standard fields.
 const REPORT_ALIASES = {
-  ...ALIASES,
-  workEmail: ['workemail', 'email'],
+  ...EMPLOYEE_COLUMNS,
+  id: ['eeid', 'employeeid', 'id'],
+  workEmail: ['email', 'workemail'],
   status: ['status', 'employeestatus'],
   employmentStatus: ['employmentstatus', 'employmentstatusstatus', 'employmentstatusemploymentstatus'],
   jobTitle: ['jobtitle', 'jobinformationjobtitle'],
@@ -56,7 +61,7 @@ const REPORT_ALIASES = {
   reportsTo: ['reportsto', 'reportingto', 'supervisor', 'jobinformationreportsto'],
 }
 
-function reader(header: string[], aliases = ALIASES) {
+function reader(header: string[], aliases: Record<string, string[]> = ALIASES) {
   const columns = header.map(normal)
   const index = Object.fromEntries(Object.entries(aliases).map(([field, names]) => [field, aliases === ALIASES ? columns.findIndex(column => names.includes(column)) : names.map(name => columns.indexOf(name)).find(index => index >= 0) ?? -1]))
   return { index, has: (field: string) => (index[field] ?? -1) >= 0, get: (cells: string[], field: string) => (cells[index[field]] ?? '').trim() }
@@ -230,7 +235,7 @@ export async function prepareMoveIn(env: Bindings, input: Input, namespace: Impo
   if (!rippling) recordUnits(rows.filter(row => parseDate(row.field('hireDate'), order)))
   const recordEmployee = (kind: string, row: (typeof rows)[number], options: Record<string, Json> = {}) => {
     record(kind, `${kind}:${keyOf(row) || `row-${row.row}`}`, {
-      row: row.row, cells: row.payload, ...(rippling ? { provider: namespace } : {}), ...options,
+      row: row.row, cells: row.payload, ...(savedReport ? { employeeSourceId: keyOf(row) } : {}), ...(rippling ? { provider: namespace } : {}), ...options,
     }, employeesHash, employees.filename, row.row)
   }
   // Index first occurrences, as the main employee import does for duplicates.
@@ -400,12 +405,10 @@ export async function prepareMoveIn(env: Bindings, input: Input, namespace: Impo
     const name = row.field('reportsTo')
     if (!name) return null
     const wanted = name.includes(',') ? name.split(',').map(part => part.trim()).reverse().join(' ').toLowerCase() : name.toLowerCase()
-    const exact = [...(managerNames.get(wanted) ?? [])].filter(key => personOf.has(key))
-    if (savedReport) {
-      const key = employeeKey(name) ?? employeeKey(undefined, name)
-      if (key && personOf.has(key)) return key
-    }
-    return exact.length === 1 ? exact[0] : null
+    const matches = managerNames.get(wanted)
+    if (matches?.size !== 1) return null
+    const [key] = matches
+    return personOf.has(key) ? key : null
   }
   const historyJob = (row: HistoryRow): ImportedJob | null => {
     const { jobTitle, department, location, supervisor, reportsTo } = row.values
@@ -433,6 +436,7 @@ export async function prepareMoveIn(env: Bindings, input: Input, namespace: Impo
     version: mappingVersion,
     map(source) {
       const payload = source.payload as any
+      if (source.kind === 'sourceNotice') return { effects: [], unmapped: payload.reasons.map((reason: string) => ({ reason })) }
       if (source.kind === 'department' || source.kind === 'location') {
         const name = payload.name as string
         const kind = source.kind
@@ -527,21 +531,24 @@ export async function prepareMoveIn(env: Bindings, input: Input, namespace: Impo
         const departmentId = resolveUnit('department'), locationId = resolveUnit('location')
         const manager = managerKey(row)
         const managerReference = row.field('managerEmail') || row.field('supervisorEId') || row.field('reportsTo')
-        if (!hasJobHistory && managerReference && !manager) attention.push({ location: at(source), reason: `manager "${managerReference}" has no accepted row in this export; set it in Willow` })
+        if (!hasJobHistory && managerReference && !manager) attention.push({ location: at(source), sourceId: source.sourceId, reason: `manager "${managerReference}" has no accepted row in this export; set it in Willow` })
         if (!hasJobHistory && !manager) unknown(label, 'manager')
         if (!scheduleId) unknown(label, 'working schedule')
-        const rate = row.field('payRate'), currency = rate.match(/\b([A-Z]{3})\b/)?.[1] ?? employer.currency, amount = rate.replace(/[^0-9.]/g, '')
-        const payType = row.field('payType').toLowerCase(), per = row.field('paidPer').toLowerCase()
-        let pay: ImportedPay = { basis: 'unknown', amountCents: null, currency: hasPayHistory ? employer.currency : currency }
+        const rate = row.field('payRate'), typeOfPay = row.field('payType')
+        let pay: ImportedPay = { basis: 'unknown', amountCents: null, currency: employer.currency }
         if (!hasPayHistory) {
-          if (savedReport) {
-            const imported = historyPay({ rate, type: payType, paidPer: per }, employer.currency)
-            if (imported) pay = imported
-            else if (rate || payType) attention.push({ location: at(source), sourceId: source.sourceId, reason: 'Pay requires a nonnegative annual salary or hourly rate with an unambiguous currency.' })
-            else unknown(label, 'pay')
-          } else if (amount && /^\d+(\.\d+)?$/.test(amount) && payType === 'salary' && (!per || per === 'year')) pay = { basis: 'salary', amountCents: Math.round(Number(amount) * 100), currency }
-          else if (amount && /^\d+(\.\d+)?$/.test(amount) && payType === 'hourly' && (!per || per === 'hour')) pay = { basis: 'hourly', amountCents: Math.round(Number(amount) * 100), currency }
-          else unknown(label, rate || payType ? `pay ("${[rate, payType, per].filter(Boolean).join(' ')}" is not a yearly salary or hourly rate)` : 'pay')
+          const imported = historyPay({ rate, type: typeOfPay, paidPer: row.field('paidPer'), currency: row.field('currency') }, employer.currency)
+          if (imported) pay = imported
+          else if (rate || typeOfPay) attention.push({ location: at(source), sourceId: source.sourceId,
+            reason: 'Pay requires a nonnegative annual salary or hourly rate with an unambiguous currency.' })
+          else unknown(label, 'pay')
+        }
+        if (savedReport && (hasJobHistory || hasPayHistory)) {
+          const fields = [...(hasJobHistory ? ['jobTitle', 'department', 'location', 'supervisorEId', 'reportsTo'] : []),
+            ...(hasPayHistory ? ['payRate', 'payType', 'paidPer', 'currency'] : [])]
+            .filter(field => row.field(field)).map(field => header[read.index[field]])
+          if (fields.length) attention.push({ location: at(source), sourceId: source.sourceId,
+            reason: `Dated history supplies the native versions. Snapshot fields retained separately in the original: ${fields.join(', ')}` })
         }
         if (hasJobHistory && !jobs.has(start)) unknown(label, jobs.size ? 'job details before the first job history date' : 'job details (no valid history rows)')
         if (hasPayHistory && !payChanges.has(start)) unknown(label, payChanges.size ? 'pay before the first compensation history date' : 'pay (no valid history rows)')
@@ -567,10 +574,10 @@ export async function prepareMoveIn(env: Bindings, input: Input, namespace: Impo
         }
         historyList.push({ person: nameOf(accepted.get(row.key)!), date: row.date!, kind: HISTORY_FILES[row.kind], employeeSourceId: row.key,
           ...(row.kind === 'jobHistory' ? { jobTitle: row.values.jobTitle } : { pay: historyPay(row.values, employer.currency)! }) })
-        return { effects: [], unmapped: [{ reason: 'Included in the dated employment versions for this person.' }] }
+        return { effects: [], unmapped: [{ reason: INCLUDED_HISTORY }] }
       }
       const cells = payload.cells as Record<string, string>
-      const header = Object.keys(cells), values = Object.values(cells), get = (field: string) => reader(header).get(values, field)
+      const cellHeaders = Object.keys(cells), values = Object.values(cells), get = (field: string) => reader(cellHeaders).get(values, field)
       const key = get('id') ? `id:${get('id')}` : get('employeeNumber') ? `number:${get('employeeNumber')}` : ''
       const owner = accepted.get(key), label = owner ? nameOf(owner) : key || `row ${source.location.row}`
       if (source.kind === 'balance') {
@@ -645,7 +652,33 @@ export async function prepareMoveIn(env: Bindings, input: Input, namespace: Impo
       ...(scheduleId ? { scheduleId } : {}),
     })
   }
-  for (const source of records) if (!mapped.has(mappingKey(source))) mapped.set(mappingKey(source), mapping.map(source))
+  // Keep partial-field explanations as separate, zero-write source records.
+  // Base carries these through unchanged catch-ups independently of native targets.
+  for (const source of records) {
+    // A previously missing supervisor may arrive in a later export even when
+    // this worker's own row is byte-for-byte identical.
+    if (savedReport && source.kind === 'employment') {
+      const payload = source.payload as { row: number; manager?: string | null }
+      const row = rows[payload.row - 2]
+      if (row.field('supervisorEId') || row.field('reportsTo')) {
+        payload.manager = managerKey(row)
+        source.payloadHash = sha256(canonicalJson(payload))
+      }
+    }
+    const key = mappingKey(source)
+    if (mapped.has(key)) continue
+    const before = attention.length
+    const result = mapping.map(source)
+    if (savedReport && result.effects.length && attention.length > before) {
+      const reasons = attention.slice(before).filter(item => item.location === at(source)).map(item => item.reason)
+      if (reasons.length) {
+        const payload = source.payload as { employeeSourceId: string }
+        record('sourceNotice', source.sourceId, { employeeSourceId: payload.employeeSourceId, reasons },
+          source.artifactHash, source.location.artifact, source.location.row!)
+      }
+    }
+    mapped.set(key, result)
+  }
   // Create lookups only for accepted job rows. Apply their effects before
   // periods so every dated version can reference the new department/location.
   const lookupStart = records.length

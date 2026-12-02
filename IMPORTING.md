@@ -63,7 +63,8 @@ rosters. Willow checks the reported total, pagination and actual row count, and
 refuses incomplete or aggregated reports. The total covers the report's
 filters, so include former employees. Willow reads JSON field keys
 (`eeid`, `email`, `jobInformationJobTitle` and related keys), regardless of
-renamed display labels. Use the exact field key when mapping a typed custom
+renamed display labels. Use `supervisorEid` for a manager’s internal ID and
+`jobInformationReportsTo` for their name. A name must identify one person. Use the exact field key when mapping a typed custom
 field. Preview lists nonempty unmapped values by source row and field name.
 URLs remain in the retained file unless mapped as a custom value. Import never
 downloads linked files.
@@ -82,7 +83,7 @@ punctuation ignored, so `Employee #` matches `employeeNumber`):
 | `hireDate` (required), `terminationDate`, `status` | the employment period; `Inactive` without a termination date is rejected |
 | `employmentStatus` | Full-Time, Part-Time, Casual, Contract/Fixed term; anything else is imported as unknown |
 | `jobTitle` (required when there is no usable job history), `department`, `location`, `supervisorEId` (or `reportsTo`) | job details for employees without job history; missing departments and locations are created |
-| `payRate`, `payType`, `paidPer` | pay when it is a yearly salary or an hourly rate; otherwise pay is imported as unknown |
+| `payRate`, `payType`, `paidPer`, optional `currency` | pay when it is a yearly salary or an hourly rate; otherwise pay is imported as unknown |
 
 **Job history** (optional `.csv` or `.json`, `jobHistory`): `employeeId` or
 `employeeNumber`, `date` (or `Effective Date`), and `jobTitle`.
@@ -109,8 +110,13 @@ For history JSON, save the raw array from
 [Get Employee Table Data](https://documentation.bamboohr.com/reference/get-employee-table-data).
 Use `/employees/all/tables/jobInfo` for `jobHistory` and
 `/employees/all/tables/compensation` for `compensationHistory`. Each row
-carries the employee ID and its own source row ID. Reconcile identifies rows
-that contributed to dated employment, collapsed repeats and rejected rows.
+carries the employee ID and its own source row ID. Compensation accepts a
+`rate` such as `{"currency":"CAD","value":"42.05"}`. The receipt identifies
+each table row by employee and row ID. Its `carried` flag follows reconciliation
+of the employment period that owns the dated values. A rejected row, repeat
+or unconfirmed period has a reason. For saved reports, `sourceNotice` records
+identify partial mappings by source row, including snapshot fields superseded
+by dated tables. They contribute no native writes.
 
 The owner's preview lists mapped employees, dates, proposed pay rates, unmapped columns and rejected
 rows. History dates must fall within the employment period in the employee

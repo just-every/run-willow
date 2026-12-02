@@ -47,8 +47,9 @@ export function readHistory(
   const { filename, bytes } = file
   const json = /\.json$/i.test(filename)
   insist(json || /\.csv$/i.test(filename), 'history_csv_required')
-  const [header = [], ...data] = (json ? readBamboohrHistory(bytes, filename) : readCsv(bytes, filename)).rows
-  if (json && !header.length) return { rows: [], unmapped: [] }
+  const native = json ? readBamboohrHistory(bytes, filename) : null
+  const [header = [], ...data] = (native?.sheet ?? readCsv(bytes, filename)).rows
+  if (json && !data.length) return { rows: [], unmapped: [] }
   const fields = { ...identity, ...(kind === 'jobHistory' ? jobFields : payFields) }
   const normal = (name: string) => name.trim().toLowerCase().replace(/[^a-z0-9]/g, '')
   const headings = header.map(normal)
@@ -66,6 +67,17 @@ export function readHistory(
   }
   const rows = data.map((cells, index): HistoryRow => {
     const values = Object.fromEntries(columns.flatMap((field, column) => field ? [[field, (cells[column] ?? '').trim()]] : []))
+    // BambooHR table rates may be currency objects. Keep the original cells
+    // for provenance and pass the decimal and its code through the scalar validator.
+    const raw = native?.raw[index]
+    if (raw && kind === 'compensationHistory') {
+      const rate = raw[header[columns.indexOf('rate')]]
+      if (rate && typeof rate === 'object' && !Array.isArray(rate) && Object.keys(rate).length === 2 &&
+          'currency' in rate && typeof rate.currency === 'string' && /^[A-Z]{3}$/i.test(rate.currency) &&
+          'value' in rate && typeof rate.value === 'string' && /^\d+(?:\.\d+)?$/.test(rate.value)) {
+        values.rate = `${rate.value} ${rate.currency}`
+      }
+    }
     const key = employeeKey(values.id, values.employeeNumber)
     const effectiveFrom = date(values.date)
     const row = index + 2
@@ -74,11 +86,13 @@ export function readHistory(
       kind, key, date: effectiveFrom, values,
       cells: Object.fromEntries(labels.map((name, column) => [name, cells[column] ?? ''])), extraCells,
       location: { artifact: filename, row },
-      sourceId: key && effectiveFrom ? canonicalJson([key, effectiveFrom]) : `row:${row}`,
+      sourceId: typeof raw?.id === 'string' && raw.id
+        ? canonicalJson([key ?? (values.id ? `id:${values.id}` : `number:${values.employeeNumber ?? ''}`), `row:${raw.id}`])
+        : key && effectiveFrom ? canonicalJson([key, effectiveFrom]) : `row:${row}`,
       ...(extraCells.length ? { error: 'more cells than headings; align the export columns and preview again' } : {}),
     }
   })
-  return { rows, unmapped: labels.filter((_, index) => !columns[index]) }
+  return { rows, unmapped: labels.filter((_, index) => !columns[index] && !(json && header[index] === 'id')) }
 }
 
 export type ImportedPay = {
@@ -102,6 +116,26 @@ export function historyPay(values: HistoryRow['values'], defaultCurrency: string
     .formatToParts(0).some(part => part.type === 'currency' && part.value === '$')) return null
   const amountCents = Number(whole.replace(/,/g, '')) * 100 + Number(fractional.padEnd(2, '0'))
   return Number.isSafeInteger(amountCents) ? { basis, amountCents, currency } : null
+}
+
+// History rows share the employment target. Only its reconciled native
+// revision establishes that the component row reached Willow.
+export const INCLUDED_HISTORY = 'Included in the dated employment versions for this person.'
+type ReceiptRow = { kind: string; sourceId: string; status: string; reason?: string }
+export function reconcileHistory(rows: ReceiptRow[]) {
+  const periods = new Map(rows.filter(row => row.kind === 'employment').map(row => [row.sourceId, row]))
+  return rows.map(row => {
+    if (row.kind !== 'jobHistory' && row.kind !== 'compensationHistory') return row
+    if (row.reason !== INCLUDED_HISTORY) return { ...row, carried: false }
+    // Both the original dated source ID and the native table row ID start
+    // with the resolved employee key. Repeated identities have an ordinal.
+    const [employeeKey] = JSON.parse(row.sourceId.replace(/:duplicate:\d+$/, ''))
+    const employmentSourceId = `employment:${employeeKey}`
+    const period = periods.get(employmentSourceId)
+    const carried = period?.status === 'present'
+    return { ...row, employmentSourceId, carried, reason: carried ? row.reason
+      : `Dated history could not be confirmed against ${employmentSourceId}: ${period?.reason ?? period?.status ?? 'missing employment record'}` }
+  })
 }
 
 export const HISTORY_REASON = {

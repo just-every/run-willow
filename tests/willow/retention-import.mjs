@@ -34,6 +34,14 @@ export async function importErasure(h, owner, f, transfer, planned, person, dire
   }, { status: 409 })
   assert.equal(historyOnly.error, 'erased_import_source', 'the history row ID cannot hide an erased employee ID')
   assert.ok(JSON.stringify(historyOnly).includes(erased.receipt))
+  const peer = { eeid: '910', firstName: 'Peer', lastName: 'Review', hireDate: '2020-01-01',
+    jobInformationJobTitle: 'Analyst', supervisorEid: '104' }
+  const managerOnly = await transfer.plan({ employees: file('peers.json', JSON.stringify({
+    fields: Object.keys(peer).map(name => ({ name })), data: [peer], aggregations: [],
+    pagination: { total_records: 1, current_page: 1, total_pages: 1 },
+  })) }, { status: 409 })
+  assert.equal(managerOnly.error, 'erased_import_source')
+  assert.ok(managerOnly.details.receipts.includes(erased.receipt))
   const afterRepeat = await findText(directory, ['juno.ashby@example.com', 'E104'])
   assert.deepEqual(Object.keys(afterRepeat), ['wl_retained_records'], 'a refused repeat leaves no newly uploaded unsanitized original')
   const status = (await api('imports')).find(row => row.planId === planned.planId)

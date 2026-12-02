@@ -37,16 +37,18 @@ export function readBamboohrReport(bytes: Uint8Array, name: string) {
   insist(report.aggregations.length === 0, 'bamboohr_report_aggregations')
   insist(fields.every(field => object(field) && typeof field.name === 'string' && field.name.trim()), 'bamboohr_report_fields')
   const names: string[] = fields.map(field => field.name)
-  const columns = new Set(names.map(key => key.toLowerCase()))
-  insist(columns.size === names.length, 'bamboohr_report_duplicate_fields')
+  insist(new Set(names).size === names.length, 'bamboohr_report_duplicate_fields')
   insist(data.every(row => object(row) && Object.values(row).every(value => value === null || typeof value === 'string')), 'bamboohr_report_rows')
   // Include keys even if the source omitted them from the display column list.
-  return { sheet: table(name, [...new Set([...names, ...data.flatMap(row => Object.keys(row))])], data), data }
+  const headers = [...new Set([...names, ...data.flatMap(row => Object.keys(row))])]
+  insist(new Set(headers.map(key => key.toLowerCase())).size === headers.length, 'bamboohr_report_duplicate_fields')
+  return { sheet: table(name, headers, data), data }
 }
 
 /** GET /api/v1/employees/all/tables/{jobInfo|compensation}. */
-export function readBamboohrHistory(bytes: Uint8Array, name: string): Table {
+export function readBamboohrHistory(bytes: Uint8Array, name: string) {
   const rows = decode(bytes, 'bamboohr_history_json')
   insist(Array.isArray(rows) && rows.every(object), 'bamboohr_history_json')
-  return table(name, [...new Set(rows.flatMap(row => Object.keys(row)))], rows)
+  const headers = [...new Set<string>(rows.flatMap(row => Object.keys(row)))]
+  return { sheet: table(name, headers, rows), raw: rows }
 }

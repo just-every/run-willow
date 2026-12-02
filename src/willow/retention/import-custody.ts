@@ -119,11 +119,11 @@ function importIdentity(record: BamboohrRecord) {
       supervisor: '', managerName: '', names: [],
     }
   }
-  const reportManager = cells.jobinformationreportsto ?? ''
+  const supervisor = field(cells, aliases.supervisor)
   return {
     key: bamboohrErasureKey(record),
     number: field(cells, aliases.number), email: field(cells, aliases.email),
-    supervisor: `id:${field(cells, aliases.supervisor) || (/^\d+$/.test(reportManager) ? reportManager : '')}`,
+    supervisor: supervisor ? `id:${supervisor}` : '',
     managerName: field(cells, aliases.managerName), names: [],
   }
 }
@@ -251,7 +251,7 @@ export async function quarantinedImportSources(env: Bindings, records: BamboohrR
   for (const [index, record] of records.entries()) {
     const { key, supervisor } = importIdentity(record)
     const keys = key ? [key] : []
-    if (isHibob(record) && supervisor) keys.push(supervisor)
+    if (supervisor) keys.push(supervisor)
     if (history(record)) {
       const number = field(cellsOf(record), aliases.number)
       if (number) keys.push(`number:${number}`)

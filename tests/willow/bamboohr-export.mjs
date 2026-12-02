@@ -20,6 +20,86 @@ export async function setupExportCompany(h, owner) {
   } })
 }
 
+// Compare the receipt with what Willow actually stored, including a changed reporting line.
+async function reviewReportValues(h, owner) {
+  const transfer = imports(h, owner)
+  const worker = (eeid, firstName, extra = {}) => ({
+    eeid, firstName, lastName: 'Lane', hireDate: '2020-01-01', jobInformationJobTitle: 'Analyst', ...extra,
+  })
+  const rows = [
+    worker('81', 'Jo', { payRate: '42.05', payType: 'Hourly', currency: 'CAD', category: 'Equipment',
+      supervisorEid: '84' }),
+    worker('82', 'Lee', { payRate: 'EUR 19.75', payType: 'Hourly', currency: 'USD', jobInformationReportsTo: '81' }),
+    worker('83', 'Cam', { payType: 'Hourly', payRate: '60.50 GBP' }),
+  ]
+  const payRows = [
+    { id: '701', employeeId: '83', startDate: '2020-01-01', type: 'Hourly', rate: { currency: 'GBP', value: '19.05' } },
+    { id: '702', employeeId: '83', startDate: '2021-01-01', type: 'Hourly', rate: { currency: 'CAD', value: '21.00' }, currency: 'USD' },
+  ]
+  const bundle = (data, compensation = payRows) => ({
+    employees: file('report.json', JSON.stringify({
+      fields: [...new Set(data.flatMap(Object.keys))].map(name => ({ name, label: null })),
+      data, aggregations: [], pagination: { current_page: 1, total_pages: 1, total_records: data.length },
+    })),
+    compensationHistory: file('pay.json', JSON.stringify(compensation)),
+  })
+  const cash = await transfer.plan({ employees: file('employees.csv',
+    'id,firstName,lastName,hireDate,jobTitle,payRate,payType,paidPer,currency\n85,Cal,Lane,2020-01-01,Analyst,-12.50,Hourly,Hour,CAD\n') })
+  await transfer.apply(cash)
+  const csvPay = (await h.api(`people/${willowId('85')}`, owner)).employment[0].terms[0].pay
+  await transfer.undo(cash)
+  assert.equal(csvPay.amountCents, null)
+  const malformed = await transfer.plan({ ...bundle(rows), jobHistory: file('jobs.json', '[{},{}]') }, { status: 400 })
+  assert.equal(malformed.error, 'history_headers')
+  // A data-only column and a declared custom field must not map to the
+  // same definition while one populated value disappears.
+  const ambiguous = { ...rows[0], customHandoverNotes: 'First note', CustomHandoverNotes: 'Second note' }
+  const ambiguousReport = {
+    fields: Object.keys(ambiguous).filter(key => key !== 'CustomHandoverNotes').map(name => ({ name })),
+    data: [ambiguous], aggregations: [], pagination: { current_page: 1, total_pages: 1, total_records: 1 },
+  }
+  const ambiguousPlan = await transfer.plan({ employees: file('report.json', JSON.stringify(ambiguousReport)),
+    customColumn_handover: 'customHandoverNotes' }, { status: 400 })
+  assert.equal(ambiguousPlan.error, 'bamboohr_report_duplicate_fields')
+  const plan = await transfer.plan(bundle(rows))
+  await transfer.apply(plan)
+  const receipt = await transfer.reconcile(plan)
+  const profile = id => h.api(`people/${willowId(id)}`, owner)
+  const [jo, lee, cam] = await Promise.all(rows.map(row => profile(row.eeid)))
+  assert.deepEqual(jo.employment[0].terms[0].pay, { basis: 'hourly', amountCents: 4205, currency: 'CAD' })
+  assert.equal(lee.employment[0].terms[0].pay.amountCents, null)
+  assert.equal(lee.current.manager, null)
+  assert.deepEqual(cam.employment[0].terms.map(term => term.pay), [{ basis: 'hourly', amountCents: 1905, currency: 'GBP' }])
+  assert.deepEqual(plan.rejected.filter(row => row.kind === 'compensationHistory').map(row => JSON.parse(row.sourceId)), [['id:83', 'row:702']])
+  assert.deepEqual(receipt.sourceIds.filter(row => row.kind === 'compensationHistory').map(row => [JSON.parse(row.sourceId), row.carried]),
+    [[['id:83', 'row:701'], true], [['id:83', 'row:702'], false]])
+  const disclosed = (report, sourceId, field) => report.sourceIds.some(row =>
+    row.kind === 'sourceNotice' && row.sourceId === sourceId && row.reason?.includes(field))
+  assert.ok(disclosed(receipt, 'person:id:81', 'category'))
+  assert.ok(disclosed(receipt, 'employment:id:83', 'payRate'))
+  const correction = await transfer.plan(bundle([...rows, worker('84', 'Dana')]), { catchup: true })
+  await transfer.apply(correction)
+  const caughtUp = await transfer.reconcile(correction)
+  assert.ok(disclosed(caughtUp, 'person:id:81', 'category'))
+  assert.equal((await profile('81')).current.manager.id, willowId('84'))
+  await transfer.undo(correction)
+  // Changing the hire date would replace the period. Base preserves the old
+  // period and the receipt must account for its component history accordingly.
+  const changedPeriod = rows.map(row => row.eeid === '83' ? { ...row, hireDate: '2019-12-01' } : row)
+  const amendedPay = [{ ...payRows[0], rate: { currency: 'GBP', value: '20.10' } }, payRows[1]]
+  const conflict = await transfer.plan(bundle(changedPeriod, amendedPay), { catchup: true })
+  assert.ok(conflict.rejected.some(row => row.sourceId === 'employment:id:83'))
+  await transfer.apply(conflict)
+  const held = await transfer.reconcile(conflict)
+  const originalPeriod = (await profile('83')).employment[0]
+  assert.deepEqual([originalPeriod.startDate, originalPeriod.terms[0].pay.amountCents], ['2020-01-01', 1905])
+  const heldPay = held.sourceIds.find(row => row.kind === 'compensationHistory' && row.sourceId === JSON.stringify(['id:83', 'row:701']))
+  assert.deepEqual([heldPay.carried, heldPay.employmentSourceId], [false, 'employment:id:83'])
+  assert.ok(heldPay.reason.includes(conflict.rejected.find(row => row.sourceId === 'employment:id:83').reason))
+  await transfer.undo(conflict)
+  await transfer.undo(plan)
+}
+
 export async function proveBamboohrExport(h, owner, employee) {
   const [employees, jobs, compensation] = await Promise.all(['employees.json', 'job-info.json', 'compensation.json'].map(load))
   const report = JSON.parse(employees)
@@ -64,7 +144,6 @@ export async function proveBamboohrExport(h, owner, employee) {
   const omitted = review.attention.find(item => item.sourceId === 'person:id:3003')
   assert.match(omitted.reason, /customAttachmentURL, customCutoverTime/)
   assert.ok(review.attention.some(item => item.reason.includes('has no accepted row')))
-  assert.ok(review.gaps.some(item => item.includes('does not carry accounts')))
 
   let phase = performance.now()
   const applied = await transfer.apply(review)
@@ -78,7 +157,10 @@ export async function proveBamboohrExport(h, owner, employee) {
   const count = (kind, recordCount, carried) => {
     const rows = receipt.sourceIds.filter(item => item.kind === kind)
     assert.equal(rows.length, recordCount)
-    assert.equal(rows.filter(row => row.status === 'explained' && row.reason).length, recordCount - carried)
+    const rejected = review.rejected.filter(row => row.kind === kind)
+    assert.equal(rejected.length, recordCount - carried)
+    for (const item of rejected) assert.ok(rows.some(row => row.sourceId === item.sourceId && row.status === 'explained' && row.reason === item.reason))
+    assert.equal(receipt.counts.byKind[kind === 'employment' ? 'period' : kind], carried)
     console.log(`BambooHR ${kind} ${recordCount} / ${carried} / ${recordCount - carried}`)
   }
   count('person', report.data.length, people.length - before.length)
@@ -111,7 +193,7 @@ export async function proveBamboohrExport(h, owner, employee) {
   for (const [kind, input, carried] of [['jobHistory', jobs, importedJobs], ['compensationHistory', compensation, importedPay]]) {
     const rows = receipt.sourceIds.filter(row => row.kind === kind)
     assert.equal(rows.length, JSON.parse(input).length)
-    assert.equal(rows.filter(row => row.reason === 'Included in the dated employment versions for this person.').length, carried.length)
+    assert.equal(rows.filter(row => row.carried === true && row.employmentSourceId === 'employment:id:3007').length, carried.length)
     assert.ok(rows.every(row => row.status === 'explained' && row.reason))
     console.log(`BambooHR ${kind} ${rows.length} / ${carried.length} / ${rows.length - carried.length}`)
   }
@@ -133,7 +215,7 @@ export async function proveBamboohrExport(h, owner, employee) {
     const period = record.employment[0]
     assert.deepEqual([period.startDate, period.endDate, period.employmentType, period.terms[0].jobTitle, period.terms[0].department.name, period.terms[0].location.name, period.terms[0].manager?.id ?? null],
       [row.hireDate, row.terminationDate, row.employmentStatus === 'Part-Time' ? 'part_time' : 'full_time',
-        row.jobInformationJobTitle, row.jobInformationDepartment, row.jobInformationLocation, row.jobInformationReportsTo ? willowId(row.jobInformationReportsTo) : null])
+        row.jobInformationJobTitle, row.jobInformationDepartment, row.jobInformationLocation, row.supervisorEid ? willowId(row.supervisorEid) : null])
     assert.deepEqual([record.private.personal_email, record.private.phone], [row.homeEmail, row.mobilePhone])
     const handover = record.customFields.fields.find(field => field.key === 'handover')
     assert.equal(handover.value, row.customHandoverNotes ?? null)
@@ -197,6 +279,7 @@ export async function runBamboohrExportProof() {
     await h.api('access.give', owner, { person: employee.person })
     const reader = await h.signIn(contact, { requested: true })
     const mailBefore = emails.length
+    await reviewReportValues(h, owner)
     await proveBamboohrExport(h, owner, reader)
     assert.equal(emails.length, mailBefore, 'move-in and replay used no mail transport')
   } finally {

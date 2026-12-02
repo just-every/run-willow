@@ -3,7 +3,7 @@
     "id": "6103",
     "employeeId": "3007",
     "startDate": "2025-02-10",
-    "rate": "€103,456.78",
+    "rate": { "currency": "EUR", "value": "103456.78" },
     "type": "Salary",
     "paidPer": "Year"
   },

@@ -13,6 +13,7 @@ import { createImportOperatorHandler } from '../../modules/import-kit/src/door/o
 import { createImportDoorHandler } from '../../modules/import-kit/src/door/index'
 import type { ImportDoorSource } from '../../modules/import-kit/src/door/types'
 import { undoBlockers } from './bamboohr'
+import { reconcileHistory } from './history'
 import { IMPORT_SOURCES, isImportSource, type ImportSource } from './sources'
 import { willowTargets } from './target'
 import { doorKey, initializeDoor, ownerPredicate } from './authority'
@@ -63,6 +64,12 @@ async function uploadedSource(env: Bindings, key: string, namespace: ImportSourc
     [record.location.artifact, record.location.row || null].filter(Boolean).join(' row '),
   ]))
   return { ...source, namespace, preview: prepared.preview, locations }
+}
+
+async function reconciledResponse(response: Response | null, path: string) {
+  if (!response?.ok || !path.endsWith('/reconcile')) return response
+  const receipt = await response.json() as { sourceIds: Parameters<typeof reconcileHistory>[0] }
+  return Response.json({ ...receipt, sourceIds: reconcileHistory(receipt.sourceIds) }, { headers: response.headers })
 }
 
 export async function importDoorResponse(request: Request, env: Bindings): Promise<Response | null> {
@@ -122,7 +129,7 @@ export async function importDoorResponse(request: Request, env: Bindings): Promi
         const diagnostics = attention.filter(item => item.sourceId).map(({ location, sourceId, reason }) => ({ location, sourceId, reason }))
         return Response.json({ ...(await response.json() as object), gaps, ...(diagnostics.length ? { sourceAttention: diagnostics } : {}) }, { headers: response.headers })
       }
-      return response
+      return reconciledResponse(response, path)
     }
     // The closures are filled only after authenticating the owner; Base then rechecks SQL authority.
     insist(isImportSource(namespace), 'unknown_import_source')
@@ -163,7 +170,7 @@ export async function importDoorResponse(request: Request, env: Bindings): Promi
         rowRejections: [...rowRejections.values()],
       }, { headers: response.headers })
     }
-    return response
+    return reconciledResponse(response, path)
   } catch (error) {
     const known = error instanceof WillowError
     return Response.json({error:known?error.code:'invalid_import_source'}, {status:known?error.status:400,headers:{'cache-control':'no-store'}})
