@@ -2,7 +2,7 @@
   "version": "0.1.3",
   "previousVersion": "0.1.2",
   "date": "2026-12-02",
-  "publicReleaseNotes": "rer 0.2.175: setup finishes inside an agent sandbox that refuses ps",
+  "publicReleaseNotes": "rer 0.2.176: setup finishes inside an agent sandbox that refuses ps",
   "migrations": ["0109_company_holidays.sql", "0110_preboarding_contacts.sql", "0111_preboarding_link_authority.sql", "0112_time_clock.sql", "0113_member_locale.sql", "0114_careers.sql", "0115_careers_applications.sql", "0116_federal_w4.sql", "0117_w4_receipt_erasure.sql", "0118_hiring_email.sql", "0119_hiring_email_provider.sql", "0120_texas_new_hires.sql", "0121_benefits_enrollment.sql", "0122_agent_door_relay_privacy.sql", "0123_business_retired.sql"],
   "breaking": false,
   "agentUpdateInstructions": "Back up the installation, update to the tagged source, and rebuild. Apply the listed forward migrations."
