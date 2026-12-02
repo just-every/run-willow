@@ -41,6 +41,16 @@ export async function proveBamboohrExport(h, owner, employee) {
   assert.equal(truncated.error, 'bamboohr_report_incomplete')
   assert.deepEqual(truncated.details, { expectedRows: report.data.length, suppliedRows: report.data.length - 1, currentPage: 1, totalPages: 1 })
 
+  // This history row ID happens to be a valid employee ID. Only employeeId
+  // identifies its owner in the BambooHR table response.
+  const missingOwner = await transfer.plan({
+    ...inputs, jobHistory: file('missing-owner.json', JSON.stringify([{
+      id: '3001', date: '2024-05-02', jobTitle: 'Unattributed history',
+    }])),
+  }, { status: 400 })
+  assert.equal(missingOwner.error, 'history_headers')
+  assert.deepEqual(await ownerPeople(), before)
+
   const start = performance.now()
   const review = await transfer.plan(inputs)
   milestone('upload and plan', start)

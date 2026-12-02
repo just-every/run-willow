@@ -52,9 +52,9 @@ export function readHistory(
   const fields = { ...identity, ...(kind === 'jobHistory' ? jobFields : payFields) }
   const normal = (name: string) => name.trim().toLowerCase().replace(/[^a-z0-9]/g, '')
   const headings = header.map(normal)
-  // An export can carry both a history row ID and the employee ID it belongs to.
-  const hasEmployeeId = headings.some(name => identity.id.includes(name))
-  const columns = headings.map(name => name === 'id' && !hasEmployeeId ? 'id'
+  // JSON always uses id for the table row. CSV can use it for the employee.
+  const rowIdIsMetadata = json || headings.some(name => identity.id.includes(name))
+  const columns = headings.map(name => name === 'id' && !rowIdIsMetadata ? 'id'
     : Object.entries(fields).find(([, aliases]) => aliases.includes(name))?.[0])
   const labels = header.map((name, index) => name.trim() || `column ${index + 1}`)
   const recognized = columns.filter(Boolean)
@@ -62,7 +62,7 @@ export function readHistory(
   if (new Set(labels.map(label => label.toLowerCase())).size !== labels.length ||
       new Set(recognized).size !== recognized.length || !required.every(name => recognized.includes(name)) ||
       (!recognized.includes('id') && !recognized.includes('employeeNumber'))) {
-    throw new WillowError('history_headers', 400, { file: filename, needs: ['id or employeeNumber', ...required] })
+    throw new WillowError('history_headers', 400, { file: filename, needs: [json ? 'employeeId or employeeNumber' : 'id or employeeNumber', ...required] })
   }
   const rows = data.map((cells, index): HistoryRow => {
     const values = Object.fromEntries(columns.flatMap((field, column) => field ? [[field, (cells[column] ?? '').trim()]] : []))
