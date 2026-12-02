@@ -12,6 +12,7 @@ const rer = resolve(dirname(require.resolve(manifest)), require(manifest).bin.re
 
 const env = () => ({ ...process.env, WRANGLER_SEND_METRICS: 'false' })
 const redact = output => output.replace(/(rer-dev=|token=|RER_DEV_KEY=)[^&\s"']+/g, '$1[redacted]').slice(-4000)
+export const openLink = output => output.match(/^RER_OPEN (\S+)$/m)?.[1]
 
 export async function command(root, args, { refuse = false, expectedExit = 0 } = {}) {
   const child = spawn(process.execPath, [rer, ...args], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: env() })
@@ -30,10 +31,10 @@ export async function serving(root, verb, port, extra = []) {
   for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { output += chunk })
   for (let attempt = 0; attempt < 1200; attempt++) {
     if (child.exitCode !== null) throw new Error(`${verb} stopped before readiness (exit ${child.exitCode}):\n${redact(output)}`)
-    if (output.includes('RER_READY')) {
+    if (/^RER_READY \S+$/m.test(output) && (verb !== 'dev' || openLink(output))) {
       return {
         output: () => output,
-        open: () => output.match(/RER_OPEN (\S+)/)?.[1],
+        open: () => openLink(output),
         async stop() {
           await command(root, [verb, '--stop'])
           await new Promise(resolve => child.exitCode !== null ? resolve() : child.once('exit', resolve))

@@ -742,6 +742,12 @@
       "name": "core-0121_benefits_enrollment.sql",
       "sha256": "5107ca728c53f53078ff8ac2b9f4c3e8f52fe405bd0b12efeeaef05dfd993e68",
       "sql": "CREATE TABLE wl_benefit_offers (\n  id TEXT PRIMARY KEY,\n  period_id TEXT NOT NULL UNIQUE REFERENCES wl_periods(id),\n  plan TEXT NOT NULL CHECK (length(trim(plan)) > 0),\n  deadline TEXT NOT NULL,\n  offered_by TEXT NOT NULL REFERENCES wl_members(id),\n  offered_at INTEGER NOT NULL,\n  choice TEXT CHECK (choice IN ('elect', 'waive')),\n  responded_at INTEGER,\n  carrier_reference TEXT,\n  coverage_start TEXT,\n  confirmed_by TEXT REFERENCES wl_members(id),\n  confirmed_at INTEGER,\n  CHECK ((choice IS NULL) = (responded_at IS NULL)),\n  CHECK (\n    (confirmed_at IS NULL AND carrier_reference IS NULL AND coverage_start IS NULL AND confirmed_by IS NULL)\n    OR (confirmed_at IS NOT NULL AND choice IS 'elect' AND carrier_reference IS NOT NULL\n        AND length(trim(carrier_reference)) > 0 AND coverage_start IS NOT NULL AND confirmed_by IS NOT NULL)\n  )\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "core-0122_company_first_run.sql",
+      "sha256": "bffeb8317f2a243bc9a0b71e1d667419eea2ff399466c6b06f30ee97daca52bd",
+      "sql": "-- Company answers already configure the employer. Finish setup when the\n-- bootstrap transaction creates its designated owner, for local and hosted\n-- claims alike. Restored and manually configured installations confirm as usual.\nCREATE TRIGGER wl_finish_company_setup AFTER INSERT ON oa_operators\nWHEN NEW.role = 'owner' AND NEW.status = 'active'\n  AND EXISTS (SELECT 1 FROM oa_bootstrap WHERE claim_id = NEW.id)\n  AND EXISTS (SELECT 1 FROM wl_audit WHERE action = 'first_run.employer' AND actor = 'system:installer')\n  AND NOT EXISTS (SELECT 1 FROM rer_portability_state WHERE import_job IS NOT NULL OR applying = 1)\nBEGIN\n  INSERT INTO oa_first_run (singleton, completed_by, completed_at)\n  VALUES (1, NEW.id, NEW.created_at) ON CONFLICT (singleton) DO NOTHING;\nEND;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

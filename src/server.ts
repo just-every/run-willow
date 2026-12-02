@@ -4,6 +4,7 @@ import { runPurgeScheduler } from './willow/retention/purge'
 import { runLeaveScheduler } from './willow/leave-policy'
 import { runReportScheduler } from './willow/reporting/schedule'
 import { withDemo } from './modules/demo/index.mjs'
+import { withFirstRun } from '@runeditrun/rer/modules/first-run'
 import { seedDemo } from './demo'
 import start from '@tanstack/react-start/server-entry'
 import { Hono } from 'hono'
@@ -16,6 +17,7 @@ import { agentDocs } from './willow/agent-door/docs'
 import { willowAgentDoor } from './willow/agent-door'
 import { businessSettings } from './willow/business-settings'
 import { willowFrame } from './willow/frame'
+import { applyFirstRun, companyFirstRun } from './willow/first-run'
 
 import { lobbyResponse } from './base/lobby'
 import { setupStateResponse } from './base/setup-state'
@@ -35,7 +37,7 @@ const documentResponse = (response: Response): Response => {
 const api = new Hono<{ Bindings: Bindings }>()
 api.get('/health', (context) => context.json({ status: 'ok', ...deploymentHealth(context.env) }))
 
-export default withDemo({
+const worker = {
   async scheduled(event, env) {
     await expireReplayCalls({options:{db:env.DB},now:()=>event.scheduledTime})
     await runLeaveScheduler(runtimeBindings(env), event.scheduledTime)
@@ -58,10 +60,17 @@ export default withDemo({
     if(agent)return documentResponse(agent)
     const lobby = await lobbyResponse(request, env, { ...identity, theme: brandTheme })
     if (lobby) {
-      const branded = branding.name !== identity.product && lobby.body && lobby.headers.get('content-type')?.includes('text/html')
-        ? new HTMLRewriter().on('[data-rer-name]', { element: element => { element.setInnerContent(branding.name) } }).transform(lobby)
-        : lobby
-      return documentResponse(branded)
+      const branded = branding.name !== identity.product
+      const companyLobby = companyFirstRun && env.RER_DEMO !== '1'
+      if ((!branded && !companyLobby) || !lobby.body || !lobby.headers.get('content-type')?.includes('text/html')) return documentResponse(lobby)
+      const rewriter = new HTMLRewriter()
+      if (branded) {
+        rewriter.on('[data-rer-name]', { element: element => { element.setInnerContent(branding.name) } })
+      }
+      if (companyLobby) {
+        rewriter.on('html[data-state="claimed"] .line', { element: element => { element.setInnerContent('Sign in to your staff workspace.') } })
+      }
+      return documentResponse(rewriter.transform(lobby))
     }
     const state = await setupStateResponse(request, env)
     if (state) return state
@@ -73,4 +82,6 @@ export default withDemo({
     if (willow) return documentResponse(willow)
     return documentResponse(await dispatch(request, () => api.fetch(request, env, execution), () => start.fetch(request)))
   },
-} satisfies ExportedHandler<Bindings>, { seed: seedDemo })
+} satisfies ExportedHandler<Bindings>
+
+export default withDemo(withFirstRun(worker, { content: companyFirstRun, apply: applyFirstRun }), { seed: seedDemo })

@@ -10,7 +10,7 @@ import { access, chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { command, serving } from './cli.mjs'
+import { command, openLink, serving } from './cli.mjs'
 import { pdf } from './fixtures.mjs'
 import { restoreJourney } from './restore.mjs'
 import { evidenceDirectory } from './evidence.mjs'
@@ -213,7 +213,11 @@ try {
   server = await serving(root, 'dev', port)
   const ownerOpen = server.open()
   assert.ok(ownerOpen && server.output().includes('RER_SIGNED_IN owner@example.com'))
-  const personaOpen = async as => (await command(root, ['dev', '--port', String(port), '--as', as])).match(/RER_OPEN (\S+)/)[1]
+  const personaOpen = async as => {
+    const link = openLink(await command(root, ['dev', '--port', String(port), '--as', as]))
+    assert.ok(link, `rer dev returned a sign-in link for ${as}`)
+    return link
+  }
   browser = await chromium.launch({ headless: true })
   for (const [width, persona] of [[1440, { as: 'employee', name: 'Sam Patel', member: 'Sam Patel (employee)' }], [390, { as: 'manager', name: 'Jordan Lee', member: 'Jordan Lee (manager)' }]]) {
     try { await journey(width, ownerOpen, await personaOpen(persona.as), persona) } catch (error) {

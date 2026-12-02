@@ -101,8 +101,34 @@ with `{"OWNER_EMAIL":"you@example.com"}`. No external email is sent; nothing
 needs a provider account.
 
 After `RER_READY`, `dev` prints `RER_SIGNED_IN` and `RER_OPEN URL`. Open that
-URL on this computer: Willow opens signed in as the owner, confirms first-run
-at `/setup`, then asks for the employer. Treat the line as a credential. Try
+URL on this computer to sign in as the owner. With manual setup, confirm the
+account at `/setup` and enter the employer. Treat the line as a credential.
+
+An installer can also supply a `company` object in the private answers file.
+For example:
+
+```json
+{
+  "OWNER_EMAIL": "owner@example.com",
+  "company": {
+    "name": "Example Studio",
+    "timeZone": "Pacific/Auckland",
+    "locale": "en-NZ",
+    "currency": "NZD",
+    "about": "We design gardens and public spaces."
+  }
+}
+```
+
+On a new installation this opens the branded staff sign-in at `/` and takes
+the signed-in owner straight to the company home at `/app`. Willow derives
+the employer country from the locale's region unless `company.country`
+gives a two-letter country explicitly. Use `about` for a description all
+signed-in staff may read. HR can revise or withdraw it under **Company home**.
+Use the People or Move in workflow to add verified employment records, then
+grant staff access explicitly.
+
+Try
 the other roles with dev personas, each a real local member:
 
 ```sh

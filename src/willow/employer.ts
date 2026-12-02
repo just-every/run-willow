@@ -21,9 +21,7 @@ export async function requireEmployer(env: Bindings): Promise<Employer> {
   return value
 }
 
-export async function configureEmployer(env: Bindings, actor: Actor, input: Input) {
-  const live=await liveSettingsActor(env,actor,'company')
-  actor=live.actor
+export function employerInput(input: Input): Employer {
   const name = input.text('name', { max: 120 })
   const timezone = input.text('timezone', { max: 64 })
   insist(validTimezone(timezone), 'invalid_timezone')
@@ -31,8 +29,16 @@ export async function configureEmployer(env: Bindings, actor: Actor, input: Inpu
   insist(/^[A-Z]{2}$/.test(country), 'invalid_country')
   const currency = input.text('currency', { max: 3 }).toUpperCase()
   insist(/^[A-Z]{3}$/.test(currency), 'invalid_currency')
-  await commit(env, [...live.guards,stmt(env, 'INSERT INTO wl_employer (singleton, name, timezone, country, currency, updated_at) VALUES (1, ?, ?, ?, ?, ?) ON CONFLICT(singleton) DO UPDATE SET name = excluded.name, timezone = excluded.timezone, country = excluded.country, currency = excluded.currency, updated_at = excluded.updated_at', name, timezone, country, currency, now())], { actor: actor.id, action: 'employer.configure', subject: 'employer', detail: { name, timezone, country, currency } })
   return { name, timezone, country, currency }
+}
+
+export async function configureEmployer(env: Bindings, actor: Actor, input: Input) {
+  const live=await liveSettingsActor(env,actor,'company')
+  actor=live.actor
+  const employer = employerInput(input)
+  const { name, timezone, country, currency } = employer
+  await commit(env, [...live.guards,stmt(env, 'INSERT INTO wl_employer (singleton, name, timezone, country, currency, updated_at) VALUES (1, ?, ?, ?, ?, ?) ON CONFLICT(singleton) DO UPDATE SET name = excluded.name, timezone = excluded.timezone, country = excluded.country, currency = excluded.currency, updated_at = excluded.updated_at', name, timezone, country, currency, now())], { actor: actor.id, action: 'employer.configure', subject: 'employer', detail: employer })
+  return employer
 }
 
 async function createNamed(env: Bindings, actor: Actor, table: 'wl_locations' | 'wl_departments' | 'wl_divisions' | 'wl_legal_entities', name: string, extra: Record<string, unknown> = {}, guards: D1PreparedStatement[] = []) {

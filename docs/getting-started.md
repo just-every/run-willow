@@ -41,6 +41,10 @@ Willow sends no email while it runs locally. Captured mail and the local outbox 
 
 ## Finish setup
 
+On a fresh installation configured with [company answers](https://github.com/just-every/run-willow#run-it-locally), the owner link opens the company home directly. The employer is already configured and staff see any supplied company description after sign-in.
+
+For manual setup:
+
 1. Open the `RER_OPEN` link. Willow shows **Finish setup** with the owner's name and email.
 2. Check **I confirm this owner account is ready to use.** and press **Finish setup**.
 3. Willow asks for **Your employer**: its name, time zone, country and currency. Press **Save**.
