@@ -1,6 +1,7 @@
 import { initializeProvisionedDoor } from './willow/movein/authority'
 import { createOwnerMailProofHandler } from '@runeditrun/rer/modules/operator-auth'
-import { createOwnerClaimHandler } from './modules/owner-claim/index.mjs'
+import { createIdpOwnerClaimHandler, createOwnerClaimHandler } from './modules/owner-claim/index.mjs'
+import { createDependencies } from './modules/dependencies/index.mjs'
 import { identityFetch } from './identity-fetch'
 import { firstRunResponse } from './base/setup'
 import { fontDocumentResponse } from './base/font-response'
@@ -46,6 +47,9 @@ export interface Bindings {
  MAIL_ACCOUNT_ID?: string
  OIDC_PROVIDERS?: string
  OIDC_TRANSACTION_SECRET?: string
+ IDENTITY_PROVIDER?: string
+ INSTALLATION_KEY?: string
+ INSTALLATION_KEY_PREVIOUS?: string
  OKTA_ORG_URL?: string
  OKTA_API_TOKEN?: string
  MODELS_ENDPOINT?: string
@@ -53,7 +57,9 @@ export interface Bindings {
 }
 
 export const runtimeBindings = (env: Bindings): Bindings => env.RER_DEV_ORIGIN && env.AUTH_LOCAL === 'true' ? { ...env, AUTH_ORIGIN: env.RER_DEV_ORIGIN } : env
-export const authConfig = (env: Bindings): AuthConfig => ({ origin: env.AUTH_ORIGIN, local: env.AUTH_LOCAL === 'true', OWNER_EMAIL: env.OWNER_EMAIL, SESSION_SECRET: env.SESSION_SECRET, SETUP_TOKEN: env.SETUP_TOKEN, MAIL_FROM: mailOff(env) ? undefined : env.MAIL_FROM, branding: { productName: branding.name, accentColor: branding.primaryColor, signInPath: '/signin', theme: theme.href } })
+export const authConfig = (env: Bindings): AuthConfig => ({ origin: env.AUTH_ORIGIN, local: env.AUTH_LOCAL === 'true', OWNER_EMAIL: env.OWNER_EMAIL, SESSION_SECRET: env.SESSION_SECRET, SETUP_TOKEN: env.SETUP_TOKEN, MAIL_FROM: mailOff(env) ? undefined : env.MAIL_FROM, branding: { productName: branding.name, accentColor: branding.primaryColor, signInPath: '/signin', theme: theme.href },
+ dependencies: Boolean(env.IDENTITY_PROVIDER), INSTALLATION_KEY: env.INSTALLATION_KEY, INSTALLATION_KEY_PREVIOUS: env.INSTALLATION_KEY_PREVIOUS,
+})
 const ownerMail = createOwnerMailProofHandler((env: Bindings) => ({
  db: env.DB, config: authConfig(env), mailSender: operatorMail(env), mailProofDeployment: env,
 }))
@@ -80,9 +86,33 @@ export async function authResponse(request: Request, original: Bindings): Promis
  const env = runtimeBindings(original), url = new URL(request.url)
  const proof = await ownerMail(request, env)
  if (proof) return proof
- if (env.RER_OWNER_CLAIM_PUBLIC_KEYS) {
+ if (url.pathname === '/auth/owner-claim' && env.RER_OWNER_CLAIM_PUBLIC_KEYS) {
   const claim = await createOwnerClaimHandler({ db: env.DB, authConfig: authConfig(env), clientIp: req => req.headers.get('CF-Connecting-IP') ?? '', issuer: env.RER_OWNER_CLAIM_ISSUER ?? '', installationId: env.RER_OWNER_CLAIM_INSTALLATION_ID ?? '', appOrigin: env.AUTH_ORIGIN, expectedEmail: env.OWNER_EMAIL, publicKeys: JSON.parse(env.RER_OWNER_CLAIM_PUBLIC_KEYS) })(request)
   if (claim) { if(claim.status===303) await initializeProvisionedDoor(env); return claim }
+ }
+ if (env.IDENTITY_PROVIDER) {
+  const claimOwner = createIdpOwnerClaimHandler({ db: env.DB, authConfig: authConfig(env), clientIp: () => request.headers.get('CF-Connecting-IP') ?? '' })
+  if (url.pathname === '/auth/owner-claim') {
+   const claim = await claimOwner(request)
+   if (claim?.status === 303) await initializeProvisionedDoor(env)
+   return claim
+  }
+  if (url.pathname === '/.well-known/rer-dependencies' || url.pathname.startsWith('/.well-known/rer-link/') || url.pathname.startsWith('/auth/dependencies/')) {
+   const config = authConfig(env)
+   const response = await createDependencies({
+    db: env.DB, origin: config.origin, name: branding.name, local: config.local,
+    provider: env.IDENTITY_PROVIDER, INSTALLATION_KEY: env.INSTALLATION_KEY,
+    INSTALLATION_KEY_PREVIOUS: env.INSTALLATION_KEY_PREVIOUS, auth: operatorAuth(env),
+    claimOwner: async token => {
+     const claim = await claimOwner(new Request(new URL('/auth/owner-claim', config.origin), {
+      method: 'POST', headers: { Origin: config.origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ token }),
+     }))
+     if (claim?.status === 303) await initializeProvisionedDoor(env)
+     return claim
+    },
+   }).handle(request)
+   if (response) return response
+  }
  }
  // The shared server-rendered sign-in page: plain forms that work before any script.
  const identity = identityConfiguration(env)
@@ -107,6 +137,13 @@ export async function authResponse(request: Request, original: Bindings): Promis
  // Base validates each callback URI, including custom paths. Observe only the
  // provider whose configured callback matches this request's canonical origin.
  const callbackProvider = identity.providers.find(p => (p.redirectUri ?? `${env.AUTH_ORIGIN}/auth/oidc/${p.id}/callback`) === url.origin + url.pathname)?.id
+ if (env.IDENTITY_PROVIDER && url.pathname.startsWith('/auth/oidc/auth/')) {
+  const provision = url.pathname === '/auth/oidc/auth/callback' && env.RER_IMPORT_DOOR === 'on'
+    && !await env.DB.prepare('SELECT 1 FROM oa_bootstrap').first()
+  const response = await createAuthHandler(operatorAuth(await linkedEnvironment(), 'auth'))(request)
+  if (provision && response?.status === 303 && response.headers.has('Set-Cookie')) await initializeProvisionedDoor(env)
+  return fontDocumentResponse(response)
+ }
  if (url.pathname.startsWith('/auth/oidc/') || callbackProvider) {
   if (!await identityEnabled() || identity.state !== 'configured') return request.headers.get('accept')?.includes('text/html') ? Response.redirect(`${env.AUTH_ORIGIN}/signin?notice=oidc_unavailable`,303) : Response.json({ error: 'oidc_unavailable' }, { status: 503 })
   return fontDocumentResponse(await createAuthHandler(operatorAuth(await linkedEnvironment(), callbackProvider))(request))

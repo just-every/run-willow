@@ -194,6 +194,25 @@
         "equals": "cloudflare"
       },
       "group": "mail"
+    },
+    {
+      "name": "IDENTITY_PROVIDER",
+      "label": "Linked Auth installation",
+      "kind": "url",
+      "required": false,
+      "help": "Optional approved Auth installation for verified owner sign-in. Leave blank to use Willow's existing setup.",
+      "default": "",
+      "group": "owner"
+    },
+    {
+      "name": "INSTALLATION_KEY",
+      "label": "Installation key",
+      "kind": "secret",
+      "required": false,
+      "ownerVisible": false,
+      "generate": "hex",
+      "help": "Generated private key custody for linked Auth.",
+      "group": "owner"
     }
   ],
   "steps": [
@@ -207,6 +226,18 @@
       "emailField": "OWNER_EMAIL",
       "tokenField": "SETUP_TOKEN",
       "path": "/auth/owner-claim"
+    }
+  ],
+  "dependencies": [
+    {
+      "interface": "oidc-provider@1",
+      "optional": true,
+      "cardinality": 1,
+      "address": "IDENTITY_PROVIDER",
+      "paths": [
+        "/auth/oidc/auth/callback",
+        "/auth/oidc/auth/logout"
+      ]
     }
   ],
   "business": {

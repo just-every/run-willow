@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "parent": null,
   "edition": "people/willow",
-  "manifest": "600a10ce71e528528d37aa7f5ff1ec102d6c7c1b1d3a88d3e2d592fce4d5ca19",
+  "manifest": "faeb3014cbf9124904b1085517dc405a4b2b6a400307d0a64cae33d3cd3c37c3",
   "toolchain": {
     "id": "runeditrun/edition-authoring",
     "version": "1.1.0",
@@ -132,6 +132,7 @@
           "migrations/core/0120_texas_new_hires.sql",
           "migrations/core/0121_benefits_enrollment.sql",
           "migrations/core/0124_company_first_run.sql",
+          "migrations/core/0125_dependency_keys_sealed.sql",
           "src/first-run.json"
         ]
       },
@@ -737,7 +738,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "e536ecc6ee8001b9e92fb5e9fae5edbce98e2b366953e43d488e6564ad95b75b",
+      "sha256": "26d0d50bf2cc414a0283e6ca6897a2d33741ba2486512a28be99d78d0707001c",
       "executable": false
     },
     "API.md": {
@@ -777,7 +778,7 @@
       "executable": false
     },
     "deploy.json": {
-      "sha256": "906001b25f885257ec4f2c58991b4492cca25a926fb4e9d6a8c5b243ff03cc1d",
+      "sha256": "1ca0588cee872fd485da61b4fc6647657d358d4d426f364f499b101c1a5ac569",
       "executable": false
     },
     "docs/access.md": {
@@ -833,7 +834,7 @@
       "executable": false
     },
     "edition.json": {
-      "sha256": "600a10ce71e528528d37aa7f5ff1ec102d6c7c1b1d3a88d3e2d592fce4d5ca19",
+      "sha256": "faeb3014cbf9124904b1085517dc405a4b2b6a400307d0a64cae33d3cd3c37c3",
       "executable": false
     },
     "examples/kettle-and-crumb/branding.json": {
@@ -869,11 +870,11 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "4560380f9cb1bc49ada64df1495d634e3d733e773128ffcddf33f2bceb70fe65",
+      "sha256": "a02b644a40fc2db0705cfa7eaee75199161571d08687c509c836e37b935eb0a8",
       "executable": false
     },
     "migrations/base-copies.json": {
-      "sha256": "73886715da59521dd7b8a7671f9b65daef3a5431ff56a5a9c64330bbaf246c51",
+      "sha256": "e4b522b2ed80d34206ea9c2b7aab30c289efd74aa1e4e33eb9bb696ea4570340",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -1376,6 +1377,10 @@
       "sha256": "d901baa30276dec1e695dd95e8e9b3e6b8736f7639e51258c2a7bd9e997ff016",
       "executable": false
     },
+    "migrations/core/0125_dependency_keys_sealed.sql": {
+      "sha256": "9c8fa5f94c48a230f326cd4d666cbc2bd1e7d5a18327b89e65b339ac6a533d9a",
+      "executable": false
+    },
     "ONBOARDING.md": {
       "sha256": "70696e2e2f1cf5c20d8042cf2d833271656a6d81d1151eb9dd6e236ba3e1c5a9",
       "executable": false
@@ -1393,7 +1398,7 @@
       "executable": false
     },
     "packaging.json": {
-      "sha256": "8a2d126895ba2f314f73a6c53a8c0caf219be4d4aaedeb47acd395d7b96fb990",
+      "sha256": "c004c3c3efc2f0e31496cf1672ce7894775a1333ab4ba2d82c9a5a77a32742c7",
       "executable": false
     },
     "pnpm-lock.yaml": {
@@ -1709,15 +1714,15 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "d5003f4f872ca6ee8153461a5aa68f9780cd175aa41a4d03902df4ae7ab39104",
+      "sha256": "89435e630022833f7ff09b345f07293c858bb9f1baac048791661f66d8e2dc55",
       "executable": false
     },
     "rer-project.json": {
-      "sha256": "b9e1e00fb4fc9660e14e62dc195ed12b778a6789304414f527326ca87276650a",
+      "sha256": "c2625e84bd9fcd01de3031dd0a9aaf016a9789b1b3f97fce0643e27607ca6eb3",
       "executable": false
     },
     "rer-setup.json": {
-      "sha256": "3b1b6e26a5e58085551c589a1b0fa9ffa9c6183280ada3df27d68e256d5ff42e",
+      "sha256": "a23c873846cbb72a682579c23320ed14a381fe869fe8d153e65a93c61a72909e",
       "executable": false
     },
     "RUN-LOCALLY.md": {
@@ -2497,7 +2502,7 @@
       "executable": false
     },
     "src/auth.server.ts": {
-      "sha256": "1552304aa7628c477268725b9a745f82689087d7e25a019efccdfbfaaa0d8134",
+      "sha256": "ed25a33034330df038b413e6c08c1f263c8a4ec6e2e1060d3e7b8c28c9259d9a",
       "executable": false
     },
     "src/base/contract-filter.ts": {
@@ -7201,7 +7206,7 @@
       "executable": false
     },
     "wrangler.jsonc": {
-      "sha256": "dd694a7bb2e4bb543e6b0dbd2f3d876b2651c391ca27039c514b095688b04a79",
+      "sha256": "e1dc1aae552bf9b6ef6385585eeec34a11cc90f647c4c1160b70be809e2d5e8b",
       "executable": false
     }
   }

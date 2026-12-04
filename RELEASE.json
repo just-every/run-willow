@@ -2,8 +2,8 @@
   "version": "0.1.4",
   "previousVersion": "0.1.3",
   "date": "2026-12-04",
-  "publicReleaseNotes": "Willow runs on rer 0.2.191. Company answers can open a branded staff workspace with a first announcement. The shared agent door and setup and update instructions are current. The deployed Worker supports the shared owner-mail smoke check.",
-  "migrations": ["0124_company_first_run.sql"],
+  "publicReleaseNotes": "Willow runs on rer 0.2.191. Company answers can open a branded staff workspace with a first announcement. The shared agent door and setup and update instructions are current. Linked Auth records the verified owner claim needed by the managed-relay smoke check.",
+  "migrations": ["0124_company_first_run.sql", "0125_dependency_keys_sealed.sql"],
   "breaking": false,
   "agentUpdateInstructions": "Back up the installation, merge the tagged release and rehearse the forward migration on a restored copy before applying it to the live installation. Read AGENTS.md for the setup and update workflows."
 }

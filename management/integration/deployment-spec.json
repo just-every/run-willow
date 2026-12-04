@@ -760,6 +760,12 @@
       "name": "core-0124_company_first_run.sql",
       "sha256": "d901baa30276dec1e695dd95e8e9b3e6b8736f7639e51258c2a7bd9e997ff016",
       "sql": "-- Company answers configure a fresh employer before its designated owner\n-- claims it. The pending marker stays local to this installation.\nCREATE TABLE wl_company_setup_pending (singleton INTEGER PRIMARY KEY CHECK (singleton = 1));\n\nCREATE TRIGGER wl_finish_company_setup AFTER INSERT ON oa_operators\nWHEN NEW.role = 'owner' AND NEW.status = 'active'\n  AND EXISTS (SELECT 1 FROM oa_bootstrap WHERE claim_id = NEW.id)\n  AND EXISTS (SELECT 1 FROM wl_company_setup_pending WHERE singleton = 1)\n  AND NOT EXISTS (SELECT 1 FROM rer_portability_state WHERE import_job IS NOT NULL OR applying = 1)\nBEGIN\n  INSERT INTO oa_first_run (singleton, completed_by, completed_at)\n  VALUES (1, NEW.id, NEW.created_at) ON CONFLICT (singleton) DO NOTHING;\n  DELETE FROM wl_company_setup_pending WHERE singleton = 1;\nEND;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "core-0125_dependency_keys_sealed.sql",
+      "sha256": "9c8fa5f94c48a230f326cd4d666cbc2bd1e7d5a18327b89e65b339ac6a533d9a",
+      "sql": "ALTER TABLE rer_dependency_installation ADD COLUMN keys_sealed INTEGER NOT NULL DEFAULT 0 CHECK(keys_sealed IN (0,1));\n-- Nonsecret version history lets restored rows name an unavailable retired key\n-- without confusing ciphertext tampering or a wrong current secret with restore.\nALTER TABLE rer_dependency_installation ADD COLUMN key_ids TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(key_ids) AND json_type(key_ids)='array');\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
@@ -775,7 +781,8 @@
     "MAIL_FROM": "",
     "MAIL_RELAY_URL": "",
     "MAIL_ACCOUNT_ID": "",
-    "MODELS_ENDPOINT": ""
+    "MODELS_ENDPOINT": "",
+    "IDENTITY_PROVIDER": ""
   },
   "secretNames": [
     "SESSION_SECRET",
@@ -783,6 +790,8 @@
   ],
   "optionalSecretNames": [
     "MAIL_API_KEY",
+    "INSTALLATION_KEY",
+    "INSTALLATION_KEY_PREVIOUS",
     "OIDC_PROVIDERS",
     "OIDC_TRANSACTION_SECRET",
     "MODELS_KEY",

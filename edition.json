@@ -132,6 +132,7 @@
           "migrations/core/0120_texas_new_hires.sql",
           "migrations/core/0121_benefits_enrollment.sql",
           "migrations/core/0124_company_first_run.sql",
+          "migrations/core/0125_dependency_keys_sealed.sql",
           "src/first-run.json"
         ]
       }
