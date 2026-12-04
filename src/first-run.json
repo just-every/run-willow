@@ -1,0 +1,13 @@
+{
+  "opens": "the branded staff sign-in at / and the company home at /app after sign-in",
+  "takes": {
+    "country": {
+      "label": "employer country",
+      "optional": true
+    },
+    "about": {
+      "label": "staff announcement",
+      "optional": true
+    }
+  }
+}

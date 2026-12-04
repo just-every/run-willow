@@ -130,7 +130,9 @@
           "migrations/core/0118_hiring_email.sql",
           "migrations/core/0119_hiring_email_provider.sql",
           "migrations/core/0120_texas_new_hires.sql",
-          "migrations/core/0121_benefits_enrollment.sql"
+          "migrations/core/0121_benefits_enrollment.sql",
+          "migrations/core/0124_company_first_run.sql",
+          "src/first-run.json"
         ]
       }
     },

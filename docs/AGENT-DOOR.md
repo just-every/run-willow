@@ -3,8 +3,8 @@
 Willow uses Base's shared agent door at `/mcp`, with canonical protected-resource
 metadata, `/api/rer/agent-policy`, `/agents` and the native person approval and
 Pause doors. `/docs/agents` describes the production registry. The runtime is
-pinned to Base `2135c394939f4a737adabdc8003b0e667b31ac5a` (`rer-v0.2.91`);
-the separately pinned, released CLI is `@runeditrun/rer@0.2.91`.
+pinned to Base `125433419f539aba1f49128403c7529ee4e62c25` (`rer-v0.2.190`).
+Willow runs the matching `@runeditrun/rer@0.2.190` CLI.
 
 This is a declared initial set: native record inspection, pending joiner plans
 and manual hiring work. `agent-surface.json` is the exact effective tool and
@@ -20,7 +20,8 @@ that binding through ordinary admission. Token email never chooses the account.
 The native member, account status and all effective grants are re-read; a local
 admin is not a Business policy editor. Business team reconciliation and multiple
 sponsors are undeclared. Existing Willow API/OAuth credentials keep their original
-scopes and HTTP doors; they are not accepted as MCP company credentials.
+scopes and HTTP doors. The MCP company door authenticates through the signed
+Business pairing and applies its current policy.
 
 New SQL uses additive migrations 0102–0107. Native audited batches include the
 original door operation, agent, sponsor and named approvers, and fence the current
@@ -71,22 +72,11 @@ resource family is undeclared. The declared classes are
 standard and sensitive. Broader native jobs in the proposed surface still need
 adapters and journeys, and BASE-AGENT-002/003 remain partial for that gap.
 
-No existing test is weakened or removed. The only new test tooling is the
-agent-surface journey and its native owner/attribution fixtures.
-
-The released 0.2.91 focused production conformance passes 1218/1218 points,
-including all CORE subset refusals, both supported MCP eras, owner binding,
-unknown-subject and changed-email refusals, consent revocation, replay, held
-execution and the native browser journey. Screens for agent work, candidate
-history, native audit, catalogue, named completed approval, pending proposals,
-stale-record error and Pause are captured at 1440 and 390 pixels. Additional
-inactive and allow-list-excluded sponsor fixtures remain undeclared; they are
-not counted as passes. No seed queue or provider edge is declared.
-Normal `WILLOW_VERIFY_SHARD=records-policy pnpm exec rer verify` also passes
-(exit 0): all six native policy journeys, the production hosted-output check,
-the hydration check and 1218/1218 door points. The home page is plain HTML;
-`/setup` redirects unauthenticated readers to sign-in. The verifier reports
-those hydration boundaries explicitly.
+The focused rer 0.2.190 production conformance passed 1,554 points. Its probes
+include the unauthenticated resource-metadata challenge, the authenticated tool
+list, both supported MCP eras, owner binding, consent revocation, replay, held
+execution and a native browser journey. The suite uses disposable credentials
+and local fixtures.
 
 The ct table names 113 tools and 55 resource templates. This CORE declaration
 has ten native tools, no public resource templates and no prompts or events.

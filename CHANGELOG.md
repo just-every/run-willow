@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.4 (4 Dec 2026)
+
+- Run Willow with rer 0.2.190 and the matching shared company agent door. Agents use the declared tools for permitted people records, pending joiner plans and manual hiring.
+- Set up a company from private answers. The owner opens the branded workspace and staff can read the supplied first announcement after sign-in.
+- Follow the inherited agent instructions to adapt Willow, run the affected journeys and rehearse a later release on restored data.
+
 ## 0.1.3 (2 Dec 2026)
 
 - rer 0.2.177: setup finishes inside an agent sandbox that refuses ps

@@ -121,7 +121,7 @@ export async function auditPage(env: Bindings, actor: Actor, url: URL) {
   const names = new Map(members.map(member => [member.id, member.name]))
   const credentialNames = new Map(credentials.map(credential => [`credential:${credential.id}`, credential.name]))
   const who = (event: AuditEvent) => event.agent_name || names.get(event.actor) || credentialNames.get(event.actor) ||
-    (event.actor.startsWith('credential:') ? 'API credential' : event.actor === 'scheduler' ? 'Willow (scheduled work)' : event.actor === 'system' ? 'Willow' : 'Former member')
+    (event.actor === 'system:installer' ? 'Installer' : event.actor.startsWith('credential:') ? 'API credential' : event.actor === 'scheduler' ? 'Willow (scheduled work)' : event.actor === 'system' ? 'Willow' : 'Former member')
   const { filters } = trail
   const actions = trail.actions.map(action => ({ value: action, label: auditActionLabel(action) })).sort((a, b) => a.label.localeCompare(b.label))
   if (filters.action && !actions.some(action => action.value === filters.action)) actions.push({ value: filters.action, label: auditActionLabel(filters.action) })

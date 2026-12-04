@@ -754,6 +754,12 @@
       "name": "core-0123_business_retired.sql",
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
       "sql": "-- Value-free tombstones of people erased from the installation: domain-separated SHA-256 digests of the roster\n-- address and the Business member id, with the invite number they had. Never a name, address or id.\nCREATE TABLE bs_retired (\n  digest TEXT PRIMARY KEY,\n  invite INTEGER NOT NULL CHECK(invite >= 0),\n  erasure_id TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "core-0124_company_first_run.sql",
+      "sha256": "d901baa30276dec1e695dd95e8e9b3e6b8736f7639e51258c2a7bd9e997ff016",
+      "sql": "-- Company answers configure a fresh employer before its designated owner\n-- claims it. The pending marker stays local to this installation.\nCREATE TABLE wl_company_setup_pending (singleton INTEGER PRIMARY KEY CHECK (singleton = 1));\n\nCREATE TRIGGER wl_finish_company_setup AFTER INSERT ON oa_operators\nWHEN NEW.role = 'owner' AND NEW.status = 'active'\n  AND EXISTS (SELECT 1 FROM oa_bootstrap WHERE claim_id = NEW.id)\n  AND EXISTS (SELECT 1 FROM wl_company_setup_pending WHERE singleton = 1)\n  AND NOT EXISTS (SELECT 1 FROM rer_portability_state WHERE import_job IS NOT NULL OR applying = 1)\nBEGIN\n  INSERT INTO oa_first_run (singleton, completed_by, completed_at)\n  VALUES (1, NEW.id, NEW.created_at) ON CONFLICT (singleton) DO NOTHING;\n  DELETE FROM wl_company_setup_pending WHERE singleton = 1;\nEND;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
