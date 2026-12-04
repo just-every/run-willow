@@ -1,4 +1,5 @@
 import { initializeProvisionedDoor } from './willow/movein/authority'
+import { createOwnerMailProofHandler } from '@runeditrun/rer/modules/operator-auth'
 import { createOwnerClaimHandler } from './modules/owner-claim/index.mjs'
 import { identityFetch } from './identity-fetch'
 import { firstRunResponse } from './base/setup'
@@ -17,6 +18,7 @@ export interface Bindings {
  RER_DEMO?: string
  RER_DEPLOY_SOURCE?: string
  RER_DEPLOY_FINGERPRINT?: string
+ RER_DEPLOY_VERSION?: string
  RER_VERSION?: { id: string }
  DB: D1Database
  /** Content-addressed private document bytes. */
@@ -52,6 +54,10 @@ export interface Bindings {
 
 export const runtimeBindings = (env: Bindings): Bindings => env.RER_DEV_ORIGIN && env.AUTH_LOCAL === 'true' ? { ...env, AUTH_ORIGIN: env.RER_DEV_ORIGIN } : env
 export const authConfig = (env: Bindings): AuthConfig => ({ origin: env.AUTH_ORIGIN, local: env.AUTH_LOCAL === 'true', OWNER_EMAIL: env.OWNER_EMAIL, SESSION_SECRET: env.SESSION_SECRET, SETUP_TOKEN: env.SETUP_TOKEN, MAIL_FROM: mailOff(env) ? undefined : env.MAIL_FROM, branding: { productName: branding.name, accentColor: branding.primaryColor, signInPath: '/signin', theme: theme.href } })
+const ownerMail = createOwnerMailProofHandler((env: Bindings) => ({
+ db: env.DB, config: authConfig(env), mailSender: operatorMail(env), mailProofDeployment: env,
+}))
+
 export function operatorAuth(env: Bindings, tokenProvider?: string) {
  const providers = identityConfiguration(env).providers
  return createOperatorAuth({
@@ -72,6 +78,8 @@ export function operatorAuth(env: Bindings, tokenProvider?: string) {
 
 export async function authResponse(request: Request, original: Bindings): Promise<Response | null> {
  const env = runtimeBindings(original), url = new URL(request.url)
+ const proof = await ownerMail(request, env)
+ if (proof) return proof
  if (env.RER_OWNER_CLAIM_PUBLIC_KEYS) {
   const claim = await createOwnerClaimHandler({ db: env.DB, authConfig: authConfig(env), clientIp: req => req.headers.get('CF-Connecting-IP') ?? '', issuer: env.RER_OWNER_CLAIM_ISSUER ?? '', installationId: env.RER_OWNER_CLAIM_INSTALLATION_ID ?? '', appOrigin: env.AUTH_ORIGIN, expectedEmail: env.OWNER_EMAIL, publicKeys: JSON.parse(env.RER_OWNER_CLAIM_PUBLIC_KEYS) })(request)
   if (claim) { if(claim.status===303) await initializeProvisionedDoor(env); return claim }

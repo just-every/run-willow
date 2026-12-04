@@ -3,8 +3,8 @@
 Willow uses Base's shared agent door at `/mcp`, with canonical protected-resource
 metadata, `/api/rer/agent-policy`, `/agents` and the native person approval and
 Pause doors. `/docs/agents` describes the production registry. The runtime is
-pinned to Base `125433419f539aba1f49128403c7529ee4e62c25` (`rer-v0.2.190`).
-Willow runs the matching `@runeditrun/rer@0.2.190` CLI.
+pinned to Base `9adaa7ddd1b59e660a05511798ed5ade659ce205` (`rer-v0.2.191`).
+Willow runs the matching `@runeditrun/rer@0.2.191` CLI.
 
 This is a declared initial set: native record inspection, pending joiner plans
 and manual hiring work. `agent-surface.json` is the exact effective tool and
