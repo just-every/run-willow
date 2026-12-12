@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.5 (12 Dec 2026)
+
+- Business can verify the active owner and revoke individual agent tokens. Owners can open Willow from the welcome page and include a staff announcement during setup.
+- The public startup journey checks private timesheets, Texas new hires, preboarding, leave previews and current and retained tax forms with synthetic employees.
+- Use rer 0.2.242. When updating from 0.1.3, back up first and rehearse migrations 0124 through 0126 on a restored copy. Keep the migration ledger and all unexpired token denials.
+
 ## 0.1.4 (12 Dec 2026)
 
 - Business can verify the active owner and revoke one agent token at a time. Signed-in owners can open Willow from the welcome page.

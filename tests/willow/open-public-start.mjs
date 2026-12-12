@@ -78,8 +78,8 @@ async function run() {
       await page.getByRole('button', { name: 'Finish setup' }).click()
       await page.waitForURL(u => u.pathname.startsWith('/app'))
     }
-    const h = { api: async (path, _cookie, data, { allowUnregistered = false } = {}) => {
-      const response = await context.request.fetch(`${origin}/api/willow/${path}`, {
+    const apiFor = member => async (path, _cookie, data, { allowUnregistered = false } = {}) => {
+      const response = await member.request.fetch(`${origin}/api/willow/${path}`, {
         method: data === undefined ? 'GET' : 'POST', headers: { Origin: origin }, data, timeout: 30_000, maxRedirects: 0,
       })
       if (allowUnregistered && response.status() === 404) {
@@ -90,15 +90,28 @@ async function run() {
       const result = await response.json()
       assert.ok(!result?.error, `Public API ${path.split('?')[0]} refused its business operation`)
       return result
-    } }
-    // Accept this disposable installation's invitation through its local sign-in
-    // door in an isolated synthetic context, keeping the owner's session intact.
-    h.acceptInvitation = async email => {
-      const invitee = await browser.newContext({ storageState: await context.storageState() })
+    }
+    const h = { api: apiFor(context) }
+    // Accept only this disposable installation's local invitations in isolated contexts.
+    const signIn = async email => {
+      const member = await browser.newContext({ storageState: await context.storageState() })
       try {
-        const response = await invitee.request.get(`${origin}/auth/one-click?as=${encodeURIComponent(email)}`, { maxRedirects: 0 })
-        assert.equal(response.status(), 303, 'The invited interviewer accepts local access')
-      } finally { await invitee.close() }
+        const response = await member.request.get(`${origin}/auth/one-click?as=${encodeURIComponent(email)}`, { maxRedirects: 0 })
+        assert.equal(response.status(), 303, 'The invited member accepts local access')
+        return member
+      } catch (error) {
+        await member.close()
+        throw error
+      }
+    }
+    let invitee
+    h.acceptInvitation = async email => { invitee = await signIn(email) }
+    h.withMember = async (email, use) => {
+      const member = await signIn(email)
+      try {
+        const request = apiFor(member)
+        return await use((path, data) => request(path, undefined, data))
+      } finally { await member.close() }
     }
     const api = (path, data) => h.api(path, undefined, data)
     const owner = await api('me')
@@ -108,7 +121,12 @@ async function run() {
     const today = (await api('me')).today, day = offset => new Date(Date.parse(today) + offset * 86400000).toISOString().slice(0, 10)
     const schedule = (await api('schedule.create', { name: 'Standard full-time week', mon: '8', tue: '8', wed: '8', thu: '8', fri: '8' })).id
     const location = (await api('location.create', { name: 'Austin office', timezone: 'America/Chicago' })).id
+    const texasLocation = (await api('location.create', { name: 'Texas field office', timezone: 'America/Chicago', workState: 'TX' })).id
     const template = (await publishTemplate(h, undefined, { name: 'Employee onboarding', kind: 'joiner', taskTitle: ['Review employment record'], taskAssignee: ['hr'], taskDueDays: ['0'] })).id
+    const taxTemplate = (await publishTemplate(h, undefined, {
+      name: 'Tax onboarding', kind: 'joiner', taskTitle: ['Complete federal W-4'],
+      taskAssignee: ['employee'], taskAction: ['federal_w4'], taskDueDays: ['0'],
+    })).id
     const departmentNames = ['Operations', 'Customer Success', 'Engineering', 'Finance', 'People', 'Sales']
     // Each settings write binds its reviewed authority to the audit snapshot.
     // Populate this one employer in order, as the native forms do.
@@ -118,12 +136,14 @@ async function run() {
     for (let index = 0; index < 48; index++) {
       const team = Math.floor(index / 8), name = `${first[index % 8]} ${last[(team + index % 8) % 6]}`
       employees.push(await api('joiner.start', {
-        template, legalName: name, workEmail: `${name.toLowerCase().replace(' ', '.')}@example.com`, employeeNumber: `JF-${1001 + index}`,
+        template: index === 0 ? taxTemplate : template, legalName: name, workEmail: `${name.toLowerCase().replace(' ', '.')}@example.com`, employeeNumber: `JF-${1001 + index}`,
         startDate: day(-730 + index * 7), employmentType: 'full_time', payrollId: `PAY-${1001 + index}`,
         jobTitle: index === 0 ? 'Managing Director' : index % 8 === 0 ? `${departmentNames[team]} Manager` : `${departmentNames[team]} Specialist`,
-        departmentId: departments[team], locationId: location, scheduleId: schedule,
+        departmentId: departments[team], locationId: index === 0 ? texasLocation : location, scheduleId: schedule,
         managerPersonId: index === 0 ? '' : employees[index % 8 === 0 ? 0 : team * 8].person,
-        payBasis: 'salary', payAmount: String(62000 + team * 5000 + (index % 8 === 0 ? 35000 : index * 250)),
+        // The first employee is linked to the local owner for the time-clock fixture.
+        payBasis: index === 0 ? 'hourly' : 'salary',
+        payAmount: index === 0 ? '35' : String(62000 + team * 5000 + (index % 8 === 0 ? 35000 : index * 250)),
       }))
     }
     const people = await api('people?status=active')
@@ -163,10 +183,39 @@ async function run() {
     const batch = await api('payroll.draft', { periodStart: day(-14), periodEnd: today })
     const preview = await api('payroll.preview', { batch: batch.id })
     await api('payroll.export', { batch: batch.id, previewRevision: preview.previewRevision })
-    const areaDetails = await openAreaFixtures(h, { owner, employees, today, day })
+    const areaDetails = await openAreaFixtures(h, { owner, employees, today, day, taxTemplate })
     const routes = new Set(['/app/people?view=organization'])
     const detail = { person: `/app/people/${employee.person}`, case: `/app/cases/${employee.case}`, request: `/app/leave/${leave.id}`, batch: `/app/payroll/${batch.id}`, batchFile: `/app/payroll/${batch.id}.csv`, proposal: `/app/proposals/${proposal.id}`, document: `/app/files/document/${document.version}` }
     Object.assign(detail, areaDetails)
+
+    const sheetApiPath = detail.timesheet.slice('/app/'.length)
+    const { shifts: [shift], status: sheetStatus, timezone } = await api(sheetApiPath)
+    assert.ok(sheetStatus === 'draft' && shift?.clockIn > 0 && shift.clockOut >= shift.clockIn, 'The hourly employee has a completed shift in a draft timesheet')
+    assert.ok((await page.goto(origin + '/app/time'))?.ok(), 'The time clock opens')
+    await page.locator(`main a[href="${detail.timesheet}"]`).click()
+    await page.waitForURL(url => url.pathname === detail.timesheet)
+    await page.getByRole('heading', { name: 'Your weekly timesheet', exact: true }).waitFor()
+    const punchTime = new Intl.DateTimeFormat('en-US', { timeZone: timezone, dateStyle: 'medium', timeStyle: 'short' })
+    assert.ok(await page.locator('main td[data-label="Clock in"]').innerText() === punchTime.format(shift.clockIn), 'The timesheet shows the recorded clock-in')
+    assert.ok(await page.locator('main td[data-label="Clock out"]').innerText() === punchTime.format(shift.clockOut), 'The timesheet shows the recorded clock-out')
+
+    const deniedPage = await invitee.request.get(origin + detail.timesheet, { maxRedirects: 0 })
+    assert.equal(deniedPage.status(), 404, 'The interviewer cannot open the employee’s timesheet')
+    assert.ok(!(await deniedPage.text()).includes('Your weekly timesheet'), 'The refused page withholds the timesheet content')
+    const deniedApi = await invitee.request.get(`${origin}/api/willow/${sheetApiPath}`, { maxRedirects: 0 })
+    assert.equal(deniedApi.status(), 404, 'The interviewer cannot read the employee’s timesheet API')
+    const refusal = await deniedApi.json()
+    assert.ok(refusal.error === 'not_found' && Object.keys(refusal).length === 1, 'The refused API response withholds the timesheet data')
+
+    if (review) {
+      // Approval and subsequent writes invalidate the first preview.
+      const draft = await api('policy.write', {
+        policy: policy.policy, summary: 'Proposed five weeks of scheduled hours annually.', accrualWeeks: '5', negativeLimitHours: '0',
+      })
+      const impact = await api('policy.preview', { version: draft.id, through: day(21) })
+      detail.leaveImpact = `/app/settings/leave-reviews/${impact.id}`
+    }
+
     // Enumerate the actual downloaded edition, including pages absent from nav.
     const doors = await readFile(join(root, 'src/willow/doors.ts'), 'utf8')
     const registered = [...doors.matchAll(/\['(\^\/app(?:\/|\$)[^']*)',\s*'([^']+)'\]/g)]

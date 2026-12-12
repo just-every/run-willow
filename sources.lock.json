@@ -745,11 +745,11 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "504b523483fad648c969182cccba5cd657bd60ee50fb7d6eb1aee51dd110cfaf",
+      "sha256": "ad67342de283c1f28ee57c6a0f18b66b917bb06c28e7613b1237ce0047c8a169",
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "492b76fc87c509b5a40158f3d31dd0635c9b9989cf6af154ce55d5e478c552ea",
+      "sha256": "74b7a2cacecefc919980ba22e98d828a86eb4236f6b6f55727a89aeb5a0e7ee6",
       "executable": false
     },
     "CLAUDE.md": {
@@ -1397,7 +1397,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "7dee5b1bd62c54aac7b900673da46d26e369658435593e62d9d698cb460a6c18",
+      "sha256": "044752effc1b1b3d3f095e4a098f50455561c7cf6c46c139ef56b22904422996",
       "executable": false
     },
     "packaging.json": {
@@ -1405,7 +1405,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "4ad5e8ae46c43ae6dd058c49739253c6702360bf1cc5bb2702ab129f374251bc",
+      "sha256": "262cd8d859b20977aebd34a29f00aca1d166b011059ecd35485e5c3753e9839c",
       "executable": false
     },
     "public/apple-touch-icon.png": {
@@ -1717,7 +1717,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "d831a6f9aefebd497f23456feee42609607c54c1ca11d62521b75e5eaffe87a1",
+      "sha256": "a9cd63de2534d26340830fc64f496e28737aa0f4896c96a3da3ee3b4cae51e89",
       "executable": false
     },
     "rer-project.json": {
@@ -2501,7 +2501,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "b6b1a222a0fdd1a88236db42ff2556526f0f4b6e0d59922c4b135e8d250fab5e",
+      "sha256": "a50566c06d1b643a34671f5efe80265a73ca8d8d4e781f34f08dc3438607d517",
       "executable": false
     },
     "src/auth.server.ts": {
@@ -7041,7 +7041,7 @@
       "executable": false
     },
     "tests/willow/open-area-fixtures.mjs": {
-      "sha256": "28542206621c5212ce8250f93d00d7ce7c5a6f57422c6bd28c5358e7946e32f0",
+      "sha256": "128a5d3509d7f211352ddfd92f6f19754bad7d790050efac81563356f665b27a",
       "executable": false
     },
     "tests/willow/open-billing.mjs": {
@@ -7049,11 +7049,11 @@
       "executable": false
     },
     "tests/willow/open-compliance-fixtures.mjs": {
-      "sha256": "9e5b6a22790ac1e24b6aed480eadf6209f6d1fab484f8279c319d6a1a06b109d",
+      "sha256": "a23ae961c7843ad182d1ae1a8e16901f6e4b50480750f92eb875fa3d1ff31cc5",
       "executable": false
     },
     "tests/willow/open-public-start.mjs": {
-      "sha256": "9ea3120a63782e0c2153290a22e0777f894df0091a5ecae4753cedbdb7c6b6b6",
+      "sha256": "0fd0b0d364db2a1cd7d1a5203efec9d27d6b48500a1e1b17051e6993830b9f40",
       "executable": false
     },
     "tests/willow/people.mjs": {

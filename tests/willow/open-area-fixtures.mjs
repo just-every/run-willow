@@ -32,8 +32,43 @@ async function openSignatureFixtures(api, owner, person, folder) {
   }
 }
 
+async function openTaxFixtures(h, { api, employee, today, day, taxTemplate }) {
+  const sign = async (memberApi, hire, firstName, lastName) => {
+    const { formYear } = await memberApi(`tax-forms/${hire.case}`)
+    return memberApi('w4.sign', {
+      case: hire.case, formYear: String(formYear), firstName, lastName,
+      address: '42 Invented Avenue', cityStateZip: 'Example City, TX 75000',
+      ssn: '900-12-3456', filingStatus: 'single', declare: 'yes', signature: `${firstName} ${lastName}`,
+    })
+  }
+  const current = await sign(api, employee, 'Juniper', 'Sample')
+  const email = 'retained-w4@example.com'
+  const former = await api('joiner.start', {
+    template: taxTemplate, legalName: 'Reed Sample', workEmail: email,
+    startDate: day(-30), employmentType: 'full_time', jobTitle: 'Service assistant',
+  })
+  await api('access.give', { person: former.person })
+  const signed = await h.withMember(email, async memberApi => sign(memberApi, former, 'Reed', 'Sample'))
+  await api('w4.receive', { version: signed.id, effectiveOn: today })
+  await api('case.complete', { case: former.case })
+  const leaver = await publishTemplate(h, undefined, {
+    name: 'Service departure', kind: 'leaver', taskTitle: ['Review handover'], taskAssignee: ['hr'], taskDueDays: ['0'],
+  })
+  const departure = await api('leaver.start', { period: former.period, template: leaver.id, endDate: day(-1), reason: 'Synthetic assignment ended' })
+  const { tasks } = await api(`cases/${departure.id}`)
+  await api('task.complete', { task: tasks[0].id })
+  await api('case.complete', { case: departure.id })
+  await api('erasure.request', { person: former.person, source: 'own_request', receivedOn: today })
+  const preview = await api(`erasure/preview?person=${former.person}`)
+  assert.ok(preview.confirmable, 'The ended tax fixture is eligible for reviewed erasure')
+  await api('erasure.confirm', { person: former.person, digest: preview.digest })
+  const retained = (await api('retained')).records.find(row => row.store === 'w4_versions' && row.values.id === signed.id)
+  assert.ok(retained?.pdf, 'The signed former employee PDF is in retained tax custody')
+  return { w4Detail: `/app/tax-forms/${employee.case}`, w4File: current.pdf, retainedW4File: retained.pdf }
+}
+
 // Real records for the shipped detail pages, created through public actions.
-export async function openAreaFixtures(h, { owner, employees, today, day }) {
+export async function openAreaFixtures(h, { owner, employees, today, day, taxTemplate }) {
   const api = (path, data) => h.api(path, undefined, data)
   const employee = employees[0], colleague = employees[46]
   const member = (await api('members')).find(member => member.id === owner.id)
@@ -45,6 +80,15 @@ export async function openAreaFixtures(h, { owner, employees, today, day }) {
   })
   const access = await api('access.give', { person: employee.person })
   assert.equal(access.id, owner.id, 'Public access action links the existing local owner')
+
+  const { id: sheet } = await api('time.punch', { kind: 'clock-in' })
+  const { revision } = await api(`time/sheets/${sheet}`)
+  await api('time.punch', { kind: 'clock-out', sheet, revision })
+
+  const entity = await api('entity.create', { name: 'Juniper Field Services Texas LLC' })
+  await api('period.entity', { period: employee.period, entity: entity.id })
+  const texas = await api(`texas-new-hires/${employee.period}`)
+  assert.ok(texas.status === 'pending' && texas.legalEntity?.id === entity.id && texas.receipt === null, 'The Texas joiner has a pending filing report')
 
   const performance = await api('performance.cycle', {
     name: 'Annual development review', dueDate: day(20), people: [employee.person, colleague.person],
@@ -74,6 +118,7 @@ export async function openAreaFixtures(h, { owner, employees, today, day }) {
   await api('change.chain', { requestType: 'job', template: mover.id, stepRole: ['hr'] })
   const change = await api('change.request', { person: colleague.person, effectiveFrom: day(30), reason: 'Quarterly development review', jobTitle: 'Senior Sales Specialist' })
   const compliance = await openComplianceFixtures(api, { owner, employees, today, acceptInvitation: h.acceptInvitation })
+  const tax = await openTaxFixtures(h, { api, employee, today, day, taxTemplate })
   const levelReview = await api('level.preview', { kind: 'level', name: 'Connected reporting', permissions: ['reports.read'] })
   const level = await api('level.apply', { review: levelReview.id })
   const redirectUri = 'https://partner.example.test/callback'
@@ -85,6 +130,9 @@ export async function openAreaFixtures(h, { owner, employees, today, day }) {
   return {
     ...compliance,
     ...signatures,
+    ...tax,
+    texasNewHire: `/app/texas-new-hires/${employee.period}`,
+    timesheet: `/app/time/sheets/${sheet}`,
     oauthConsent: `/app/oauth/authorize?${consent}`,
     builtinReport: `/app/reports/library/builtin-headcount?asOf=${today}`,
     builtinReportCsv: `/app/reports/library/builtin-headcount.csv?asOf=${today}`,

@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 // Being the owner never substitutes for the separate EEO grant or team exclusion.
 export async function openComplianceFixtures(api, { owner, employees, today, acceptInvitation }) {
   await api('eeo.grant', { member: owner.id, enabled: true })
-  const packet = await api('preboarding.send', { name: 'synthetic-willow-1', email: 'preboarding@example.com' })
+  const packetType = await api('preboarding.packetType', { role: 'Service coordinator', workState: 'TX', requiredFields: ['phone'] })
+  const packet = await api('preboarding.send', { name: 'synthetic-willow-1', email: 'preboarding@example.com', packetType: packetType.id })
   const interviewer = await api('access.give', { person: employees[1].person })
   await acceptInvitation(interviewer.email)
   const opening = await api('hiring.opening', { name: 'Service coordinator', stages: ['New', 'Offer', 'Rejected'], members: [interviewer.id] })
@@ -26,6 +27,7 @@ export async function openComplianceFixtures(api, { owner, employees, today, acc
   assert.equal(preview.confirmable, true, 'The withdrawn packet is eligible for reviewed erasure')
   const erased = await api('erasure.confirm', { preboarding: withdrawn.id, digest: preview.digest })
   return {
+    preboardingReview: `/app/preboarding/${packet.id}`,
     eeoPreboarding: `/app/eeo/preboarding/${packet.id}`, eeoApplicant: `/app/eeo/applicants/${applicant.id}`,
     hiringOpening: `/app/hiring/openings/${opening.id}`, hiringApplication: `/app/hiring/applications/${applicant.id}`,
     eeoPerson: `/app/eeo/person/${employees[0].person}`,
