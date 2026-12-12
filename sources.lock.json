@@ -713,7 +713,7 @@
       "executable": false
     },
     ".github/workflows/verify.yml": {
-      "sha256": "17b49b2897c07f8b86af22e335b1faa189aba38e773b8c9c28ae8e98dd6f487e",
+      "sha256": "24015a9fcb74f16cee24ae6841b8231cad760b90eaaefa549402a083eb37271a",
       "executable": false
     },
     ".gitignore": {
@@ -745,11 +745,11 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "64f5c7340efcae66e8680422baaa39acbb8f0925c7c73b8de5821dda5e481808",
+      "sha256": "2d9e7cd328f256f333723f26900a79505b4ccfccfb21da05dccfe50a314fd6d0",
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "26e001404e533823d5bddaed2d038be5cbc5905a87c0a00203e3195eb703385d",
+      "sha256": "085b317f12ae24d965bb5b72b7217da8325fadcd633600185e229d55200d055b",
       "executable": false
     },
     "CLAUDE.md": {
@@ -1397,7 +1397,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "ca38f3f3aeb612ba170b36a8f4ef3ad8d614cd9527e2d82dda25d520cc92c551",
+      "sha256": "86420db6cbfc036c29ddf4a9c11a8440f15d502f98dadf6e7bc79479ca30858b",
       "executable": false
     },
     "packaging.json": {
@@ -1405,7 +1405,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "a6a629ce38d6c18ead3ad05e663cf892c1c44be95baaf1ee1e45a93fc64787da",
+      "sha256": "ba65e0bfd7a359739a1fa431f539282ff4f3e8f3eb172f4b51579c4fd40c5aee",
       "executable": false
     },
     "public/apple-touch-icon.png": {
@@ -2505,7 +2505,7 @@
       "executable": false
     },
     "src/auth.server.ts": {
-      "sha256": "d79f59842be0e550654400a1071f3486b27e82c5f4f804cc5832bf2a1d139399",
+      "sha256": "60a8dec904530adb37faba1ef312560406f779fc1046c19e0cf1335abb0fbfd3",
       "executable": false
     },
     "src/base/contract-filter.ts": {
@@ -6633,7 +6633,7 @@
       "executable": false
     },
     "test-budget.json": {
-      "sha256": "17ebc99bb4a28107bc82f613633313146a3726d90624fdc592de53f6d6594294",
+      "sha256": "629cbc7bbaf5d6538b2c3247e761a4a98db542e31216a01fdded548e92c75d34",
       "executable": false
     },
     "tests/email-link.mjs": {
@@ -7028,6 +7028,10 @@
       "sha256": "9d72e8542903d190af7c301a42622f361db3b17f02cc47b192508ff20a2baa30",
       "executable": false
     },
+    "tests/willow/native-open.mjs": {
+      "sha256": "702e959c7f206ddb89d35c09cbb72a2697563beed55264c40a8bd62595d9e74f",
+      "executable": false
+    },
     "tests/willow/okta-edge.mjs": {
       "sha256": "dc0ca218bef11fe797a866617d5155d8ec21ec2297ab04258f519eda92a3a060",
       "executable": false
@@ -7194,6 +7198,10 @@
     },
     "tests/willow/sign-webhooks.mjs": {
       "sha256": "3fcdd39d80d8d1fbdb789aec86e236e5ba0e861084c191a4b5b850b51195779a",
+      "executable": false
+    },
+    "tests/willow/signed-owner.mjs": {
+      "sha256": "c6612795b1c27aa93bfd901ddc4d9dc3d85a46997a39a646bc71eb01d65b9a3c",
       "executable": false
     },
     "tests/willow/site.mjs": {

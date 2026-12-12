@@ -1,4 +1,5 @@
 import { initializeProvisionedDoor } from './willow/movein/authority'
+import { createOwnerMailProofHandler } from '@runeditrun/rer/modules/operator-auth'
 import { createOwnerClaimHandler } from './modules/owner-claim/index.mjs'
 import { identityFetch } from './identity-fetch'
 import { firstRunResponse } from './base/setup'
@@ -70,8 +71,14 @@ export function operatorAuth(env: Bindings, tokenProvider?: string) {
 }
 
 
+const ownerMailProof = createOwnerMailProofHandler<Bindings>(env => ({
+ db: env.DB, config: authConfig(env), mailSender: operatorMail(env), mailProofDeployment: env,
+}))
+
 export async function authResponse(request: Request, original: Bindings): Promise<Response | null> {
  const env = runtimeBindings(original), url = new URL(request.url)
+ const proof = await ownerMailProof(request, env)
+ if (proof) return proof
  if (url.pathname === '/auth/owner-claim' && env.RER_OWNER_CLAIM_PUBLIC_KEYS) {
   const claim = await createOwnerClaimHandler({ db: env.DB, authConfig: authConfig(env), clientIp: req => req.headers.get('CF-Connecting-IP') ?? '', issuer: env.RER_OWNER_CLAIM_ISSUER ?? '', installationId: env.RER_OWNER_CLAIM_INSTALLATION_ID ?? '', appOrigin: env.AUTH_ORIGIN, expectedEmail: env.OWNER_EMAIL, publicKeys: JSON.parse(env.RER_OWNER_CLAIM_PUBLIC_KEYS) })(request)
   if (claim) { if(claim.status===303) await initializeProvisionedDoor(env); return claim }

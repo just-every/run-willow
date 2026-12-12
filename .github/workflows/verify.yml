@@ -41,6 +41,20 @@ jobs:
       - run: pnpm exec rer install
       - run: pnpm exec rer check --profile first-party
       - run: pnpm exec rer verify
+      - name: Verify signed owner access and isolated mail checks
+        if: matrix.shard == 'core'
+        run: |
+          node tests/willow/signed-owner.mjs
+          pnpm exec rer smoke --local none --json
+          pnpm exec rer smoke --local recorder --json
+      - name: Open preview and demo as the native owner
+        if: matrix.shard == 'records-people'
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          git clone --quiet . "$RUNNER_TEMP/willow-open"
+          cd "$RUNNER_TEMP/willow-open"
+          pnpm install --frozen-lockfile
+          WILLOW_TEST_CHECKOUT=1 node tests/willow/native-open.mjs
       - if: matrix.shard == 'core'
         run: pnpm run test:site
       - uses: actions/upload-artifact@v4
