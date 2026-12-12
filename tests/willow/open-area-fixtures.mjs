@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { PDFDocument } from 'pdf-lib'
 import { publishTemplate } from './publish-template.mjs'
+import { openTaxFixtures } from './open-tax-fixtures.mjs'
 import { openComplianceFixtures } from './open-compliance-fixtures.mjs'
 
 async function openSignatureFixtures(api, owner, person, folder) {
@@ -30,41 +31,6 @@ async function openSignatureFixtures(api, owner, person, folder) {
     signatureFile: `/app/signatures/${signed.binding.request}.pdf`,
     signatureRequest: `/app/signatures/${signed.binding.request}`,
   }
-}
-
-async function openTaxFixtures(h, { api, employee, today, day, taxTemplate }) {
-  const sign = async (memberApi, hire, firstName, lastName) => {
-    const { formYear } = await memberApi(`tax-forms/${hire.case}`)
-    return memberApi('w4.sign', {
-      case: hire.case, formYear: String(formYear), firstName, lastName,
-      address: '42 Invented Avenue', cityStateZip: 'Example City, TX 75000',
-      ssn: '900-12-3456', filingStatus: 'single', declare: 'yes', signature: `${firstName} ${lastName}`,
-    })
-  }
-  const current = await sign(api, employee, 'Juniper', 'Sample')
-  const email = 'retained-w4@example.com'
-  const former = await api('joiner.start', {
-    template: taxTemplate, legalName: 'Reed Sample', workEmail: email,
-    startDate: day(-30), employmentType: 'full_time', jobTitle: 'Service assistant',
-  })
-  await api('access.give', { person: former.person })
-  const signed = await h.withMember(email, async memberApi => sign(memberApi, former, 'Reed', 'Sample'))
-  await api('w4.receive', { version: signed.id, effectiveOn: today })
-  await api('case.complete', { case: former.case })
-  const leaver = await publishTemplate(h, undefined, {
-    name: 'Service departure', kind: 'leaver', taskTitle: ['Review handover'], taskAssignee: ['hr'], taskDueDays: ['0'],
-  })
-  const departure = await api('leaver.start', { period: former.period, template: leaver.id, endDate: day(-1), reason: 'Synthetic assignment ended' })
-  const { tasks } = await api(`cases/${departure.id}`)
-  await api('task.complete', { task: tasks[0].id })
-  await api('case.complete', { case: departure.id })
-  await api('erasure.request', { person: former.person, source: 'own_request', receivedOn: today })
-  const preview = await api(`erasure/preview?person=${former.person}`)
-  assert.ok(preview.confirmable, 'The ended tax fixture is eligible for reviewed erasure')
-  await api('erasure.confirm', { person: former.person, digest: preview.digest })
-  const retained = (await api('retained')).records.find(row => row.store === 'w4_versions' && row.values.id === signed.id)
-  assert.ok(retained?.pdf, 'The signed former employee PDF is in retained tax custody')
-  return { w4Detail: `/app/tax-forms/${employee.case}`, w4File: current.pdf, retainedW4File: retained.pdf }
 }
 
 // Real records for the shipped detail pages, created through public actions.

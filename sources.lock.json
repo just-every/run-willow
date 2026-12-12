@@ -745,11 +745,11 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "ad67342de283c1f28ee57c6a0f18b66b917bb06c28e7613b1237ce0047c8a169",
+      "sha256": "64f5c7340efcae66e8680422baaa39acbb8f0925c7c73b8de5821dda5e481808",
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "74b7a2cacecefc919980ba22e98d828a86eb4236f6b6f55727a89aeb5a0e7ee6",
+      "sha256": "26e001404e533823d5bddaed2d038be5cbc5905a87c0a00203e3195eb703385d",
       "executable": false
     },
     "CLAUDE.md": {
@@ -1397,7 +1397,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "044752effc1b1b3d3f095e4a098f50455561c7cf6c46c139ef56b22904422996",
+      "sha256": "ca38f3f3aeb612ba170b36a8f4ef3ad8d614cd9527e2d82dda25d520cc92c551",
       "executable": false
     },
     "packaging.json": {
@@ -1405,7 +1405,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "262cd8d859b20977aebd34a29f00aca1d166b011059ecd35485e5c3753e9839c",
+      "sha256": "a6a629ce38d6c18ead3ad05e663cf892c1c44be95baaf1ee1e45a93fc64787da",
       "executable": false
     },
     "public/apple-touch-icon.png": {
@@ -6633,7 +6633,7 @@
       "executable": false
     },
     "test-budget.json": {
-      "sha256": "2e892d862ff79db9d8694f06884e21f8ca7f29c746b360a123db4de245a7dd3d",
+      "sha256": "17ebc99bb4a28107bc82f613633313146a3726d90624fdc592de53f6d6594294",
       "executable": false
     },
     "tests/email-link.mjs": {
@@ -7041,7 +7041,7 @@
       "executable": false
     },
     "tests/willow/open-area-fixtures.mjs": {
-      "sha256": "128a5d3509d7f211352ddfd92f6f19754bad7d790050efac81563356f665b27a",
+      "sha256": "1f722e6b1f2b018776c1370aec84953992b41cdf41d7b9bf9b11bae1cd40d36f",
       "executable": false
     },
     "tests/willow/open-billing.mjs": {
@@ -7049,11 +7049,15 @@
       "executable": false
     },
     "tests/willow/open-compliance-fixtures.mjs": {
-      "sha256": "a23ae961c7843ad182d1ae1a8e16901f6e4b50480750f92eb875fa3d1ff31cc5",
+      "sha256": "bfae7b93c372fb47879c867b49097df3967de6f8b2393a149da807063ea2fb24",
       "executable": false
     },
     "tests/willow/open-public-start.mjs": {
-      "sha256": "0fd0b0d364db2a1cd7d1a5203efec9d27d6b48500a1e1b17051e6993830b9f40",
+      "sha256": "bcf14374b740a4811dce3f3155bfea37eb7e9c28b3c939370b41b1a4a9785d56",
+      "executable": false
+    },
+    "tests/willow/open-tax-fixtures.mjs": {
+      "sha256": "6a5e99e88fe2562fea6a45e0be4a354d064ad6f7da2fd1b5fc63870d14b44f39",
       "executable": false
     },
     "tests/willow/people.mjs": {

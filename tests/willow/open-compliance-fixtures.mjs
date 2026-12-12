@@ -7,7 +7,7 @@ export async function openComplianceFixtures(api, { owner, employees, today, acc
   const packetType = await api('preboarding.packetType', { role: 'Service coordinator', workState: 'TX', requiredFields: ['phone'] })
   const packet = await api('preboarding.send', { name: 'synthetic-willow-1', email: 'preboarding@example.com', packetType: packetType.id })
   const interviewer = await api('access.give', { person: employees[1].person })
-  await acceptInvitation(interviewer.email)
+  await acceptInvitation(interviewer)
   const opening = await api('hiring.opening', { name: 'Service coordinator', stages: ['New', 'Offer', 'Rejected'], members: [interviewer.id] })
   const applicant = await api('hiring.candidate', { opening: opening.id, name: 'synthetic-willow-2', contactEmail: 'applicant@example.com', source: 'Careers enquiry' })
   await api('hiring.close', { application: applicant.id, revision: applicant.revision, openingRevision: opening.revision, outcome: 'rejected' })

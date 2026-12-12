@@ -1431,7 +1431,7 @@
     {
       "path": "src/modules/agent-door",
       "originPath": "modules/agent-door",
-      "revision": "a42ed233352a547f547abe4cd92c08898c6a5161",
+      "revision": "e26d9cc6697772b6444498cb0c417ba61ce10cd8",
       "files": {
         "src/modules/agent-door/admission.ts": "8b368c747dbc8e3b9a5aff2463b2958fc5aca72b3fab1f25362a6fd9357cdce4",
         "src/modules/agent-door/ADOPTING.md": "3c6df97a1673a9c566704719cb3df24a7a8c9ddd0108f7d936ea2d72c19533f2",
@@ -1828,7 +1828,7 @@
     {
       "path": "src/modules/demo",
       "originPath": "modules/demo",
-      "revision": "a42ed233352a547f547abe4cd92c08898c6a5161",
+      "revision": "e26d9cc6697772b6444498cb0c417ba61ce10cd8",
       "files": {
         "src/modules/demo/declaration.mjs": "5ae8b487b46ac8483594fa96bd93b3ff1bfdaf8bec6c2d6c8ea945b21cd78c3d",
         "src/modules/demo/effects.mjs": "e74d46fec165fdb5eafc62e53d6691e3064d5b9b5257c53f3cd6dd9a40386226",
@@ -4085,7 +4085,7 @@
     {
       "path": "src/modules/import-kit/src/door/grants.ts",
       "originPath": "modules/import-kit/src/door/grants.ts",
-      "revision": "a42ed233352a547f547abe4cd92c08898c6a5161",
+      "revision": "e26d9cc6697772b6444498cb0c417ba61ce10cd8",
       "files": {
         "src/modules/import-kit/src/door/grants.ts": "b8aa24d055039d0bf59c560148816b8f14c49ea57a33c1b51b3e084d8cc6f88f"
       },

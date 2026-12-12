@@ -78,14 +78,10 @@ async function run() {
       await page.getByRole('button', { name: 'Finish setup' }).click()
       await page.waitForURL(u => u.pathname.startsWith('/app'))
     }
-    const apiFor = member => async (path, _cookie, data, { allowUnregistered = false } = {}) => {
+    const apiFor = member => async (path, _cookie, data) => {
       const response = await member.request.fetch(`${origin}/api/willow/${path}`, {
         method: data === undefined ? 'GET' : 'POST', headers: { Origin: origin }, data, timeout: 30_000, maxRedirects: 0,
       })
-      if (allowUnregistered && response.status() === 404) {
-        assert.deepEqual(await response.json(), { error: 'not_found' }, 'The public release has no impact-preview action')
-        return null
-      }
       assert.ok(response.status() === 200, `Public API ${path.split('?')[0]} failed (${response.status()})`)
       const result = await response.json()
       assert.ok(!result?.error, `Public API ${path.split('?')[0]} refused its business operation`)
@@ -93,11 +89,13 @@ async function run() {
     }
     const h = { api: apiFor(context) }
     // Accept only this disposable installation's local invitations in isolated contexts.
-    const signIn = async email => {
+    const signIn = async ({ email, id }) => {
       const member = await browser.newContext({ storageState: await context.storageState() })
       try {
         const response = await member.request.get(`${origin}/auth/one-click?as=${encodeURIComponent(email)}`, { maxRedirects: 0 })
         assert.equal(response.status(), 303, 'The invited member accepts local access')
+        const actor = await apiFor(member)('me')
+        assert.ok(actor.id === id && !actor.owner, 'The invited employee has a distinct native session')
         return member
       } catch (error) {
         await member.close()
@@ -105,9 +103,15 @@ async function run() {
       }
     }
     let invitee
-    h.acceptInvitation = async email => { invitee = await signIn(email) }
-    h.withMember = async (email, use) => {
-      const member = await signIn(email)
+    h.acceptInvitation = async access => { invitee = await signIn(access) }
+    h.download = async path => {
+      const response = await context.request.get(origin + path, { maxRedirects: 0 })
+      assert.equal(response.status(), 200)
+      assert.ok(response.headers()['content-type']?.startsWith('application/pdf'))
+      return response.body()
+    }
+    h.withMember = async (access, use) => {
+      const member = await signIn(access)
       try {
         const request = apiFor(member)
         return await use((path, data) => request(path, undefined, data))
@@ -165,9 +169,8 @@ async function run() {
     await api('case.complete', { case: employee.case })
     assert.equal((await api(`cases/${employee.case}`)).status, 'completed', 'Onboarding remains useful at 48')
     const policy = await api('policy.write', { name: 'Paid time off', summary: 'Four weeks of scheduled hours annually.', accrualWeeks: '4', negativeLimitHours: '0' })
-    // This proof exercises published main, which may predate impact reviews.
-    const review = await h.api('policy.preview', undefined, { version: policy.id }, { allowUnregistered: true })
-    await api('policy.approve', { version: policy.id, ...(review && { review: review.id }) })
+    const review = await api('policy.preview', { version: policy.id })
+    await api('policy.approve', { version: policy.id, review: review.id })
     const account = await api('account.open', { period: employee.period, policy: policy.policy, cutoverDate: day(-1), openingHours: '80', note: 'Reconciled opening entitlement' })
     await api('account.approve', { account: account.id })
     let leaveDay = day(7)
@@ -201,20 +204,22 @@ async function run() {
 
     const deniedPage = await invitee.request.get(origin + detail.timesheet, { maxRedirects: 0 })
     assert.equal(deniedPage.status(), 404, 'The interviewer cannot open the employee’s timesheet')
-    assert.ok(!(await deniedPage.text()).includes('Your weekly timesheet'), 'The refused page withholds the timesheet content')
+    const deniedBody = await deniedPage.text()
+    assert.ok(!deniedBody.includes(punchTime.format(shift.clockIn)) && !deniedBody.includes(punchTime.format(shift.clockOut)), 'The refused page withholds both punches')
+    assert.ok(!deniedBody.includes('Your weekly timesheet'), 'The refused page withholds the timesheet content')
     const deniedApi = await invitee.request.get(`${origin}/api/willow/${sheetApiPath}`, { maxRedirects: 0 })
     assert.equal(deniedApi.status(), 404, 'The interviewer cannot read the employee’s timesheet API')
     const refusal = await deniedApi.json()
     assert.ok(refusal.error === 'not_found' && Object.keys(refusal).length === 1, 'The refused API response withholds the timesheet data')
 
-    if (review) {
-      // Approval and subsequent writes invalidate the first preview.
-      const draft = await api('policy.write', {
-        policy: policy.policy, summary: 'Proposed five weeks of scheduled hours annually.', accrualWeeks: '5', negativeLimitHours: '0',
-      })
-      const impact = await api('policy.preview', { version: draft.id, through: day(21) })
-      detail.leaveImpact = `/app/settings/leave-reviews/${impact.id}`
-    }
+    await invitee.close()
+
+    // Approval and subsequent writes invalidate the first preview.
+    const draft = await api('policy.write', {
+      policy: policy.policy, summary: 'Proposed five weeks of scheduled hours annually.', accrualWeeks: '5', negativeLimitHours: '0',
+    })
+    const impact = await api('policy.preview', { version: draft.id, through: day(21) })
+    detail.leaveImpact = `/app/settings/leave-reviews/${impact.id}`
 
     // Enumerate the actual downloaded edition, including pages absent from nav.
     const doors = await readFile(join(root, 'src/willow/doors.ts'), 'utf8')

@@ -4,7 +4,7 @@
 
 - Business can verify the active owner and revoke individual agent tokens. Owners can open Willow from the welcome page and include a staff announcement during setup.
 - The public startup journey checks private timesheets, Texas new hires, preboarding, leave previews and current and retained tax forms with synthetic employees.
-- Use rer 0.2.242. When updating from 0.1.3, back up first and rehearse migrations 0124 through 0126 on a restored copy. Keep the migration ledger and all unexpired token denials.
+- Use rer 0.2.243. When updating from 0.1.3, back up first and rehearse migrations 0124 through 0126 on a restored copy. The unpublished 0.1.4 tag used the same migrations. Skip any already recorded in the ledger and preserve all unexpired token denials.
 
 ## 0.1.4 (12 Dec 2026)
 
