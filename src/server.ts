@@ -3,13 +3,15 @@ import { runWebhookScheduler } from './willow/webhooks'
 import { runPurgeScheduler } from './willow/retention/purge'
 import { runLeaveScheduler } from './willow/leave-policy'
 import { runReportScheduler } from './willow/reporting/schedule'
+import { doorKey } from './willow/movein/authority'
+import { OWNER_CLAIM_STATUS_PATH, OWNER_CLAIM_DOOR_HEADER, ownerClaimStatusResponse } from './modules/demo/owner-claim-status.mjs'
 import { withDemo } from './modules/demo/index.mjs'
 import { withFirstRun } from '@runeditrun/rer/modules/first-run'
 import { seedDemo } from './demo'
 import start from '@tanstack/react-start/server-entry'
 import { Hono } from 'hono'
 import { dispatch } from './base/dispatch'
-import { authResponse, runtimeBindings, type Bindings } from './auth.server'
+import { authResponse, operatorAuth, runtimeBindings, type Bindings } from './auth.server'
 import { importDoorResponse } from './willow/movein/door'
 import { willowResponse } from './willow/http'
 import { runWorkScheduler } from './willow/work-scheduler'
@@ -47,6 +49,18 @@ const worker = {
     await runWebhookScheduler(runtimeBindings(env),event.scheduledTime)
   },
   async fetch(request, env, execution) {
+    // Resolve Willow’s durable import key before claim or session initialization.
+    // Mark this as the seed response so withDemo leaves the scoped decision intact.
+    if (new URL(request.url).pathname === OWNER_CLAIM_STATUS_PATH) {
+      try {
+        const key = await doorKey(env)
+        const response = await ownerClaimStatusResponse(request, env, { importDoor: () => ({ key }) })
+        response.headers.set(OWNER_CLAIM_DOOR_HEADER, 'seed')
+        return response
+      } catch {
+        return Response.json({ error: 'owner_verification_unavailable' }, { status: 503, headers: { 'cache-control': 'no-store' } })
+      }
+    }
     const styles = brandStylesheet(request)
     if (styles) return styles
     const asset = await staticAssetResponse(request, env)
@@ -58,7 +72,7 @@ const worker = {
     if(settings)return settings
     const agent = await willowAgentDoor(env).handle(request)
     if(agent)return documentResponse(agent)
-    const lobby = await lobbyResponse(request, env, { ...identity, theme: brandTheme })
+    const lobby = await lobbyResponse(request, env, { ...identity, theme: brandTheme }, undefined, req => operatorAuth(env).getSession(req))
     if (lobby) {
       const branded = branding.name !== identity.product && lobby.body && lobby.headers.get('content-type')?.includes('text/html')
         ? new HTMLRewriter().on('[data-rer-name]', { element: element => { element.setInnerContent(branding.name) } }).transform(lobby)

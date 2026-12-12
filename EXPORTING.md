@@ -249,3 +249,11 @@ excluding payload reviews, consuming old issue reviews, voiding unsigned request
 and stopping cohort enrollment and outbound policies. Restore never recreates
 source sessions or authority to continue an unfinished signing request. Reissue
 requires fresh employer review and each signer's own applicable consent.
+
+## Restoring agent access
+
+Backups exclude installer grants and retain unexpired Business token denials.
+Restore into an empty destination. If the backup predates a revocation, keep
+Business bearer access paused until you have restored all missing denials
+from a newer copy or the affected tokens have expired. Then review the
+restored settings before authorizing access again.

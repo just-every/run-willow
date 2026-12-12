@@ -125,6 +125,34 @@
       "originFiles": [
         "default-seed/migrations/core/0044_business_retired.sql"
       ]
+    },
+    {
+      "path": "migrations/core/0125_agent_installer_grants.sql",
+      "originPath": "default-seed/migrations/core/0048_agent_installer_grants.sql",
+      "revision": "8a0eba2830ebda4580a75c9a7b8ad0d0e09c22b9",
+      "files": {
+        "migrations/core/0125_agent_installer_grants.sql": "9fe617e3df02d7d9ac895376e509b206449c9ce0661529f2825b38c086c0a8a6"
+      },
+      "modes": {
+        "migrations/core/0125_agent_installer_grants.sql": "100644"
+      },
+      "originFiles": [
+        "default-seed/migrations/core/0048_agent_installer_grants.sql"
+      ]
+    },
+    {
+      "path": "migrations/core/0126_agent_access_revocations.sql",
+      "originPath": "default-seed/migrations/core/0049_agent_access_revocations.sql",
+      "revision": "8a0eba2830ebda4580a75c9a7b8ad0d0e09c22b9",
+      "files": {
+        "migrations/core/0126_agent_access_revocations.sql": "7f2df3cef0a5fe965b88a53c9a89787152f42ae1895d057062c9ef5b939674fe"
+      },
+      "modes": {
+        "migrations/core/0126_agent_access_revocations.sql": "100644"
+      },
+      "originFiles": [
+        "default-seed/migrations/core/0049_agent_access_revocations.sql"
+      ]
     }
   ]
 }
