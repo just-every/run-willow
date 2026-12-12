@@ -6845,7 +6845,7 @@
       "executable": false
     },
     "tests/willow/hiring-browser.mjs": {
-      "sha256": "3ad0072a66ada6a963a493fa8aa2150d8ce171c5da7e3f191c1f3624c0475b6a",
+      "sha256": "360c9637712d5aa593aea97e5bb0c2d41f11b27311cbeabbf3561ec117063450",
       "executable": false
     },
     "tests/willow/hiring-email.mjs": {

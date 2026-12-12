@@ -19,6 +19,8 @@ export async function hiringBrowser(h, s) {
   for (const width of [1440,390]) {
    for(const p of [hp,mp,op]) await p.setViewportSize({width,height:1000})
    const capture=async(p,name)=>{
+    // A link click can commit the next document before its responsive styles load.
+    await p.waitForLoadState('load')
     await p.evaluate(()=>document.fonts.ready)
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`${name} fits ${width}`)
     await p.screenshot({path:`${evidenceDirectory}/HIRING-003-${name}-${width}.png`,fullPage:true})
@@ -110,6 +112,9 @@ export async function hiringBrowser(h, s) {
    assert.ok(await mailCard.getByText('marisol@example.test',{exact:true}).isVisible())
    assert.match(await mailCard.locator('pre').innerText(),/Hi Marisol Chen,/)
    await capture(mp,'candidate-email-preview')
+   const preview=mailCard.locator('pre')
+   assert.equal(await preview.evaluate(el=>getComputedStyle(el).whiteSpace),'pre-wrap')
+   assert.ok(await preview.evaluate(el=>el.scrollWidth<=el.clientWidth),`Acknowledgment text fits ${width}`)
    await save(mp,'Send acknowledgment email')
    assert.ok(await mp.getByRole('row').filter({hasText:'Acknowledgment email'}).getByText('Accepted by mail provider').isVisible())
    await capture(mp,'candidate-email-status')
