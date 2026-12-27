@@ -3,6 +3,7 @@ import { requirePermission, type Actor } from './actor'
 import { all, commit, guard, stmt } from './core'
 import { requireDate } from './dates'
 import type { Input } from './input'
+import type { LeaveDay } from './leave-time'
 import { liveLeaveActor } from './leave-projection'
 
 export const companyHolidays = (env: Bindings, start: string, end: string) =>
@@ -32,7 +33,7 @@ export async function removeHoliday(env: Bindings, actor: Actor, input: Input) {
   return { date }
 }
 
-export type LeaveDay = { date: string; minutes: number; schedule: string | null; holiday?: string }
+export type { LeaveDay }
 
 export const holidayDates = (days: Pick<LeaveDay, 'date' | 'holiday'>[]) => days.filter(day => day.holiday).map(day => day.date)
 

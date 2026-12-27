@@ -252,6 +252,16 @@ async function pageResponse(env: Bindings, actor: Actor, request: Request, url: 
         const response = await leavePage(env, actor, new URL('/app/leave', url), { input, code, status })
         return refusedForm(response, name, input)
       }
+      if (name === 'leave.correct' && returnTo === '/app/leave/{id}' && [
+        'invalid_leave_time', 'leave_time_order', 'leave_time_one_day', 'leave_outside_workday', 'leave_workday_mismatch',
+        'overlaps_existing_leave', 'no_scheduled_hours', 'end_before_start', 'insufficient_balance',
+      ].includes(code)) {
+        const id = input.formValues().get('request')?.[0]
+        if (id) {
+          const response = await requestPage(env, actor, id, new URL(`/app/leave/${encodeURIComponent(id)}`, url), { code, status })
+          return refusedForm(response, name, input)
+        }
+      }
       if (['joiner.start', 'mover.schedule', 'compensation.pay', 'payroll.layout'].includes(name!)) {
         const person = name === 'joiner.start' || name === 'compensation.pay'
           ? input.text('person', { optional: true })

@@ -138,4 +138,64 @@ export async function leaveCalendarProof(h, cookie, ids) {
   const laterCalendar = await h.api(`leave-calendar?${new URLSearchParams(closure)}`, manager.session)
   assert.deepEqual(laterCalendar.holidays, [])
   assert.deepEqual(laterCalendar.absences, [{ name: teammateName, ...staleDates, status: 'approved' }])
+
+  // Friday desk cover. The teammate leaves just as the first booking ends.
+  const friday = { startDate: '2027-01-08', endDate: '2027-01-08' }
+  const slot = (startTime, endTime) => ({ ...friday, workdayStart: '09:00', startTime, endTime })
+  const desk = { account: employee.account, ...slot('10:00', '12:00') }
+  const afterWork = await h.api('leave.request', employee.session, { ...desk, endTime: '17:01' }, 400)
+  assert.equal(afterWork.error, 'leave_outside_workday')
+  const closed = new URLSearchParams({ ...desk, startDate: holidays[0].date, endDate: holidays[0].date })
+  const holidayQuote = await h.api(`quote?${closed}`, employee.session)
+  assert.equal(holidayQuote.minutes, 0)
+  assert.equal(holidayQuote.allowed, false)
+  const lunch = await h.api('leave.request', teammate.session, { account: teammate.account, ...slot('12:00', '13:00') })
+  await h.api('leave.decide', manager.session, { request: lunch.id, decision: 'approve' })
+  const preview = await h.api(`quote?${new URLSearchParams(desk)}`, employee.session)
+  assert.equal(preview.minutes, 120)
+  assert.equal(preview.afterMinutes, approved.balanceMinutes - 120)
+  assert.deepEqual(preview.coverage, [])
+  const page = await h.raw(`/app/leave?${new URLSearchParams(desk)}`, { cookie: employee.session })
+  const previewHtml = await page.text()
+  assert.ok(previewHtml.includes('09:00–17:00') && previewHtml.includes('10:00–12:00'))
+  for (const field of ['workdayStart', 'startTime', 'endTime']) {
+    assert.ok(previewHtml.includes(`type="hidden" name="${field}" value="${desk[field]}"`))
+  }
+  const booked = await h.submit('leave.request', employee.session, desk, '/app/leave/{id}')
+  const first = booked.pathname.split('/').at(-1)
+  const pendingReview = await h.api(`leave/${first}`, manager.session)
+  assert.equal(pendingReview.minutes, 120)
+  assert.deepEqual(pendingReview.coverage, [])
+  assert.deepEqual(pendingReview.calendar.absences.map(item => [item.startTime, item.endTime, item.status]),
+    [['10:00', '12:00', 'pending'], ['12:00', '13:00', 'approved']])
+  await h.api('leave.decide', manager.session, { request: first, decision: 'approve' })
+
+  // An adjacent booking is allowed, but even one shared minute blocks a correction.
+  const next = await h.api('leave.request', employee.session, { account: employee.account, ...slot('13:30', '14:00') })
+  const correction = { request: first, ...slot('11:30', '13:30'), note: 'Workshop rescheduled' }
+  const collision = await h.api('leave.correct', manager.session, { ...correction, endTime: '13:31' }, 409)
+  assert.equal(collision.error, 'overlaps_existing_leave')
+  const moved = await h.api('leave.correct', manager.session, correction)
+  assert.equal(moved.minutes, 120)
+  await h.api('leave.withdraw', employee.session, { request: next.id })
+  const movedPage = await h.raw(`/app/leave/${moved.id}`, { cookie: manager.session })
+  assert.ok((await movedPage.text()).includes('Overlap 12:00–13:00'))
+
+  const shortened = await h.submit('leave.correct', manager.session,
+    { request: moved.id, ...slot('11:30', '12:45'), note: 'Early return' }, '/app/leave/{id}')
+  const remaining = await h.api(`leave/${shortened.pathname.split('/').at(-1)}`, employee.session)
+  assert.equal(remaining.minutes, 75)
+  assert.equal(remaining.balanceMinutes, approved.balanceMinutes - 75)
+  assert.deepEqual(remaining.ledger.map(entry => [entry.kind, entry.minutes]), [['use', -75]])
+  const superseded = await h.api(`leave/${moved.id}`, employee.session)
+  assert.equal(superseded.status, 'cancelled')
+  assert.deepEqual(superseded.coverage, [])
+  assert.deepEqual(superseded.ledger.map(entry => entry.minutes), [-120, 120])
+  const reopened = await h.api(`leave-calendar?${new URLSearchParams(friday)}`, manager.session)
+  assert.deepEqual(reopened.absences, [
+    { name: 'Calendar Employee', ...friday, startTime: '11:30', endTime: '12:45', status: 'approved' },
+    { name: teammateName, ...friday, startTime: '12:00', endTime: '13:00', status: 'approved' },
+  ])
+  const finalPage = await h.raw(shortened.pathname, { cookie: employee.session })
+  assert.ok((await finalPage.text()).includes('Overlap 12:00–12:45'))
 }

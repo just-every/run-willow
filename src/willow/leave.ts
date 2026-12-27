@@ -24,7 +24,8 @@ import { displayName, termsOn } from './people'
 import { hasApproval } from './levels/approvals'
 import { readsJobHistoryField } from './levels/job'
 import { leaveEmploymentConflict } from './leave-employment'
-import { companyHolidays, holidayDates, holidayFence, sameHolidayDates, type LeaveDay } from './leave-holidays'
+import { companyHolidays, holidayDates, holidayFence, sameHolidayDates } from './leave-holidays'
+import { absenceTime, byLeaveStart, checkBookings, overlaps, requestedTime, scheduledLeave, type LeaveDay } from './leave-time'
 
 const BALANCE = '(SELECT COALESCE(SUM(minutes), 0) FROM wl_ledger WHERE account_id = ?)'
 
@@ -138,10 +139,11 @@ export async function accrue(env: Bindings, actor: Actor, input: Input) {
 export { proposeOverride as adjust } from './protected-leave/overrides'
 
 /** The deterministic calculation for a request: scheduled minutes excluding company holidays. */
-export async function calculate(env: Bindings, account: Row, start: string, end: string) {
+export async function calculate(env: Bindings, account: Row, start: string, end: string, input?: Input) {
   insist(end >= start, 'end_before_start')
   insist(daysBetween(start, end) <= 366, 'range_too_long')
   insist(start >= account.start_date && (!account.end_date || end <= account.end_date), 'outside_employment')
+  const time = requestedTime(input, start, end)
   const holidays = new Map((await companyHolidays(env, start, end)).map(holiday => [holiday.date, holiday.name]))
   const days: LeaveDay[] = []
   for (let date = start; date <= end; date = addDays(date, 1)) {
@@ -149,11 +151,13 @@ export async function calculate(env: Bindings, account: Row, start: string, end:
     insist(!eligible || eligible.eligible,'policy_not_eligible',409)
     const day = await scheduleDay(env, account.period_id, date)
     const holiday = holidays.get(date)
-    days.push({ date, minutes: holiday ? 0 : day?.minutes ?? 0, schedule: day?.id ?? null, ...(holiday ? { holiday } : {}) })
+    days.push({ date, ...scheduledLeave(holiday ? 0 : day?.minutes ?? 0, time), schedule: day?.id ?? null, ...(holiday ? { holiday } : {}) })
   }
   insist(days.every(day => day.schedule), 'no_working_schedule', 409)
   return { days, minutes: days.reduce((sum, day) => sum + day.minutes, 0), policyVersion: account.policy_version_id as string }
 }
+
+const calendarAbsence = (row: Row) => ({ ...absenceView(row, displayName(row)), ...absenceTime(row.calculation) })
 
 /** Keep the shared calendar to current per-person calendar rights and public holiday labels. */
 export async function leaveCalendar(env: Bindings, actor: Actor, start = actor.today, end = addDays(start, 30)) {
@@ -161,13 +165,13 @@ export async function leaveCalendar(env: Bindings, actor: Actor, start = actor.t
   insist(daysBetween(start, end) <= 366, 'range_too_long')
   const [holidays, rows] = await Promise.all([
     companyHolidays(env, start, end),
-    all(env, `SELECT r.person_id, r.start_date, r.end_date, r.status, p.legal_name, p.preferred_name
+    all(env, `SELECT r.person_id, r.start_date, r.end_date, r.status, r.calculation, p.legal_name, p.preferred_name
       FROM wl_leave_requests r JOIN wl_people p ON p.id = r.person_id
       WHERE r.status IN ('pending', 'approved') AND r.start_date <= ? AND r.end_date >= ?
       ORDER BY r.start_date, r.id`, end, start),
   ])
   const absences = rows.filter(row => readsLeaveField(actor, row.person_id, 'calendar'))
-    .map(row => absenceView(row, displayName(row)))
+    .map(calendarAbsence).sort(byLeaveStart)
   return { startDate: start, endDate: end, holidays, absences }
 }
 
@@ -181,33 +185,39 @@ async function balance(env: Bindings, accountId: string) {
   return (await one<{ b: number }>(env, `SELECT ${BALANCE} AS b`, accountId))!.b
 }
 
-/** Names of people away on overlapping dates in the same department or under the same manager: dates and status only. */
-async function coverage(env: Bindings, personId: string, periodId: string, start: string, end: string, reviewer?: Actor) {
+/** Only people away during the requested working time, with the same calendar fields. */
+async function coverage(env: Bindings, personId: string, periodId: string, start: string, end: string, days: LeaveDay[], reviewer?: Actor) {
+  if (!days.some(day => day.minutes)) return []
   const terms = await termsOn(env, periodId, start)
   if (!terms) return []
-  const rows = await all(env, `SELECT r.person_id, r.start_date, r.end_date, r.status, p.legal_name, p.preferred_name FROM wl_leave_requests r JOIN wl_people p ON p.id = r.person_id
+  const rows = await all(env, `SELECT r.person_id, r.start_date, r.end_date, r.status, r.calculation, p.legal_name, p.preferred_name FROM wl_leave_requests r JOIN wl_people p ON p.id = r.person_id
     JOIN wl_leave_accounts a ON a.id = r.account_id
     JOIN wl_terms t ON t.period_id = a.period_id AND t.status = 'active' AND t.effective_from = (SELECT MAX(effective_from) FROM wl_terms t2 WHERE t2.period_id = a.period_id AND t2.status = 'active' AND t2.effective_from <= r.start_date)
     WHERE r.person_id <> ? AND r.status IN ('pending', 'approved') AND r.start_date <= ? AND r.end_date >= ?
       AND ((t.department_id IS NOT NULL AND t.department_id = ?) OR (t.manager_person_id IS NOT NULL AND t.manager_person_id = ?))
     ORDER BY r.start_date`, personId, end, start, terms.department_id, terms.manager_person_id)
   return rows.filter(row => !reviewer || readsLeaveField(reviewer, row.person_id, 'calendar'))
-    .map(row => absenceView(row, displayName(row)))
+    .filter(row => overlaps(days, row))
+    .map(calendarAbsence).sort(byLeaveStart)
 }
 
-const withoutSchedule = ({ date, minutes, holiday }: LeaveDay) => ({ date, minutes, ...(holiday ? { holiday } : {}) })
+const withoutSchedule = ({ date, minutes, holiday, time }: LeaveDay) => ({
+  date, minutes, ...(holiday ? { holiday } : {}),
+  ...(time ? { time: { startTime: time.startTime, endTime: time.endTime } } : {}),
+})
 
 export async function quote(env: Bindings, actor: Actor, input: Input) {
   const account = await signedOff(env, input.text('account', { max: 100 }))
   const read = leaveReadFields(actor, account.person_id)
   insist(Object.values(read).some(Boolean), 'not_found', 404)
   const start = requireDate(input.text('startDate', { max: 10 }), 'invalid_startDate'), end = requireDate(input.text('endDate', { max: 10 }), 'invalid_endDate')
-  const calculated = await calculate(env, account, start, end)
+  const calculated = await calculate(env, account, start, end, input)
   insist(calculated.minutes > 0 || calculated.days.some(day => day.holiday), 'no_scheduled_hours', 409)
   const calculation = hasLeaveBaseline(actor, account.person_id) ? calculated : { ...calculated, days: calculated.days.map(withoutSchedule) }
+  const { conflict } = await checkBookings(env, account.person_id, calculated.days)
   const current = await balance(env, account.id)
   const limit = (await one<{ negative_limit_minutes: number }>(env, 'SELECT negative_limit_minutes FROM wl_policy_versions WHERE id = ?', account.policy_version_id))!.negative_limit_minutes
-  return { ...(read.requests ? { ...calculation, ...(!read.policies ? { policyVersion: undefined } : {}) } : {}), ...(read.balances ? { balanceMinutes: current, afterMinutes: current - calculation.minutes, allowed: calculation.minutes > 0 && current - calculation.minutes >= -limit } : {}), coverage: read.calendar ? await coverage(env, account.person_id, account.period_id, start, end) : [], withheld: Object.keys(read).filter(field => !read[field as LeaveField]) }
+  return { ...(read.requests ? { ...calculation, ...(conflict ? { conflict } : {}), ...(!read.policies ? { policyVersion: undefined } : {}) } : {}), ...(read.balances ? { balanceMinutes: current, afterMinutes: current - calculation.minutes, allowed: !conflict && calculation.minutes > 0 && current - calculation.minutes >= -limit } : {}), coverage: read.calendar ? await coverage(env, account.person_id, account.period_id, start, end, calculated.days) : [], withheld: Object.keys(read).filter(field => !read[field as LeaveField]) }
 }
 
 /** The approver: the member who is the person's manager on the first day, else the leave managers' queue. */
@@ -229,9 +239,9 @@ export async function requestLeave(env: Bindings, actor: Actor, input: Input) {
   }
   insist(canRequestLeave(actor, account.person_id), Object.values(leaveReadFields(actor, account.person_id)).some(Boolean) ? 'forbidden' : 'not_found', Object.values(leaveReadFields(actor, account.person_id)).some(Boolean) ? 403 : 404)
   const start = requireDate(input.text('startDate', { max: 10 }), 'invalid_startDate'), end = requireDate(input.text('endDate', { max: 10 }), 'invalid_endDate')
-  const calculation = await calculate(env, account, start, end)
+  const calculation = await calculate(env, account, start, end, input)
   insist(calculation.minutes > 0, 'no_scheduled_hours', 409)
-  insist(!await one(env, "SELECT 1 FROM wl_leave_requests WHERE person_id = ? AND status IN ('pending', 'approved') AND start_date <= ? AND end_date >= ?", account.person_id, end, start), 'overlaps_existing_leave', 409)
+  const booking = await checkBookings(env, account.person_id, calculation.days)
   const reason = input.text('reason', { optional: true, max: 2000 })
   const limit = (await one<{ negative_limit_minutes: number }>(env, 'SELECT negative_limit_minutes FROM wl_policy_versions WHERE id = ?', account.policy_version_id))!.negative_limit_minutes
   const id = newId(), approver = await approverFor(env, account, start, actor.id)
@@ -240,7 +250,7 @@ export async function requestLeave(env: Bindings, actor: Actor, input: Input) {
     guard(env, 'insufficient_balance', `${BALANCE} - ? >= ?`, account.id, calculation.minutes, -limit),
     ...live.guards,
     holidayFence(env, start, end, holidayDates(calculation.days)),
-    guard(env, 'stale', "NOT EXISTS(SELECT 1 FROM wl_leave_requests WHERE person_id = ? AND status IN ('pending', 'approved') AND start_date <= ? AND end_date >= ?)", account.person_id, end, start),
+    booking.guard(),
     stmt(env, "INSERT INTO wl_leave_requests (id, account_id, person_id, start_date, end_date, minutes, calculation, approver_member_id, status, requested_by, requested_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)", id, account.id, account.person_id, start, end, calculation.minutes, JSON.stringify(calculation), approver, actor.id, now()),
     ...(reason ? [stmt(env, 'INSERT INTO wl_leave_reasons (request_id, reason) VALUES (?, ?)', id, reason)] : []),
     stmt(env, "INSERT INTO wl_ledger (id, account_id, kind, minutes, effective_date, request_id, note, recorded_by, recorded_at) VALUES (?, ?, 'reservation', ?, ?, ?, 'Reserved for a pending request', ?, ?)", newId(), account.id, -calculation.minutes, start, id, actor.id, now()),
@@ -327,6 +337,7 @@ async function reversalStatements(env: Bindings, actor: Actor, request: Row, not
   const use = await one(env, "SELECT * FROM wl_ledger WHERE request_id = ? AND kind = 'use'", request.id)
   insist(use, 'request_not_approved', 409)
   return [
+    guard(env, 'stale', "EXISTS(SELECT 1 FROM wl_leave_requests WHERE id = ? AND status = 'approved')", request.id),
     stmt(env, "UPDATE wl_leave_requests SET status = 'cancelled', cancelled_by = ?, cancelled_at = ?, cancel_note = ? WHERE id = ? AND status = 'approved'", actor.id, now(), note, request.id),
     guard(env, 'stale', "EXISTS(SELECT 1 FROM wl_leave_requests WHERE id = ? AND status = 'cancelled' AND cancelled_by = ?)", request.id, actor.id),
     ledgerEntry(env, actor, request, 'reversal', -use.minutes, note, use.id),
@@ -368,9 +379,10 @@ export async function correctLeave(env: Bindings, actor: Actor, input: Input) {
   insist(request.status === 'approved', 'request_not_approved', 409)
   const account = await signedOff(env, request.account_id)
   const start = requireDate(input.text('startDate', { max: 10 }), 'invalid_startDate'), end = requireDate(input.text('endDate', { max: 10 }), 'invalid_endDate')
-  const calculation = await calculate(env, account, start, end)
+  const calculation = await calculate(env, account, start, end, input)
   insist(calculation.minutes > 0, 'no_scheduled_hours', 409)
-  insist(!await one(env, "SELECT 1 FROM wl_leave_requests WHERE person_id = ? AND id <> ? AND status IN ('pending', 'approved') AND start_date <= ? AND end_date >= ?", account.person_id, request.id, end, start), 'overlaps_existing_leave', 409)
+  insist(!absenceTime(request.calculation).startTime || calculation.days[0].time, 'invalid_leave_time')
+  const booking = await checkBookings(env, account.person_id, calculation.days, request.id)
   const limit = (await one<{ negative_limit_minutes: number }>(env, 'SELECT negative_limit_minutes FROM wl_policy_versions WHERE id = ?', account.policy_version_id))!.negative_limit_minutes
   const note = input.text('note', { max: 500 }), id = newId()
   const corrected = { ...request, id, start_date: start, minutes: calculation.minutes }
@@ -378,6 +390,7 @@ export async function correctLeave(env: Bindings, actor: Actor, input: Input) {
     ...live.guards,
     ...await scopeGuard(env, actor, request.person_id, request.approver_member_id === actor.id),
     holidayFence(env, start, end, holidayDates(calculation.days)),
+    booking.guard(),
     ...await reversalStatements(env, actor, request, `Corrected: ${note}`),
     stmt(env, "INSERT INTO wl_leave_requests (id, account_id, person_id, start_date, end_date, minutes, calculation, approver_member_id, status, corrects, requested_by, requested_at, decided_by, decided_at, decision_note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'approved', ?, ?, ?, ?, ?, ?)", id, request.account_id, request.person_id, start, end, calculation.minutes, JSON.stringify(calculation), request.approver_member_id, request.id, request.requested_by, request.requested_at, actor.id, now(), note),
     stmt(env, 'INSERT INTO wl_leave_reasons (request_id, reason) SELECT ?, reason FROM wl_leave_reasons WHERE request_id = ?', id, request.id),
@@ -390,6 +403,7 @@ export async function correctLeave(env: Bindings, actor: Actor, input: Input) {
 function requestView(row: Row, reason: string | null | undefined, withReason: boolean) {
   return {
     id: row.id, person: row.person_id, account: row.account_id, policy: row.policy_name, startDate: row.start_date, endDate: row.end_date, minutes: row.minutes, hours: hours(row.minutes), status: row.status,
+    ...absenceTime(row.calculation),
     corrects: row.corrects, requestedAt: row.requested_at, decidedAt: row.decided_at, decisionNote: row.decision_note, cancelNote: row.cancel_note,
     ...(withReason ? { reason: reason ?? null } : {}),
   }
@@ -428,6 +442,7 @@ export async function leaveDetail(env: Bindings, actor: Actor, id: string) {
     ? await one<{ end_date: string | null }>(env, 'SELECT p.end_date FROM wl_periods p JOIN wl_leave_accounts a ON a.period_id=p.id WHERE a.id=?', row.account_id) : null
   const employmentConflict = leaveEmploymentConflict(request, period?.end_date)
   const pending = row.status === 'pending'
+  const coverageDays = pending || row.status === 'approved' ? stored.days ?? [] : []
   const reviewer = mayDecideLeave(actor, row)
   const canDecide = pending && reviewer
   const canWithdraw = pending && !credentialContext(actor) && mayWithdrawLeave(actor, row)
@@ -438,7 +453,7 @@ export async function leaveDetail(env: Bindings, actor: Actor, id: string) {
     ...request, name: displayName(row), calculation, ledger,
     ...(employmentConflict ? { employmentConflict } : {}),
     ...(read.balances ? { balanceMinutes: await balance(env, row.account_id) } : {}),
-    coverage: read.calendar || routed ? await coverage(env, row.person_id, row.period_id, row.start_date, row.end_date, reviewer ? actor : undefined) : [],
+    coverage: read.calendar || routed ? await coverage(env, row.person_id, row.period_id, row.start_date, row.end_date, coverageDays, reviewer ? actor : undefined) : [],
     ...(calendar ? { calendar } : {}),
     ...(holidayDatesChanged ? { holidayDatesChanged } : {}),
     ...(canWithdraw ? { canWithdraw } : {}),
@@ -454,7 +469,7 @@ export async function leaveFor(env: Bindings, actor: Actor, personId: string, wi
   const read = leaveReadFields(actor, personId, allow)
   const accounts = Object.values(read).some(Boolean) ? await all(env, 'SELECT a.*, l.name AS policy_name, v.version AS policy_version FROM wl_leave_accounts a JOIN wl_periods p ON p.id = a.period_id JOIN wl_leave_policies l ON l.id = a.policy_id JOIN wl_policy_versions v ON v.id = a.policy_version_id WHERE p.person_id = ? ORDER BY a.created_at', personId) : []
   const ledger = (read.balances || read.ledger) && accounts.length ? (await all(env, `SELECT * FROM wl_ledger WHERE account_id IN (${accounts.map(() => '?').join(', ')}) ORDER BY ${LEDGER_ORDER}`, ...accounts.map(account => account.id))).filter(entry => !asOf || entry.effective_date <= asOf) : []
-  const requests = read.requests || read.calendar ? (await all(env, `${REQUESTS} WHERE r.person_id = ? ORDER BY r.start_date DESC`, personId)).filter(row => !asOf || row.start_date <= asOf) : []
+  const requests = read.requests || read.calendar ? (await all(env, `${REQUESTS} WHERE r.person_id = ? ORDER BY r.start_date DESC, r.status NOT IN ('pending', 'approved'), r.cancelled_at DESC, r.requested_at DESC, r.id`, personId)).filter(row => !asOf || row.start_date <= asOf) : []
   const reasons = read.requests && withReason ? await reasonsFor(env, actor, requests) : new Map<string, string>()
   return {
     accounts: read.balances || read.ledger || read.requests || read.policies ? await Promise.all(accounts.filter(account => !asOf || account.cutover_date <= asOf).map(async account => ({
@@ -471,7 +486,7 @@ export async function leaveFor(env: Bindings, actor: Actor, personId: string, wi
       if (!hasLeaveBaseline(actor, personId)) { request.decisionNote = null; request.cancelNote = null }
       return request
     }) : [],
-    calendar: read.calendar ? requests.filter(row => ['pending', 'approved'].includes(row.status)).map(row => absenceView(row, displayName(row))) : [],
+    calendar: read.calendar ? requests.filter(row => ['pending', 'approved'].includes(row.status)).map(calendarAbsence) : [],
     withheld: Object.keys(read).filter(field => !read[field as LeaveField]),
   }
 }

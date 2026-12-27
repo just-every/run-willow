@@ -725,7 +725,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "fcc4a8b3f77742806a827645b6bfefee20c0b3192af84bb0c25919f44311f53d",
+      "sha256": "b9b378431f693672560f791a08db21977366f2298b635401f4f0962fe7096937",
       "executable": false
     },
     "agent-surface.json": {
@@ -761,7 +761,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "a7cb3f9759730fa5649b2fd23e9ad7c0cc8c2e9597df69f7428577e5dcf8ad9d",
+      "sha256": "aec9c2d1d059fa5fe598bed3d0007a71b831f3a7efd4d3ff5a897f7751d295a0",
       "executable": false
     },
     "DEMO.md": {
@@ -809,7 +809,7 @@
       "executable": false
     },
     "docs/leave.md": {
-      "sha256": "ed0b9f74f625b16e6f5ff9dc8c89195b400d263fb5cc11998f444d824642738c",
+      "sha256": "ffc3b127f6fa04db208aa82202e5132ce6af3f4d0f85dfa8cb7e2854a6b4a8b0",
       "executable": false
     },
     "docs/move-in.md": {
@@ -5261,7 +5261,7 @@
       "executable": false
     },
     "src/willow/company-team.ts": {
-      "sha256": "8caf59e6c11d0ddd1f48a39df16a9058eff3df0cd81ca099a436fc37a5cdfba1",
+      "sha256": "66697eaf50229cd01436c75d87f4e8bc887c2f1b65325029f7561e5ac7bc65bd",
       "executable": false
     },
     "src/willow/company/actions.ts": {
@@ -5553,7 +5553,7 @@
       "executable": false
     },
     "src/willow/http.ts": {
-      "sha256": "acb42c1732650d3eb596b91817d2a4101df8359dffb10741ad14c983554ada35",
+      "sha256": "8b30a4bd61680d7b2bcd1a1462c897021cf1a6503af4f550433545c7fc6bfe9c",
       "executable": false
     },
     "src/willow/identity/okta-actions.ts": {
@@ -5593,7 +5593,7 @@
       "executable": false
     },
     "src/willow/leave-holidays.ts": {
-      "sha256": "2bf42104a8a08c7c890ea8d015ff66cb4cf6af47900e804cc05def3a3f92fd1f",
+      "sha256": "d219b80f91bd82ad9b0973f6aa6115ab914940d431900bf6c036431a0a370a2d",
       "executable": false
     },
     "src/willow/leave-policy-input.ts": {
@@ -5648,8 +5648,12 @@
       "sha256": "0d111c88c07b2b0b518b42b92a6bc2afd0bfe6b74d3fa98463d9065a7bba039c",
       "executable": false
     },
+    "src/willow/leave-time.ts": {
+      "sha256": "f37b81d2e4e25f2e79c03e53f3a33590707ffeb4209ae7d92a91c68f57735e83",
+      "executable": false
+    },
     "src/willow/leave.ts": {
-      "sha256": "2e58b2f0d4151dcc4bdf6c45852e15b6cb6f36f76bf730a5ac3eae0812765959",
+      "sha256": "8a4d0184af8a4d036c88c0095fc859ec97db6cdb9bd673b7ed9a47c9dc57457e",
       "executable": false
     },
     "src/willow/levels/actions.ts": {
@@ -6321,7 +6325,7 @@
       "executable": false
     },
     "src/willow/ui/company.ts": {
-      "sha256": "63193c3008a29952bcf9a60dc41786b3d87a6cb4a753bddfa4c51e91145899f0",
+      "sha256": "84eb1bce0e076bdc56490730aab5cd8a6299c72481ea805870af03f28b73f7cf",
       "executable": false
     },
     "src/willow/ui/compensation.ts": {
@@ -6365,7 +6369,7 @@
       "executable": false
     },
     "src/willow/ui/errors.ts": {
-      "sha256": "cd9f5b1fac2b1674d2c9d758e37a79a15b62646d9079c16bd21243be49fdbd17",
+      "sha256": "408ab7753d1643506c3b2a31f5bce6cedd8359044662797351afb30aa02df764",
       "executable": false
     },
     "src/willow/ui/hiring.ts": {
@@ -6373,7 +6377,7 @@
       "executable": false
     },
     "src/willow/ui/home.ts": {
-      "sha256": "24032615c4289e999af84f2bf09e70ead9a3480b875ade7563dfe3b5b92ddf32",
+      "sha256": "64bb863a36ab7dc91ba07ba63a61b6af15c748fc45e1099eed9451db5dedef69",
       "executable": false
     },
     "src/willow/ui/html.ts": {
@@ -6396,8 +6400,12 @@
       "sha256": "a22e3391333c9c73f0b2bd4a1958156ea75fadd4a0722b25c848d54d99345144",
       "executable": false
     },
+    "src/willow/ui/leave-time.ts": {
+      "sha256": "e489986c08be7e062a60bd874f61e69d9f5e62741050f23996a07352dc5eb788",
+      "executable": false
+    },
     "src/willow/ui/leave.ts": {
-      "sha256": "5d055ef393cca5a66355a52e16d1a9ba68c02f44b93b7a83377121a773566ab2",
+      "sha256": "3e337683292928803d03723ecf898bf1c2e5b9f5b613d3e616c48a2483bf7a1e",
       "executable": false
     },
     "src/willow/ui/levels-approvals.ts": {
@@ -6477,7 +6485,7 @@
       "executable": false
     },
     "src/willow/ui/person-leave.ts": {
-      "sha256": "a9c405b6a6223139eac30e103203bc5e23d52eb7f6938e74ac5e076a81910e60",
+      "sha256": "046a73fd182255d91503b3fe6c05c239b7d7aa77657bf32c7ec5417014cda52f",
       "executable": false
     },
     "src/willow/ui/preboarding.ts": {
@@ -6537,7 +6545,7 @@
       "executable": false
     },
     "src/willow/ui/spanish.ts": {
-      "sha256": "c479ca363395d9985e06ee6e6b2dd1d5d022f9f74ca9ccc352bf2f2993474dcd",
+      "sha256": "6dd062c84e17645edc4eb78b518a4af604ec44e8cf0c3f08381e3c8e400f3045",
       "executable": false
     },
     "src/willow/ui/survey-plan.ts": {
@@ -6873,7 +6881,7 @@
       "executable": false
     },
     "tests/willow/leave-calendar.mjs": {
-      "sha256": "ee1c19a1769ee2abcb8bb35789b8771bf6c0821fcaa8ad8981ebb0e537433234",
+      "sha256": "cb0e2c8001210f6276b75141e74b55babde8af824746fb09e722211b2bc24e23",
       "executable": false
     },
     "tests/willow/leave-locale-browser.mjs": {
