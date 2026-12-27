@@ -1,5 +1,13 @@
 # Changes
 
+## 0.1.6 (27 Dec 2026)
+
+Request or correct part-day leave within one continuous local workday. Willow deducts the booked minutes and shows actual overlap in the shared calendar. Existing whole-day calculations remain usable.
+
+Keep rer 0.2.245 and existing installation settings. No new migrations.
+
+To go back, serve v0.1.5 again on the same data and settings. Requests, booked minutes, balances and history stay. v0.1.5 shows part-day leave by date and hours only. It hides the start and end times, no longer shows whether two absences overlap, and calculates every new request as full days. Do not request or correct part-day leave there.
+
 ## 0.1.5 (12 Dec 2026)
 
 - Business can verify the active owner and revoke individual agent tokens. Owners can open Willow from the welcome page and include a staff announcement during setup.
