@@ -6369,7 +6369,7 @@
       "executable": false
     },
     "src/willow/ui/errors.ts": {
-      "sha256": "408ab7753d1643506c3b2a31f5bce6cedd8359044662797351afb30aa02df764",
+      "sha256": "57da0124ed7e6db4d4ce81fba9aef88a1eccec981a35112f0327017e7c4911ad",
       "executable": false
     },
     "src/willow/ui/hiring.ts": {
@@ -6577,7 +6577,7 @@
       "executable": false
     },
     "src/willow/ui/work-followup.ts": {
-      "sha256": "59f21433e4e885d7ce60822d9016a1e689c311e7050aa837076ebe34e6ac8aa6",
+      "sha256": "55fe3b2d464e52eebea86bd83878f8ffe7d8f5f0640fde86e83085054ef862c1",
       "executable": false
     },
     "src/willow/ui/work.ts": {
@@ -7233,7 +7233,7 @@
       "executable": false
     },
     "tests/willow/work-followup.mjs": {
-      "sha256": "c0fd9202e1873a91b83af2af21d07afb9cacde36e042fce2b2beacbad7cb46c7",
+      "sha256": "d279aea4b054ecae75fdcd9273629c00f26cfb39c955772ff3f338414cdafe8a",
       "executable": false
     },
     "tests/willow/workflow-signing.mjs": {

@@ -32,6 +32,7 @@ const ERRORS: Record<string, string> = {
   dependencies_open: 'Complete the prerequisite onboarding tasks first.',
   report_search_too_long: 'Search report rows with 200 characters or fewer.',
   stale: 'This record changed while you were working. Reload it, review the latest information and try again.',
+  unauthorized_substitute: 'Choose an eligible substitute who is different from the accountable owner. Check both selections before saving.',
   candidate_email_off: 'Outbound mail is turned off. You can send this email after your administrator enables it.',
   candidate_email_unavailable: 'Outbound mail needs configuration. Ask your administrator before sending.',
   invalid_candidate_email_field: 'Use only {{candidate_name}} and {{opening_name}} as email merge fields.',
